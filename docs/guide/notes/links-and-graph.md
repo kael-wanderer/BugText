@@ -27,6 +27,8 @@ Notes are more useful when they point at each other. BugText links notes with pl
 - **In this note**: the links this note makes. **Broken** lists the ones whose target does not exist.
 - **Unlinked mentions**: notes that mention this note's title without linking to it. Click **Link** to turn a mention into a link, or **Skip**.
 
+**Show in Local Graph** at the top of the panel opens the same note as a graph, with its links and backlinks.
+
 ### Rename without breaking links
 
 When you rename or move a note in the Explorer, an **Update links?** sheet lists every link that would break. Tick the ones to fix and apply. Open notes change as one undo step; closed notes get a Recovery snapshot first. Settings ▸ Editing ▸ Links controls suggestions and this review.
@@ -38,7 +40,7 @@ When you rename or move a note in the Explorer, an **Update links?** sheet lists
 
 ### Graph
 
-From <kbd>⌘</kbd> <kbd>K</kbd>:
+From <kbd>⌘</kbd> <kbd>K</kbd> (the local graph also opens from **Show in Local Graph** in the Links panel):
 
 ![The folder graph, with notes as dots and links as lines](../images/notes/links-and-graph/folder-graph.png)
 

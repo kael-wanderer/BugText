@@ -312,7 +312,7 @@ const linksPanel = createLinksPanel(outlineView.linksHost, linkIndex, () => {
   const tab = activeMeta();
   const context = tab && linkContext(tab.id);
   if (context) void followLink(target, context);
-}, { card: hoverCard, enabled: () => currentSettings.links.hoverPreview }, mentionsSection);
+}, { card: hoverCard, enabled: () => currentSettings.links.hoverPreview }, mentionsSection, () => { focusMode.exit(); settingsScreen.close(); activeView().showGraph("local"); });
 // The Filter panel loads the first time its tab opens, which keeps it out of the startup bundle.
 let filterPanel: Promise<{ show(on: boolean): Promise<void> }> | null = null;
 let savedViews: SavedViewStore | undefined;

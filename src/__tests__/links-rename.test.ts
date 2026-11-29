@@ -77,6 +77,19 @@ describe("rename links", () => {
     row.dispatchEvent(new MouseEvent("click", { metaKey: true, bubbles: true }));
     expect(follow).toHaveBeenCalledWith("p.pdf#page=2"); expect(jump).toHaveBeenCalledTimes(1);
   });
+  it("offers the local graph for the current note, and only when a note is shown", async () => {
+    const index = createLinkIndex(async () => ({ notes: [parseNote("/r/b.md", "x")], skipped: [] }));
+    await index.ensure(folder);
+    const host = document.createElement("div");
+    const graph = vi.fn();
+    let note: { path: string; text: string } | null = { path: "/r/b.md", text: "x" };
+    const panel = createLinksPanel(host, index, () => note, vi.fn(), vi.fn(), undefined, undefined, undefined, graph);
+    await panel.show(true);
+    host.querySelector<HTMLButtonElement>(".link-panel-graph")!.click();
+    expect(graph).toHaveBeenCalledOnce();
+    note = null; panel.render();
+    expect(host.querySelector(".link-panel-graph")).toBeNull();
+  });
 });
 
 it("uses mention review copy and applies only checked edits", async () => {

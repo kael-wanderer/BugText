@@ -9,7 +9,7 @@ export function targetLabel(target: string, resolved: { kind: string; path?: str
   if (resolved.kind === "note" && resolved.path && root && resolved.path.startsWith(root)) return resolved.path.slice(root.length) + (resolved.anchor ? `#${resolved.anchor}` : "");
   try { return decodeURIComponent(target); } catch { return target; }
 }
-export function createLinksPanel(host: HTMLElement, index: LinkIndex, current: () => { path: string; text: string } | null, open: (path: string, line: number) => void, jump: (line: number) => void, follow?: (target: string) => void, hover?: { card: ReturnType<typeof createHoverCard>; enabled(): boolean }, mentions?: ReturnType<typeof createMentionsSection>) {
+export function createLinksPanel(host: HTMLElement, index: LinkIndex, current: () => { path: string; text: string } | null, open: (path: string, line: number) => void, jump: (line: number) => void, follow?: (target: string) => void, hover?: { card: ReturnType<typeof createHoverCard>; enabled(): boolean }, mentions?: ReturnType<typeof createMentionsSection>, graph?: () => void) {
   let active = false;
   function render() {
     if (!active) return;
@@ -20,6 +20,13 @@ export function createLinksPanel(host: HTMLElement, index: LinkIndex, current: (
     if (!index.ready) { host.append(node("p", "Indexing notes…", "outline-empty")); return; }
     const note = current();
     if (!note) { host.append(node("p", "Links are available for Markdown notes.", "outline-empty")); return; }
+    if (graph) {
+      // The graph centred on this note, next to the lists it draws.
+      const open = node("button", "Show in Local Graph", "link-panel-graph");
+      open.type = "button";
+      open.onclick = () => graph();
+      host.append(open);
+    }
     const incoming = index.backlinks(note.path);
     const sources = new Set(incoming.map((link) => link.path));
     host.append(node("h4", `Linked from · ${sources.size}`));
