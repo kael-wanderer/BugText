@@ -428,7 +428,12 @@ pub fn run() {
             if let tauri::RunEvent::Opened { urls } = event {
                 for url in urls {
                     if let Ok(path) = url.to_file_path() {
-                        dispatch_open_path(app, path.to_string_lossy().into_owned());
+                        // A folder (from `open -a BugText <folder>`) opens as a workspace, like
+                        // the Dock's recent folders, instead of being read as a file.
+                        match recent_folders::opened_folder(&path) {
+                            Some(folder) => recent_folders::open_folder_window(app, folder),
+                            None => dispatch_open_path(app, path.to_string_lossy().into_owned()),
+                        }
                     }
                 }
             }

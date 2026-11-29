@@ -180,3 +180,25 @@ it("shows untested, missing-key and failed local states", async () => {
     ),
   );
 });
+it("Edit focuses the first field of the form", async () => {
+  renderApi(host, deps);
+  await Promise.resolve();
+  click("Edit…");
+  const name = host.querySelector('[aria-label="Name"]') as HTMLInputElement;
+  expect(name).toBeTruthy();
+  expect(document.activeElement).toBe(name);
+});
+it("Test Connection shows that it is working until the answer comes", async () => {
+  renderApi(host, deps);
+  await vi.waitFor(() => expect(host.textContent).toContain("Connection verified."));
+  let finish!: (value: unknown) => void;
+  vi.mocked(listModels).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }) as never);
+  click("Test Connection");
+  const busy = Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Testing…")!;
+  expect(busy.disabled).toBe(true);
+  expect(host.textContent).toContain("Checking the connection…");
+  finish({ ok: true, models: ["m", "n"] });
+  await vi.waitFor(() => expect(host.textContent).toContain("Connection verified. 2 models available."));
+  expect(busy.textContent).toBe("Test Connection");
+  expect(busy.disabled).toBe(false);
+});

@@ -14,7 +14,7 @@ Three things are worth trying first: opening a folder of notes, writing a note w
 
 ### Open a folder
 
-The first time BugText opens, a **Welcome to BugText** card offers **Open Folder**, **New Note** and **Show Shortcuts**.
+The first time BugText opens, a **Welcome to BugText** card offers **New Note**, **Open Folder** and **Show Shortcuts**. **New Note** starts writing at once; open a folder when you want the Explorer, links and search across your notes.
 
 1. Click **Open Folder** (or press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>O</kbd>) and choose a folder that holds your notes, or an empty folder to start one.
 2. The folder's files appear in the Explorer on the left. Click a file to open it in a tab.
@@ -31,7 +31,7 @@ BugText remembers the folder, your tabs and where you were in each one for next 
 
 ### Find anything with ⌘K
 
-Press <kbd>⌘</kbd> <kbd>K</kbd>, or click **Go to file** in the middle of the title bar, and start typing:
+Press <kbd>⌘</kbd> <kbd>K</kbd>, or click **Go to file or command** in the middle of the title bar, and start typing:
 
 - Part of a file name opens that file. You can also paste a path; add `:42` to open it at line 42.
 - Part of a command name runs it, for example `daily` for **Open Daily Note** or `graph` for **Graph: Open Local Graph**.

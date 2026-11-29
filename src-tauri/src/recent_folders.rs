@@ -90,6 +90,16 @@ fn same_folder(a: &Path, b: &str) -> bool {
     a.to_string_lossy().trim_end_matches(['/', '\\']) == b
 }
 
+/// The folder to open when macOS hands the app a path, or None for a file.
+pub fn opened_folder(path: &Path) -> Option<String> {
+    if !path.is_dir() {
+        return None;
+    }
+    let text = path.to_string_lossy();
+    let trimmed = text.trim_end_matches(['/', '\\']);
+    Some(if trimmed.is_empty() { text.into_owned() } else { trimmed.to_string() })
+}
+
 /// Brings forward the window already showing `folder`, or opens a new window on it.
 pub fn open_folder_window(app: &AppHandle, folder: String) {
     let showing = app
@@ -114,6 +124,19 @@ pub fn open_folder_window(app: &AppHandle, folder: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opened_folder_takes_directories_only() {
+        let dir = std::env::temp_dir().join(format!("bugtext-opened-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("note.md");
+        std::fs::write(&file, "x").unwrap();
+        let with_slash = format!("{}/", dir.display());
+        assert_eq!(opened_folder(Path::new(&with_slash)), Some(dir.display().to_string()));
+        assert_eq!(opened_folder(&file), None);
+        assert_eq!(opened_folder(&dir.join("missing")), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn dock_folders_keeps_five_existing_absolute_folders_once() {

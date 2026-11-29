@@ -80,6 +80,9 @@ export function renderApi(host: HTMLElement, deps: ScreenDeps): void {
         draw();
       },
     );
+    // The form opens at the top of the page; bring it into view and start typing in it.
+    editor.querySelector<HTMLElement>("input")?.focus({ preventScroll: true });
+    editor.scrollIntoView?.({ block: "start" });
   }
   function draw(): void {
     list.replaceChildren();
@@ -108,6 +111,7 @@ export function renderApi(host: HTMLElement, deps: ScreenDeps): void {
       });
       const textTest = button("Test text model", () => {
         textTest.disabled = true;
+        modelResult.textContent = "Testing the text model…";
         void testTextModel(c, c.textModel)
           .then((result) => {
             modelResult.textContent = result.message;
@@ -180,7 +184,12 @@ export function renderApi(host: HTMLElement, deps: ScreenDeps): void {
     button?: HTMLButtonElement,
     state?: HTMLElement,
   ): Promise<void> {
-    if (button) button.disabled = true;
+    const label = button?.textContent ?? "";
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Testing…";
+    }
+    if (state) state.textContent = "Checking the connection…";
     try {
       const result = await listModels(c);
       if (!current(c)) return;
@@ -194,7 +203,13 @@ export function renderApi(host: HTMLElement, deps: ScreenDeps): void {
     } catch {
       error.textContent = "Could not save the models cache.";
     } finally {
-      if (button) button.disabled = false;
+      // A test that ended without a result goes back to the last known status.
+      if (state?.textContent === "Checking the connection…")
+        state.textContent = statusLine(c, keys.get(c.id) ?? false, results.get(c.id) ?? null);
+      if (button) {
+        button.disabled = false;
+        button.textContent = label;
+      }
     }
   }
   draw();

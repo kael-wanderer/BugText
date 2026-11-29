@@ -24,7 +24,8 @@ restore-session snapshot. Each native window can still use the in-window Main/Su
 
 The macOS bundle declares Markdown, plain-text, HTML, and PDF document types. Finder opens
 arrive through Tauri's opened event, are queued until the frontend listener is ready,
-then use the same document-opening workflow as File ▸ Open. The application menu can
+then use the same document-opening workflow as File ▸ Open. A folder path (from `open -a`)
+skips that queue and goes to `recent_folders::open_folder_window`, like the Dock's recent folders. The application menu can
 register BugText as the Markdown/text editor or PDF viewer through LaunchServices.
 
 Editor settings live at `<app config dir>/settings.json`. AI settings live in

@@ -121,14 +121,16 @@ export function createTemplateActions(host: TemplateHost): TemplateActions {
   };
 
   const quickNote = (): void => {
-    if (!host.getFolder()) {
+    const folder = host.getFolder();
+    if (!folder) {
       showToast("Open a folder to use Quick Note.");
       return;
     }
     void showQuickNote({
       host: host.host(),
       noteDeps,
-      onAdded: (path) => showToast(`Added to ${path.split("/").pop()}`, 4000, { label: "Open", run: () => void host.openPath(path) }),
+      // Show where the line went, relative to the open folder, as the popover did.
+      onAdded: (path) => showToast(`Added to ${relativePath(folder, path)}`, 4000, { label: "Open", run: () => void host.openPath(path) }),
     });
   };
 

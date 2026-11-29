@@ -60,7 +60,7 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-052 | 2026-11-26 | Settings / AI | Minor | Manual run (guide screenshots) | Settings ▸ AI ▸ Local CLI: the Claude Code "Account" label ran into its menu with no space | fixed (unreleased) |
 | BUG-053 | 2026-11-29 | Templates / daily note | Major | Product review (2026-11-28) | Quick Note wrote today's line to `journal/<date>.md` while Open Daily Note opened `Daily/<date>.md`, so the line looked lost | fixed (unreleased) |
 | BUG-054 | 2026-11-29 | Settings / Quick Note from any app | Major | In-app test of build 262 | The Shortcut recorder showed "Press keys…" but ignored every key; Escape closed Settings | fixed (unreleased) |
-| BUG-055 | 2026-11-29 | Open file / folders | Minor | In-app test of build 262 | `open -a BugText <folder>` shows "Open file: Is a directory (os error 21)" instead of opening the folder | open |
+| BUG-055 | 2026-11-29 | Open file / folders | Minor | In-app test of build 262 | `open -a BugText <folder>` shows "Open file: Is a directory (os error 21)" instead of opening the folder | fixed (unreleased) |
 
 > Delete the example row once real bugs are logged.
 
@@ -543,5 +543,5 @@ Copy this template for each new bug:
   1. With BugText running, run `open -a /Applications/BugText.app "/Users/Shared/BugText Demo/Cafe Website"`.
 - **Expected:** The folder opens, as with File ▸ Open Folder.
 - **Actual:** An alert "Open file — Is a directory (os error 21)".
-- **Notes:** `RunEvent::Opened` in `src-tauri/src/lib.rs` sends every path to the window's `open-path` handler, which reads it as a file. Folders are not a declared document type, so the Dock does not accept a dropped folder; only `open -a` and similar requests reach this path. Fix idea: check for a directory and open it as a folder (new window if the current one already has a folder).
-- **Status:** open.
+- **Notes:** `RunEvent::Opened` in `src-tauri/src/lib.rs` sends every path to the window's `open-path` handler, which reads it as a file. Folders are not a declared document type, so the Dock does not accept a dropped folder; only `open -a` and similar requests reach this path.
+- **Status:** fixed (unreleased). `RunEvent::Opened` now checks `recent_folders::opened_folder` and sends a folder to `open_folder_window` (brings forward the window that shows it, or opens a new one). Rust unit test covers directory, file and missing path.

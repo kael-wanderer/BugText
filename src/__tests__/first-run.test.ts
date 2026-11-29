@@ -7,6 +7,8 @@ it("renders the hint and wires dismissal and shortcuts", () => {
   const host = document.createElement("div"), dismiss = vi.fn(), showShortcuts = vi.fn();
   const hint = createFirstRunHint(host, { openFolder: () => {}, newNote: () => {}, showShortcuts, dismiss, keymap: () => ({}) });
   hint.update(true); expect(host.hidden).toBe(false); expect(host.querySelector('[role="region"]')?.getAttribute("aria-label")).toBe("Getting started");
+  const labels = [...host.querySelectorAll(".first-run-actions button")].map(button => button.firstChild?.textContent);
+  expect(labels).toEqual(["New Note", "Open Folder", "Show Shortcuts"]);
   [...host.querySelectorAll("button")].find(button => button.textContent === "Show Shortcuts")!.click(); expect(showShortcuts).toHaveBeenCalledOnce();
   host.querySelector<HTMLButtonElement>('[aria-label="Dismiss"]')!.click(); expect(dismiss).toHaveBeenCalledOnce(); expect(host.hidden).toBe(true);
 });

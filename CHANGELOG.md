@@ -80,6 +80,9 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
   and Later; discarded drafts can be brought back for seven days or undone from a toast.
 
 ### Changed
+- The Welcome to BugText card offers New Note first, then Open Folder and Show Shortcuts, so you can start writing at once.
+- After an in-app Quick Note, the message names the note relative to the folder, for example "Added to Daily/2026-11-29.md", not only its file name.
+- Settings ▸ AI ▸ API providers: Edit… moves the connection form into view and puts the cursor in its first field. Test Connection reads "Testing…" with "Checking the connection…" until the answer comes, and Test text model says it is testing.
 - PDF: when a direct text replacement can't be written into the PDF's own text, Save and Save a Copy now ask first (Save Visual Replacement or Return to Edits) instead of saving it covered and retyped and saying so afterwards. Return to Edits writes nothing and keeps the edits.
 - The window toolbar no longer has a Present button; View ▸ Present (⇧⌘P), Present from Current Slide and the ⌘K palette still start a presentation.
 - The title bar button reads "Go to file or command — <folder>" after a folder opens, so it still says it runs commands.
@@ -98,6 +101,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Opening a folder through macOS (`open -a BugText <folder>`) opens it in a window, like the Dock's recent folders, instead of showing "Is a directory (os error 21)" (BUG-055).
 - Settings ▸ Editing ▸ Quick Note from any app: the Shortcut button now records keys (BUG-054). After a click it showed "Press keys…" but ignored every key, and Escape closed Settings, because the app's web view does not give a clicked button keyboard focus. A click elsewhere now also stops recording, and the button is dimmed while the feature is off.
 - Quick Note's daily target and Open Daily Note now use the same file, `Daily/YYYY-MM-DD.md` (BUG-053). Quick Note followed the Daily log template's folder (`journal/` by default) and the date format setting, so a line could be saved to a note that Open Daily Note never opened. A Daily log template now only sets the text a new day starts with. Notes already in `journal/` stay where they are.
 - AI Chat folder search ignores common words such as "the", "did" and "why" in a question, so a note that only shares those words no longer outranks the note the question is about. A question made only of such words still searches with them.
