@@ -98,6 +98,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Settings ▸ Editing ▸ Quick Note from any app: the Shortcut button now records keys (BUG-054). After a click it showed "Press keys…" but ignored every key, and Escape closed Settings, because the app's web view does not give a clicked button keyboard focus. A click elsewhere now also stops recording, and the button is dimmed while the feature is off.
 - Quick Note's daily target and Open Daily Note now use the same file, `Daily/YYYY-MM-DD.md` (BUG-053). Quick Note followed the Daily log template's folder (`journal/` by default) and the date format setting, so a line could be saved to a note that Open Daily Note never opened. A Daily log template now only sets the text a new day starts with. Notes already in `journal/` stay where they are.
 - AI Chat folder search ignores common words such as "the", "did" and "why" in a question, so a note that only shares those words no longer outranks the note the question is about. A question made only of such words still searches with them.
 - Settings ▸ AI ▸ Local CLI: the Claude Code Account label no longer runs into its menu.

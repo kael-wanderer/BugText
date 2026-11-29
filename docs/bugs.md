@@ -59,6 +59,8 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-051 | 2026-11-26 | AI / folder search | Minor | Manual run (guide screenshots) | Common words in a question ("the", "did", "why") let unrelated notes outrank the note the question was about | fixed (unreleased) |
 | BUG-052 | 2026-11-26 | Settings / AI | Minor | Manual run (guide screenshots) | Settings ▸ AI ▸ Local CLI: the Claude Code "Account" label ran into its menu with no space | fixed (unreleased) |
 | BUG-053 | 2026-11-29 | Templates / daily note | Major | Product review (2026-11-28) | Quick Note wrote today's line to `journal/<date>.md` while Open Daily Note opened `Daily/<date>.md`, so the line looked lost | fixed (unreleased) |
+| BUG-054 | 2026-11-29 | Settings / Quick Note from any app | Major | In-app test of build 262 | The Shortcut recorder showed "Press keys…" but ignored every key; Escape closed Settings | fixed (unreleased) |
+| BUG-055 | 2026-11-29 | Open file / folders | Minor | In-app test of build 262 | `open -a BugText <folder>` shows "Open file: Is a directory (os error 21)" instead of opening the folder | open |
 
 > Delete the example row once real bugs are logged.
 
@@ -518,3 +520,28 @@ Copy this template for each new bug:
 - **Actual:** Quick Note wrote to `journal/<date>.md` (the Daily log template's folder, named with the date format setting); Open Daily Note and capture's daily target opened `Daily/YYYY-MM-DD.md`.
 - **Notes:** Found by the 2026-11-28 product review. `resolveTarget` in `src/templates/quick-note.ts` now takes the path from `dailyNotePlan` (`src/notes/daily.ts`); a Daily log template only supplies the starter text. The built-in Daily log template's folder is now `Daily`. Unit tests cover the path, the ignored date format and the starter without a template.
 - **Status:** fixed (unreleased).
+
+### BUG-054 — Quick Note shortcut recorder ignored keys
+
+- **Feature / test case:** Settings ▸ Editing ▸ Quick Note from any app ▸ Shortcut
+- **Severity:** Major
+- **Environment:** macOS, build 262
+- **Steps to reproduce:**
+  1. Turn on Quick Note from any app.
+  2. Click the Shortcut button, then press ⌃⌥⇧K.
+- **Expected:** The button shows ⌃⌥⇧K and settings save `Ctrl+Alt+Shift+K`.
+- **Actual:** The button stayed on "Press keys…" and nothing saved. Escape closed Settings instead of ending the recording.
+- **Notes:** WebKit on macOS does not focus a button on click, so keydown went to the body and the button's own listener never ran. `anywhereRows` in `src/settings-screen/templates-section.ts` now listens on the document (capture phase) while recording, like the Shortcuts page, and stops on a click elsewhere. `quick-note-anywhere-settings.test.ts` sends keys at the body.
+- **Status:** fixed (unreleased).
+
+### BUG-055 — Opening a folder through macOS "open" shows an error
+
+- **Feature / test case:** Open a folder from outside the app (`open -a BugText <folder>`, or another app asking macOS to open it in BugText)
+- **Severity:** Minor
+- **Environment:** macOS, build 262
+- **Steps to reproduce:**
+  1. With BugText running, run `open -a /Applications/BugText.app "/Users/Shared/BugText Demo/Cafe Website"`.
+- **Expected:** The folder opens, as with File ▸ Open Folder.
+- **Actual:** An alert "Open file — Is a directory (os error 21)".
+- **Notes:** `RunEvent::Opened` in `src-tauri/src/lib.rs` sends every path to the window's `open-path` handler, which reads it as a file. Folders are not a declared document type, so the Dock does not accept a dropped folder; only `open -a` and similar requests reach this path. Fix idea: check for a directory and open it as a folder (new window if the current one already has a folder).
+- **Status:** open.

@@ -59,22 +59,37 @@ function anywhereRows(deps: ScreenDeps, settings: Settings): HTMLElement[] {
     key.textContent = recording ? "Press keys…" : formatAccelerator(deps.getSettings().templates.anywhereShortcut);
     key.setAttribute("aria-label", `Quick Note from any app shortcut: ${key.textContent}`);
     key.setAttribute("aria-pressed", String(recording));
+    key.classList.toggle("rec", recording);
   };
-  key.addEventListener("click", () => { recording = !recording; showKey(); });
-  key.addEventListener("keydown", (event) => {
-    if (!recording) return;
+  // WebKit on macOS does not focus a button on click, so keys are read at the document while
+  // recording. Capture phase plus preventDefault keeps Escape from also closing Settings.
+  const stop = (): void => {
+    recording = false;
+    document.removeEventListener("keydown", onKey, true);
+    document.removeEventListener("pointerdown", onOutside, true);
+    if (key.isConnected) showKey();
+  };
+  const onOutside = (event: PointerEvent): void => { if (event.target !== key) stop(); };
+  const onKey = (event: KeyboardEvent): void => {
+    if (!key.isConnected) { stop(); return; }
     event.preventDefault();
     event.stopPropagation();
-    if (event.key === "Escape") { recording = false; showKey(); return; }
+    if (event.key === "Escape") { stop(); return; }
     const accel = acceleratorFromEvent(event);
     if (!accel) return;
     // A global shortcut needs at least two modifiers so it rarely takes a key from another app.
     if ((accel.match(/\+/g) ?? []).length < 2) return;
-    recording = false;
+    stop();
     patch(deps, { anywhereShortcut: accel });
     showKey();
+  };
+  key.addEventListener("click", () => {
+    if (recording) { stop(); return; }
+    recording = true;
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onOutside, true);
+    showKey();
   });
-  key.addEventListener("blur", () => { if (recording) { recording = false; showKey(); } });
   showKey();
   key.disabled = !t.anywhere;
 

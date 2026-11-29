@@ -567,8 +567,13 @@
   border-radius: 7px;
 }
 
-.st-kbd:hover {
+.st-kbd:not(:disabled):hover {
   border-color: var(--muted);
+}
+
+.st-kbd:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 
 .st-kbd.empty {
