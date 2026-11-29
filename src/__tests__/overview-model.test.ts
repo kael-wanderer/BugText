@@ -32,6 +32,15 @@ describe("buildOverview", () => {
       ["plan.md", "current", "Changed 2 h ago · not reviewed"],
     ]);
   });
+  it("names key documents in sub-folders by their folder-relative path", () => {
+    const notes = [
+      parseNote("/r/p/a/notes.md", "---\nstatus: current\n---\n"),
+      parseNote("/r/p/b/notes.md", "---\nstatus: current\n---\n"),
+      parseNote("/r/p/top.md", "---\npinned: true\n---\n"),
+    ];
+    const names = buildOverview(input({ notes, review: [] })).keyDocs.map(d => d.name);
+    expect(names).toEqual(["a/notes.md", "b/notes.md", "top.md"]);
+  });
   it("lists decisions newest first with title and summary", () => {
     expect(o.decisions.map(d => [d.title, d.date])).toEqual([["Use one writer per folder", "2026-11-08"], ["d2", "2026-11-02"], ["Undated", null]]);
     expect(o.decisions[0].summary).toBe("Simpler recovery; MCP clients queue behind the lock.");

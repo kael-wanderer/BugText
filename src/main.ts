@@ -240,7 +240,8 @@ import type { TableCommand } from "./table";
 import helpDoc from "../HELP.md?raw";
 import { forgetPropertiesExpansion } from "./properties/expansion";
 import { lifecycleOf, localToday, type LifecycleStatus } from "./lifecycle/model";
-import { loadProperties } from "./properties/loader";
+import { loadProperties, propertiesModule } from "./properties/loader";
+import { createLiveStatus } from "./lifecycle/live-status";
 
 const workspaceIndex = createWorkspaceIndex(() => currentAISettings.context.exclude);
 const diagnostics = createDiagnostics();
@@ -1162,7 +1163,7 @@ const handlers = {
   onGraphFolder: () => { void pickFolder().then(folder => { if (folder) void openFolder(folder); }); },
   renderTable: renderTableSurface,
   renderOverview: renderOverviewTab,
-  tabStatus: (tab: TabMeta) => (tab.path ? statusByPath.get(tab.path) ?? null : null),
+  tabStatus: (tab: TabMeta) => tabStatus(tab),
   livePreviewEnabled: () => livePreviewOn,
   onActivateTab: (wid: string, tid: string) => activateTab(wid, tid),
   onCloseTab: (wid: string, tid: string) => void closeTab(wid, tid),
@@ -1371,6 +1372,7 @@ async function closeTabs(windowId: string, tabIds: string[]): Promise<void> {
     view.editor.closeState(id);
     cleanText.forget(id);
     forgetPropertiesExpansion(id);
+    liveStatus.forget(id);
   }
 
   const remaining = w.tabs.filter((x) => !toClose.has(x.id));
@@ -1614,6 +1616,13 @@ const indexRender = createFrameCoalescer(renderAll);
 linkIndex.subscribe(() => indexRender.request());
 // Lifecycle status per note (spec 4.1), for tab chips and AI folder search.
 const statusByPath = new Map<string, LifecycleStatus>();
+const liveStatus = createLiveStatus(() => propertiesModule()?.readProperties ?? null);
+/** A saved tab shows the index's status; an unsaved Markdown tab shows what its own text says. */
+function tabStatus(tab: TabMeta): LifecycleStatus | null {
+  if (!tab.path) return null;
+  const indexed = statusByPath.get(tab.path) ?? null;
+  return tab.dirty && isMarkdownFile(tab.path) ? liveStatus.status(tab.id, editorForTab(tab.id).getText(tab.id), indexed) : indexed;
+}
 linkIndex.subscribe(() => {
   const next = new Map<string, LifecycleStatus>();
   for (const note of linkIndex.notes()) { const status = lifecycleOf(note.properties).status; if (status) next.set(note.path, status); }
@@ -1995,6 +2004,11 @@ function onDocChange(windowId: string, tabId: string, text: string): void {
     });
   }
   if (t?.path) linkIndex.onLiveEdit(t.path, text);
+  if (t?.path && isMarkdownFile(t.path)) {
+    // Redraw the tab strip only when typing changed the status chip.
+    const before = liveStatus.peek(tabId);
+    if (liveStatus.status(tabId, text, statusByPath.get(t.path) ?? null) !== before && before !== undefined) views.get(windowId)?.render();
+  }
   if (tabId === w.activeTabId) {
     schedulePreview(windowId, tabId, text);
   }

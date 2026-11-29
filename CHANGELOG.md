@@ -103,6 +103,9 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- A tab's status chip (draft, current, superseded) follows unsaved edits to the note's `status` property. It changed only after saving, because it read the folder index, which follows saves. While the properties are half-typed and invalid, the chip keeps its last value.
+- Project Overview names key documents in sub-folders by their folder-relative path (`a/notes.md`, `b/notes.md`) instead of the bare file name, so two notes with the same name can be told apart.
+- The properties card summary no longer repeats a draft/current/superseded status that its chip already shows, and says "1 property" instead of "1 properties".
 - Next change and Previous change in a reviewed note step from the change you are on and wrap at the ends. In a short note that could not scroll far enough, Next change kept landing on the same change.
 - Clicking a search result now puts the cursor on the matching line (BUG-056). The note opened at its last reading position instead, usually the top, because restoring that position a frame later undid the jump. The same fix covers links, unlinked mentions, Overview task rows, table rows, palette heading results and Open to the Side from a search result.
 - Opening a folder through macOS (`open -a BugText <folder>`) opens it in a window, like the Dock's recent folders, instead of showing "Is a directory (os error 21)" (BUG-055).

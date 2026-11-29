@@ -9,11 +9,14 @@ export { forgetPropertiesExpansion } from "./expansion";
 type Apply = (source: string, edit: PropertyEdit) => boolean;
 
 export function propertySummary(props: Record<string, unknown>): string {
-  const parts = [props.category, props.status].filter(value => typeof value === "string" && value.trim()).map(String);
+  // A lifecycle status already shows as the chip beside "Properties"; other status values stay.
+  const status = lifecycleOf(props).status ? null : props.status;
+  const parts = [props.category, status].filter(value => typeof value === "string" && value.trim()).map(String);
   const tags = Array.isArray(props.tags) ? props.tags.filter(value => typeof value === "string") : typeof props.tags === "string" ? props.tags.split(/[\s,]+/).filter(Boolean) : [];
   parts.push(...tags.slice(0, 2).map(tag => `#${tag}`));
   if (tags.length > 2) parts.push(`+${tags.length - 2}`);
-  return parts.join(" · ") || `${Object.keys(props).length} properties`;
+  const count = Object.keys(props).length;
+  return parts.join(" · ") || `${count} propert${count === 1 ? "y" : "ies"}`;
 }
 export function createPropertiesCard(host: HTMLElement, show: () => string | null, onShowSource: () => void, apply?: Apply, identity: () => string | null = () => null) {
   let expanded = false;

@@ -178,8 +178,8 @@ Status key: 🔜 pending · 🐞 bug to fix · ✅ done.
 - 🔜 Saved views: check Rename, Duplicate and Delete in the app. Update selected is fixed (`77163be`).
 - 🔜 Filter responsiveness at 2,000 notes: JS index build 85 ms; evaluating a filter (`filterNotes`) takes 1.5 ms median, 3.8 ms p95 (2026-11-29, synthetic 8 KB notes). Rust scan and payload are recorded in `docs/plans/tier-2/large-workspace/results.md`. Only keystroke-to-paint in the app is left to measure; not a priority.
 - 🔜 Live preview editing: first version is in the workflow WIP. Needs a spec before more work.
-- 🔜 Project Overview key documents show only the file name (`inner.md` for `sub/inner.md`), which is ambiguous in sub-folders. Show the path relative to the overview folder. (Trust and resume manual run, finding 8, TRU-12.)
-- 🔜 A dirty tab's status chip changes only after saving, because the chip reads the index built from disk. Feed the unsaved text to the chip. (Finding 9, TRU-04.)
+- ✅ Project Overview key documents show the path relative to the overview folder (2026-11-29).
+- ✅ A dirty tab's status chip follows the unsaved text (`src/lifecycle/live-status.ts`, 2026-11-29).
 - ✅ Settings ▸ AI ▸ API providers: Edit… brings the form into view and focuses it (build 264).
 - ✅ Settings ▸ AI ▸ API providers: Test Connection and Test text model show "Testing…" while running (build 264). A time on the result was not added.
 

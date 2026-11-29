@@ -53,7 +53,8 @@ export function buildOverview(input: OverviewInput): ProjectOverview {
     if (current || props.pinned === true) {
       const item = queued.get(note.path);
       const review = !item ? "" : `${item.state === "new" ? "New" : "Changed"} ${ago(item.changedAt, input.now)} · not reviewed`;
-      keyDocs.push({ path: note.path, name: fileName(note.path), badge: current ? "current" : "pinned", review });
+      // Folder-relative, so `a/notes.md` and `b/notes.md` can be told apart.
+      keyDocs.push({ path: note.path, name: note.path.slice(folder.length + 1), badge: current ? "current" : "pinned", review });
     }
     if (typeof props.type === "string" && props.type.trim().toLowerCase() === "decision") {
       const date = typeof props.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(props.date.trim()) ? props.date.trim() : null;
