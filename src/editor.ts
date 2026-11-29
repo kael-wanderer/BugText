@@ -4,8 +4,9 @@ import { cursorPosition } from "./status-bar/model";
 import { applyPropertyEdit } from "./properties/write";
 import type { PropertyEdit } from "./properties/edit";
 import { linkCompletion } from "./links/complete";
-import { followEditorLink, noteLinkMissing } from "./links/follow";
-import { Strikethrough } from "@lezer/markdown";
+import { followEditorLink, linkContext, noteLinkMissing } from "./links/follow";
+import { liveImageUrl } from "./preview-images";
+import { Strikethrough, TaskList } from "@lezer/markdown";
 import { defaultKeymap, history, historyKeymap, isolateHistory, indentWithTab, insertBlankLine } from "@codemirror/commands";
 import { HighlightStyle, codeFolding, foldCode, foldGutter, syntaxHighlighting, unfoldCode } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
@@ -233,7 +234,7 @@ function languageExtension(kind: EditorDocumentKind, id = ""): Extension {
   if (kind === "sql") return sql();
   if (kind === "plain") return [];
   // pasteURLAsLink is off: BugText's own link paste (editor-paste-link.ts) handles it.
-  return [markdown({ codeLanguages: languages, pasteURLAsLink: false, extensions: [Strikethrough] }), tableKeymap(), linkCompletion(id), headingFolds()];
+  return [markdown({ codeLanguages: languages, pasteURLAsLink: false, extensions: [Strikethrough, TaskList] }), tableKeymap(), linkCompletion(id), headingFolds()];
 }
 
 /** Fold the section under a heading: a gutter arrow, or ⌥⌘[ / ⌥⌘] at the cursor. */
@@ -285,7 +286,16 @@ export function createEditor(
   let livePreview = false;
   // Loaded on first use so the live-preview code stays out of the startup bundle.
   let livePreviewModule: typeof import("./editor-live-preview/extension") | null = null;
-  const livePreviewExt = (id: string): Extension => (livePreviewModule ? livePreviewModule.livePreviewExtension({ missing: (url) => noteLinkMissing(id, url) }) : []);
+  const livePreviewExt = (id: string): Extension => (livePreviewModule ? livePreviewModule.livePreviewExtension({
+    missing: (url) => noteLinkMissing(id, url),
+    image: (src) => liveImageUrl(linkContext(id)?.path ?? null, src),
+    // Same edit as Toggle Task: one undo step, completion date included.
+    toggleTask: (target, pos) => {
+      const line = target.state.doc.lineAt(pos);
+      const change = taskToggleEdits(line.text, line.from, taskStamp());
+      if (change.length) target.dispatch({ changes: change, userEvent: "input.task" });
+    },
+  }) : []);
   const live = new Compartment();
   const typewriter = new Compartment();
   const spell = new Compartment();

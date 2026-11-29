@@ -72,6 +72,8 @@ export async function followLink(target: string, context: LinkContext, other = f
   }
   if (quote && s.highlight && !(await s.highlight(quote.text, line, ...where)) && !quote.task) s.toast("This passage changed after it was saved.");
 }
+/** The note a tab shows, as the link services see it. */
+export function linkContext(id: string): LinkContext | null { return services?.context(id) ?? null; }
 /** True only for a link to a note in the open folder that the finished index does not have. */
 export function noteLinkMissing(id: string, url: string): boolean {
   const s = services;

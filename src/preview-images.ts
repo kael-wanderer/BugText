@@ -26,6 +26,14 @@ export function missingImage(src: string): HTMLElement {
   return note;
 }
 
+/** A loadable URL for an image Live Preview draws, or null when it cannot be shown. */
+export function liveImageUrl(notePath: string | null, src: string): Promise<string | null> {
+  if (/^https:\/\//i.test(src)) return Promise.resolve(src);
+  const base = notePath ? htmlPreviewBaseHref(notePath) : null;
+  if (!isRelativeImageSrc(src) || !base || !notePath) return Promise.resolve(null);
+  return allowFolder(notePath).then((ok) => (ok ? new URL(src, base).href : null));
+}
+
 /** Points relative `<img>` sources at the note's folder; missing files get a placeholder. */
 export function resolvePreviewImages(root: HTMLElement, notePath: string | null): void {
   const images = Array.from(root.querySelectorAll<HTMLImageElement>("img")).filter((img) =>
