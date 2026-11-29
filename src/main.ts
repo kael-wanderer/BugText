@@ -450,7 +450,7 @@ function refreshWindowTitle(): void {
   if (title === shownWindowTitle) return;
   shownWindowTitle = title;
   const gotoLabel = document.querySelector<HTMLElement>("#goto-file .goto-label");
-  if (gotoLabel) gotoLabel.textContent = s.folder ? `Go to file — ${workspaceDisplayName || basename(s.folder)}` : "Go to file or command";
+  if (gotoLabel) gotoLabel.textContent = s.folder ? `Go to file or command — ${workspaceDisplayName || basename(s.folder)}` : "Go to file or command";
   document.title = title;
   void currentNativeWindow?.setTitle(title).catch(() => {});
 }
@@ -1214,7 +1214,6 @@ const handlers = {
     setState({ activeWindowId: wid });
     void doSave(false);
   },
-  onPresent: (wid: string) => { setState({ activeWindowId: wid }); void present(false); },
   notesLabel: (path: string) => notesButtonLabel(path),
   onNotes: (wid: string) => { setState({ activeWindowId: wid }); void withCapture((c) => c.openNotes()); },
   onAddNote: (wid: string) => { setState({ activeWindowId: wid }); void withCapture((c) => c.addNote()); },

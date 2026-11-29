@@ -77,6 +77,13 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
   and Later; discarded drafts can be brought back for seven days or undone from a toast.
 
 ### Changed
+- PDF: when a direct text replacement can't be written into the PDF's own text, Save and Save a Copy now ask first (Save Visual Replacement or Return to Edits) instead of saving it covered and retyped and saying so afterwards. Return to Edits writes nothing and keeps the edits.
+- The window toolbar no longer has a Present button; View ▸ Present (⇧⌘P), Present from Current Slide and the ⌘K palette still start a presentation.
+- The title bar button reads "Go to file or command — <folder>" after a folder opens, so it still says it runs commands.
+- Settings ▸ Shortcuts names the command a duplicate shortcut clashes with ("Also used by Open…") under each clashing row, instead of only "another command".
+- Dock ▸ Recent Folders adds the parent folder to names that repeat ("Notes — Work", "Notes — Home").
+- Review sidebar: each note's name is a button that opens it, with a visible focus ring on it and on the row's buttons; the row itself is no longer a focus stop.
+- The built-in Daily log template now places notes in `Daily/` (was `journal/`). Templates already in your templates folder keep their own folder.
 - AI Chat and Answer actions show replies as Markdown (bold, lists, code, tables, links) instead of raw `**` and `-` characters. The model's text is untrusted: raw HTML is shown as text, images are never loaded, and links open a note inside the folder or the browser, never inside the app window. Copy, Insert, Save as new note and saved conversations keep the Markdown.
 - The sidebar can be dragged up to 70% of the window (was 480 px), always leaving the editor at least 320 px; a narrower window shrinks it on screen without forgetting the chosen width. Double-click the edge to reset it to 240 px. Long file names in the Explorer are cut in the middle (`2026-11-26-cod…ex-skit.md`) so the end and extension stay visible, and hovering a cut name shows its full path.
 - Search and the ⌘K file list skip what git ignores: in a git repository, files matched by `.gitignore`, `.git/info/exclude` or `.ignore` are left out, and `node_modules` and `__pycache__` always are (the sidebar still shows everything, and a pasted path to an ignored file still opens). Compiled Python files are no longer read as text. Search results have a right-click menu (Open, Open to the Side, Reveal in Finder, Reveal in Explorer View, Copy Path, Copy Relative Path), and each file's ▸ arrow, or ← / →, hides or shows its matches.
@@ -88,6 +95,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Quick Note's daily target and Open Daily Note now use the same file, `Daily/YYYY-MM-DD.md` (BUG-053). Quick Note followed the Daily log template's folder (`journal/` by default) and the date format setting, so a line could be saved to a note that Open Daily Note never opened. A Daily log template now only sets the text a new day starts with. Notes already in `journal/` stay where they are.
 - AI Chat folder search ignores common words such as "the", "did" and "why" in a question, so a note that only shares those words no longer outranks the note the question is about. A question made only of such words still searches with them.
 - Settings ▸ AI ▸ Local CLI: the Claude Code Account label no longer runs into its menu.
 - AI Chat folder search now also matches a note by its file name and section headings, not only its body text. A question about "the booking provider" missed `decisions/Booking provider.md` when those words appeared only in its name and heading.

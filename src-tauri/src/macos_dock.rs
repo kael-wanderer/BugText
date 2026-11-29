@@ -124,8 +124,9 @@ mod platform {
             }
             if !folders.is_empty() {
                 menu.addItem(&section_label(mtm, "Recent Folders"));
+                let labels = crate::recent_folders::display_names(&folders);
                 for (index, folder) in folders.iter().enumerate() {
-                    let name = NSString::from_str(&crate::recent_folders::display_name(folder));
+                    let name = NSString::from_str(&labels[index]);
                     let empty = NSString::from_str("");
                     let item = unsafe {
                         NSMenuItem::initWithTitle_action_keyEquivalent(

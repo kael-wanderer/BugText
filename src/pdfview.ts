@@ -7,7 +7,7 @@ import type { Annotation } from "./pdf-annotations/model";
 import type { createAnnotationsPanel as createPanelType } from "./pdf-annotations/panel";
 import { copyQuote } from "./pdf-annotations/quote";
 
-import { confirm, message, open } from "@tauri-apps/plugin-dialog";
+import { confirm, open } from "@tauri-apps/plugin-dialog";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { pickExportPath, pickImagePath } from "./files";
 import {
@@ -2407,16 +2407,21 @@ export async function renderPdf(
     }
   };
   host.addEventListener("keydown", keyHandler);
-  // Tells the person when a direct replacement could not be written directly.
-  const reportFallback = async (fallback: number): Promise<void> => {
-    if (!fallback) return;
-    await message(
-      fallback === 1
-        ? "One direct replacement couldn't be written into the PDF's own text, so it was " +
-            "saved as a visual replacement (covered and retyped) instead."
-        : `${fallback} direct replacements couldn't be written into the PDF's own text, so ` +
-            "they were saved as visual replacements (covered and retyped) instead.",
-      { title: "Saved with visual replacements", kind: "info" },
+  // Asks before writing direct replacements that fell back to a visual cover, while
+  // the edits are still in the draft. True means go ahead and save.
+  const confirmFallback = async (fallback: number): Promise<boolean> => {
+    if (!fallback) return true;
+    return confirm(
+      (fallback === 1
+        ? "One direct replacement can't be written into the PDF's own text. It can be saved as a visual replacement instead: "
+        : `${fallback} direct replacements can't be written into the PDF's own text. They can be saved as visual replacements instead: `) +
+        "the old text is covered and the new text drawn on top. The old text is still in the file and other PDF readers can copy it out.",
+      {
+        title: "Save visual replacements?",
+        kind: "warning",
+        okLabel: "Save Visual Replacement",
+        cancelLabel: "Return to Edits",
+      },
     );
   };
   // One save at a time, held across the confirmation and file dialogs too.
@@ -2464,17 +2469,22 @@ export async function renderPdf(
     saving = true;
     updateToolbarState();
     try {
-      setStatus("Saving PDF history snapshot...");
-      await manualBinarySnapshot(path, onDisk, "Before PDF edit overwrite");
-      setStatus("Backing up original PDF...");
-      const backupPath = await invoke<string>("backup_file", { path });
-      setStatus("Saving edited PDF...");
+      setStatus("Preparing edited PDF...");
       const { writeEditedPdfWithReport } = await import("./pdf-edit-writer");
       const written = await writeEditedPdfWithReport(
         new Uint8Array(bytes),
         editDocument,
         loadSystemFontBytes,
       );
+      if (!(await confirmFallback(written.directFallback))) {
+        setStatus("Not saved. Your edits are still here.", { sticky: true });
+        return;
+      }
+      setStatus("Saving PDF history snapshot...");
+      await manualBinarySnapshot(path, onDisk, "Before PDF edit overwrite");
+      setStatus("Backing up original PDF...");
+      const backupPath = await invoke<string>("backup_file", { path });
+      setStatus("Saving edited PDF...");
       await invoke("save_bytes", { path, bytes: Array.from(written.bytes) });
       editDocument = createPdfEditDocument(path);
       undoStack = [];
@@ -2485,7 +2495,6 @@ export async function renderPdf(
       closeThumbnailPanel();
       options?.onEditDirtyChange?.(false);
       setStatus(`Saved. Backup: ${backupPath}`);
-      await reportFallback(written.directFallback);
       options?.onReloadRequest?.();
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), { sticky: true });
@@ -2510,17 +2519,18 @@ export async function renderPdf(
     try {
       const edited = hasPdfEdits(editDocument);
       let output: Uint8Array = new Uint8Array(bytes);
-      let fallback = 0;
       if (edited) {
         setStatus("Saving edited PDF copy...");
         const { writeEditedPdfWithReport } = await import("./pdf-edit-writer");
         const written = await writeEditedPdfWithReport(output, editDocument, loadSystemFontBytes);
         output = written.bytes;
-        fallback = written.directFallback;
+        if (!(await confirmFallback(written.directFallback))) {
+          setStatus("Copy not saved. Your edits are still here.", { sticky: true });
+          return;
+        }
       }
       await invoke("save_bytes", { path: out, bytes: Array.from(output) });
       setStatus(edited ? "Edited copy saved" : "Copy saved", { sticky: true });
-      await reportFallback(fallback);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), { sticky: true });
     } finally {

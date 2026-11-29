@@ -39,13 +39,17 @@ describe("formatEntry", () => {
 });
 
 describe("resolveTarget", () => {
-  it("takes the daily note destination from the template header", async () => {
+  it("writes to the same Daily/ note as Open Daily Note, whatever the template header says", async () => {
     const target = await resolveTarget(deps());
-    expect(target).toMatchObject({ relative: "journal/2026-10-28.md", dir: "journal", stem: "2026-10-28" });
+    expect(target).toMatchObject({ relative: "Daily/2026-10-28.md", dir: "Daily", stem: "2026-10-28", initial: "# 2026-10-28\n\n## Log\n\n" });
   });
-  it("falls back to journal/{{date}} without a template", async () => {
+  it("ignores the date format setting for the file name", async () => {
+    const settings = { ...DEFAULT_SETTINGS.templates, dateFormat: "DD-MM-YYYY" as const };
+    expect(await resolveTarget(deps({ settings }))).toMatchObject({ relative: "Daily/2026-10-28.md" });
+  });
+  it("starts like Open Daily Note without a template", async () => {
     const target = await resolveTarget(deps({ dailyTemplate: async () => null }));
-    expect(target).toMatchObject({ relative: "journal/2026-10-28.md", initial: "# 2026-10-28\n" });
+    expect(target).toMatchObject({ relative: "Daily/2026-10-28.md", initial: "---\ndate: 2026-10-28\n---\n\n# 2026-10-28\n\n" });
   });
   it("uses the inbox file", async () => {
     const settings = { ...DEFAULT_SETTINGS.templates, quickTarget: "inbox" as const };

@@ -31,7 +31,7 @@ Three starter templates are created the first time you use it. Templates are ord
 
 ### Quick Note
 
-**Quick Note…** (<kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>N</kbd>) adds one timestamped line to today's daily note, or to an inbox file, without leaving the note you are in. Choose where quick notes go in Settings ▸ Editing ▸ Templates.
+**Quick Note…** (<kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>N</kbd>) adds one timestamped line to today's daily note, or to an inbox file, without leaving the note you are in. The daily note is the same `Daily` note that Open Daily Note opens; a template named Daily log only sets the text a new day starts with. Choose where quick notes go in Settings ▸ Editing ▸ Templates.
 
 ### Extract to a new note
 

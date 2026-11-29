@@ -104,7 +104,6 @@ export type WindowHandlers = WindowViewHooks & {
   onPdfEditDirtyChange: (windowId: string, tabId: string, dirty: boolean) => void;
   onSave: (windowId: string) => void;
   onOpen: (windowId: string) => void;
-  onPresent?: (windowId: string) => void;
   /** Label of the Notes button for a document, or null to hide it. */
   notesLabel?: (path: string) => string | null;
   onNotes?: (windowId: string) => void;
@@ -223,7 +222,6 @@ export function createWindowView(
           <button class="wt-btn wt-preview-reset" data-preview-zoom="reset" type="button" title="Reset preview zoom (⌘0)">100%</button>
           <button class="wt-btn wt-preview-zoom" data-preview-zoom="in" type="button" title="Zoom preview in (⌘+)">+</button>
         </div>
-        <button class="wt-btn wt-present" type="button" title="Present">Present</button>
         <button class="wt-btn wt-notes" type="button" title="Open the notes on this document" hidden>Notes</button>
         <button class="wt-btn wt-addnote" type="button" title="Add a note on this page" hidden>Add note</button>
         <button class="wt-btn wt-icon wt-lines" type="button" title="Line numbers">${glyphs.lineNumbers}</button>
@@ -452,7 +450,6 @@ export function createWindowView(
   root.querySelectorAll<HTMLElement>("[data-mode]").forEach((btn) =>
     btn.addEventListener("click", () => h.onSetMode(windowId, btn.dataset.mode as ViewMode))
   );
-  root.querySelector(".wt-present")!.addEventListener("click", () => h.onPresent?.(windowId));
   root.querySelector(".wt-notes")!.addEventListener("click", () => h.onNotes?.(windowId));
   root.querySelector(".wt-addnote")!.addEventListener("click", () => h.onAddNote?.(windowId));
   function refreshNotes(): void {
@@ -680,7 +677,6 @@ export function createWindowView(
     if (active?.overview && !overviewHost.hidden) h.renderOverview?.(overviewHost, active.overview);
     const activeName = active?.path ?? active?.name;
     const markdownCard = !!active && isMarkdownFile(activeName);
-    root.querySelector<HTMLElement>(".wt-present")!.hidden = !markdownCard;
     refreshNotes();
     if (cardTab !== (active?.id ?? null) || cardMarkdown !== markdownCard) {
       cardTab = active?.id ?? null; cardMarkdown = markdownCard; clearTimeout(cardTimer); card?.reset();

@@ -5,6 +5,7 @@
 import type { TemplateSettings } from "../settings";
 import { relativeDestination } from "./naming";
 import { planNote } from "./plan";
+import { dailyNotePlan } from "../notes/daily";
 
 export type QuickNoteDeps = {
   folder: string;
@@ -33,7 +34,7 @@ export function formatEntry(now: Date, text: string): string {
   return [`- ${time} ${first}`, ...rest.map((line) => (line.trim() ? `  ${line}` : ""))].join("\n");
 }
 
-export async function resolveTarget(deps: Pick<QuickNoteDeps, "settings" | "now" | "dailyTemplate">): Promise<QuickTarget | { error: string }> {
+export async function resolveTarget(deps: Pick<QuickNoteDeps, "folder" | "settings" | "now" | "dailyTemplate">): Promise<QuickTarget | { error: string }> {
   const { settings } = deps;
   if (settings.quickTarget === "inbox") {
     const file = settings.inboxFile.replace(/\\/g, "/").replace(/\.md$/i, "");
@@ -41,11 +42,15 @@ export async function resolveTarget(deps: Pick<QuickNoteDeps, "settings" | "now"
     const destination = relativeDestination(slash < 0 ? "" : file.slice(0, slash), slash < 0 ? file : file.slice(slash + 1));
     return "error" in destination ? destination : { relative: destination.path, dir: destination.dir, stem: destination.stem, initial: "" };
   }
-  const template = (await deps.dailyTemplate()) ?? "# {{date}}\n";
-  const plan = planNote(template, { title: "", now: deps.now(), format: settings.dateFormat, defaultFolder: "journal", defaultName: "{{date}}" });
-  if ("error" in plan.destination) return plan.destination;
-  const { path, dir, stem } = plan.destination;
-  return { relative: path, dir, stem, initial: plan.text };
+  // Same file as Open Daily Note and capture's daily target: Daily/YYYY-MM-DD.md.
+  // A "Daily log" template only supplies the starter text, not the place.
+  const now = deps.now();
+  const daily = dailyNotePlan(deps.folder, now);
+  const template = await deps.dailyTemplate();
+  const initial = template === null
+    ? daily.contents
+    : planNote(template, { title: "", now, format: settings.dateFormat, defaultFolder: daily.dir, defaultName: daily.stem }).text;
+  return { relative: `${daily.dir}/${daily.stem}.md`, dir: daily.dir, stem: daily.stem, initial };
 }
 
 const joinAbsolute = (folder: string, relative: string): string => `${folder.replace(/\/$/, "")}/${relative}`;

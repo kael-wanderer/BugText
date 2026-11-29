@@ -38,6 +38,18 @@ describe("review panel", () => {
     expect(host.querySelector(".review-name")?.textContent).toBe("<img src=x onerror=alert(1)>.md");
   });
 
+  it("opens a note from a real button named after its path, not a focusable row", () => {
+    const { host, deps, panel } = setup();
+    panel.render(snap([item("docs/b.md")]), null);
+    const row = host.querySelector(".review-row") as HTMLElement;
+    expect(row.hasAttribute("tabindex")).toBe(false);
+    const open = row.querySelector("button.review-name") as HTMLButtonElement;
+    expect(open.getAttribute("aria-label")).toBe("Open docs/b.md");
+    open.click();
+    expect(deps.open).toHaveBeenCalledTimes(1);
+    expect(deps.open).toHaveBeenCalledWith("docs/b.md");
+  });
+
   it("Mark reviewed calls mark('reviewed', [path]) and Later calls mark('later', [path])", async () => {
     const { host, deps, panel } = setup();
     panel.render(snap([item("a.md")]), null);

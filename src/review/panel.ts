@@ -55,12 +55,12 @@ export function createReviewPanel(host: HTMLElement, deps: ReviewPanelDeps) {
   function row(item: ReviewItem): HTMLElement {
     const [dir, name] = split(item.path);
     const node = el("div", `review-row review-${item.state}`);
-    node.tabIndex = 0;
     node.dataset.path = item.path;
+    // The whole row opens the note for the mouse; the name is the keyboard and
+    // screen-reader target, a real button beside the row's other actions.
     node.addEventListener("click", () => deps.open(item.path));
-    node.addEventListener("keydown", event => {
-      if (event.target === node && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); deps.open(item.path); }
-    });
+    const open = button(name, () => deps.open(item.path), "review-name");
+    open.setAttribute("aria-label", `Open ${item.path}`);
     const meta = el("div", "review-meta");
     meta.append(el("span", "review-dir", dir), el("span", "review-ago", ago(item.changedAt, deps.now())));
     const count = counts(item);
@@ -77,7 +77,7 @@ export function createReviewPanel(host: HTMLElement, deps: ReviewPanelDeps) {
     dismiss.setAttribute("aria-label", `Dismiss: ${name}`);
     const actions = el("div", "review-actions");
     actions.append(mark, later, dismiss);
-    node.append(el("div", "review-name", name), meta, actions);
+    node.append(open, meta, actions);
     return node;
   }
 

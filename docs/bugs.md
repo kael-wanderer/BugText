@@ -58,6 +58,7 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-050 | 2026-11-26 | AI / folder search | Minor | Manual run (guide screenshots) | Chat folder search missed `decisions/Booking provider.md` when asked about "the booking provider": a note's name and headings were not searched | fixed (unreleased) |
 | BUG-051 | 2026-11-26 | AI / folder search | Minor | Manual run (guide screenshots) | Common words in a question ("the", "did", "why") let unrelated notes outrank the note the question was about | fixed (unreleased) |
 | BUG-052 | 2026-11-26 | Settings / AI | Minor | Manual run (guide screenshots) | Settings ▸ AI ▸ Local CLI: the Claude Code "Account" label ran into its menu with no space | fixed (unreleased) |
+| BUG-053 | 2026-11-29 | Templates / daily note | Major | Product review (2026-11-28) | Quick Note wrote today's line to `journal/<date>.md` while Open Daily Note opened `Daily/<date>.md`, so the line looked lost | fixed (unreleased) |
 
 > Delete the example row once real bugs are logged.
 
@@ -503,4 +504,17 @@ Copy this template for each new bug:
 - **Expected:** "Account" and its menu in one row with space between them.
 - **Actual:** "Accountdefault" with no gap.
 - **Notes:** The label and the select were appended to the card separately. They now sit in one `label.st-cli-account` row with a 10 px gap. Verified in signed build 260; guide screenshot `ai/set-up-ai/local-cli.png` retaken.
+- **Status:** fixed (unreleased).
+
+### BUG-053 — Quick Note and Open Daily Note used different files
+
+- **Feature / test case:** Quick Note (⌃⌘N) with "Quick notes go to: Daily note", then Open Daily Note (⇧⌘D)
+- **Severity:** Major
+- **Environment:** macOS, build 260
+- **Steps to reproduce:**
+  1. Open a folder. Run Quick Note and add a line.
+  2. Run Open Daily Note.
+- **Expected:** Today's note holds the line.
+- **Actual:** Quick Note wrote to `journal/<date>.md` (the Daily log template's folder, named with the date format setting); Open Daily Note and capture's daily target opened `Daily/YYYY-MM-DD.md`.
+- **Notes:** Found by the 2026-11-28 product review. `resolveTarget` in `src/templates/quick-note.ts` now takes the path from `dailyNotePlan` (`src/notes/daily.ts`); a Daily log template only supplies the starter text. The built-in Daily log template's folder is now `Daily`. Unit tests cover the path, the ignored date format and the starter without a template.
 - **Status:** fixed (unreleased).

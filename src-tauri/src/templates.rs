@@ -30,7 +30,7 @@ name: {{date}} {{title}}
 ";
 
 const DAILY_LOG: &str = "<!-- template
-folder: journal
+folder: Daily
 name: {{date}}
 -->
 # {{date}} · {{weekday}}

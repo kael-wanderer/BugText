@@ -108,6 +108,8 @@ export const shortcutsPage: SettingsPage = {
     host.append(warning);
 
     const keyButtons = new Map<string, HTMLButtonElement>();
+    const clashNotes = new Map<string, HTMLElement>();
+    const labelOf = new Map(KEYMAP_COMMANDS.map((command) => [command.id, command.label]));
     const categories = [...new Set(KEYMAP_COMMANDS.map((command) => command.category))];
     for (const category of categories) {
       host.append(caption(category));
@@ -129,7 +131,13 @@ export const shortcutsPage: SettingsPage = {
         });
         reset.title = "Reset to default";
         reset.setAttribute("aria-label", `Reset ${command.label} shortcut`);
-        host.append(row(shortcutEntryId(command.id), command.label, null, group(keyButton, reset)));
+        const line = row(shortcutEntryId(command.id), command.label, null, group(keyButton, reset));
+        const note = document.createElement("p");
+        note.className = "st-note st-error st-key-clash";
+        note.hidden = true;
+        line.querySelector(".st-row-text")?.append(note);
+        clashNotes.set(command.id, note);
+        host.append(line);
       }
     }
 
@@ -141,17 +149,24 @@ export const shortcutsPage: SettingsPage = {
         const keyButton = keyButtons.get(command.id)!;
         const accel = resolveAccelerator(command, keymap);
         const recording = recordingId === command.id;
-        const conflict = conflicts.has(command.id);
+        const others = (conflicts.get(command.id) ?? []).map((id) => labelOf.get(id) ?? id);
+        const conflict = others.length > 0;
         keyButton.textContent = recording ? "Press keys…" : accel ? formatAccelerator(accel) : "Not set";
         keyButton.classList.toggle("rec", recording);
         keyButton.classList.toggle("empty", !recording && !accel);
         keyButton.classList.toggle("conflict", conflict && !recording);
         keyButton.setAttribute("aria-pressed", String(recording));
-        keyButton.title = conflict ? "This shortcut is also used by another command" : "Click to record a new shortcut";
+        const clash = conflict ? `Also used by ${others.join(", ")}` : "";
+        keyButton.title = conflict ? clash : "Click to record a new shortcut";
         keyButton.setAttribute(
           "aria-label",
-          `${command.label} shortcut: ${recording ? "recording" : accel ? formatAccelerator(accel) : "not set"}`,
+          `${command.label} shortcut: ${recording ? "recording" : accel ? formatAccelerator(accel) : "not set"}${clash ? `. ${clash}` : ""}`,
         );
+        const note = clashNotes.get(command.id);
+        if (note) {
+          note.textContent = recording ? "" : clash;
+          note.hidden = recording || !conflict;
+        }
       }
     }
 

@@ -105,6 +105,12 @@ describe("conflictingIds", () => {
     expect(conflicts.has("file.open")).toBe(true);
   });
 
+  it("names the other command on the same keys", () => {
+    const conflicts = conflictingIds({ "file.save": "CmdOrCtrl+O" });
+    expect(conflicts.get("file.save")).toEqual(["file.open"]);
+    expect(conflicts.get("file.open")).toEqual(["file.save"]);
+  });
+
   it("ignores unbound (empty) accelerators", () => {
     const conflicts = conflictingIds({ "file.save": "", "file.open": "" });
     expect(conflicts.size).toBe(0);

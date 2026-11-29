@@ -119,7 +119,8 @@ export function resolveAccelerator(command: KeymapCommand, overrides: Keymap): s
 }
 
 /** Ids of commands whose resolved accelerator collides with another command. */
-export function conflictingIds(overrides: Keymap): Set<string> {
+/** Commands sharing a shortcut, each mapped to the other commands on the same keys. */
+export function conflictingIds(overrides: Keymap): Map<string, string[]> {
   const byAccel = new Map<string, string[]>();
   for (const command of KEYMAP_COMMANDS) {
     const accel = resolveAccelerator(command, overrides);
@@ -128,9 +129,9 @@ export function conflictingIds(overrides: Keymap): Set<string> {
     list.push(command.id);
     byAccel.set(accel, list);
   }
-  const conflicts = new Set<string>();
+  const conflicts = new Map<string, string[]>();
   for (const ids of byAccel.values()) {
-    if (ids.length > 1) for (const id of ids) conflicts.add(id);
+    if (ids.length > 1) for (const id of ids) conflicts.set(id, ids.filter((other) => other !== id));
   }
   return conflicts;
 }

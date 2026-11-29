@@ -31,11 +31,46 @@ pub fn dock_folders(folders: &[String], exists: impl Fn(&str) -> bool) -> Vec<St
     out
 }
 
-pub fn display_name(folder: &str) -> String {
-    Path::new(folder)
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| folder.to_string())
+/// Dock labels for `folders`: the folder name, and for names that repeat, the parent
+/// folders needed to tell them apart ("Notes — Work", "Notes — Home").
+pub fn display_names(folders: &[String]) -> Vec<String> {
+    let segments: Vec<Vec<String>> = folders
+        .iter()
+        .map(|folder| {
+            Path::new(folder)
+                .components()
+                .filter_map(|part| match part {
+                    std::path::Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
+                    _ => None,
+                })
+                .rev()
+                .collect()
+        })
+        .collect();
+    let label = |index: usize, depth: usize| -> String {
+        let parts = &segments[index];
+        if parts.is_empty() {
+            return folders[index].clone();
+        }
+        let name = parts[0].clone();
+        let parents: Vec<&str> = parts.iter().skip(1).take(depth).rev().map(String::as_str).collect();
+        if parents.is_empty() { name } else { format!("{name} — {}", parents.join("/")) }
+    };
+    let mut depth = vec![0usize; folders.len()];
+    loop {
+        let labels: Vec<String> = (0..folders.len()).map(|i| label(i, depth[i])).collect();
+        let mut grew = false;
+        for i in 0..folders.len() {
+            let clashes = (0..folders.len()).any(|j| j != i && labels[j] == labels[i]);
+            if clashes && depth[i] + 1 < segments[i].len() {
+                depth[i] += 1;
+                grew = true;
+            }
+        }
+        if !grew {
+            return labels;
+        }
+    }
 }
 
 #[tauri::command]
@@ -89,7 +124,21 @@ mod tests {
     }
 
     #[test]
-    fn display_name_is_the_last_segment() {
-        assert_eq!(display_name("/Users/me/Kael/bugtext"), "bugtext");
+    fn display_names_add_parents_only_for_repeated_names() {
+        let input: Vec<String> = ["/Users/me/Work/Notes", "/Users/me/Home/Notes", "/Users/me/bugtext"]
+            .iter().map(|s| s.to_string()).collect();
+        assert_eq!(display_names(&input), vec!["Notes — Work", "Notes — Home", "bugtext"]);
+    }
+
+    #[test]
+    fn display_names_go_up_until_labels_differ() {
+        let input: Vec<String> = ["/a/x/Work/Notes", "/b/x/Work/Notes"]
+            .iter().map(|s| s.to_string()).collect();
+        assert_eq!(display_names(&input), vec!["Notes — a/x/Work", "Notes — b/x/Work"]);
+    }
+
+    #[test]
+    fn display_names_use_the_last_segment() {
+        assert_eq!(display_names(&["/Users/me/Kael/bugtext".to_string()]), vec!["bugtext"]);
     }
 }

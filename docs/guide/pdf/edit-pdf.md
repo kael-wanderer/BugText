@@ -32,7 +32,7 @@ Undo and Redo work as usual. **Review** shows the number of pending edits and li
 
 ### Replace text
 
-Select text with **Replace Text** (or choose **Replace Selected Text…**) and type the new text. When the PDF allows it safely, BugText rewrites the text inside the file, using the font already embedded in it. Otherwise it covers the old text and draws the new text on top. If a direct rewrite could not be applied, the save tells you it used the visual replacement instead.
+Select text with **Replace Text** (or choose **Replace Selected Text…**) and type the new text. When the PDF allows it safely, BugText rewrites the text inside the file, using the font already embedded in it. Otherwise it covers the old text and draws the new text on top. If a direct rewrite cannot be applied, Save asks first: **Save Visual Replacement** saves it covered and retyped, **Return to Edits** saves nothing and keeps your edits.
 
 ### The inspector
 
