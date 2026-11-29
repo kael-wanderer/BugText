@@ -174,7 +174,7 @@ Status key: 🔜 pending · 🐞 bug to fix · ✅ done.
 
 - ✅ Search-hit caret: clicking a search hit left the caret at Ln 1, Col 1 because restoring the tab's reading position a frame later undid the jump. Fixed 2026-11-29 (BUG-056, `src/open-at.ts`).
 - ✅ Bookmarks and history: wired into palette, menus and keymap.
-- 🔜 Apply Note Type: keep unrelated bytes (comments, key order, body) on apply. Today the whole source is replaced (`src/note-types/sheet.ts`). Needs a test.
+- ✅ Apply Note Type keeps unrelated bytes: comments, key order, blank lines, CRLF and the body (`applyPreset` edits one key at a time; tests in `note-type-apply*.test.ts`).
 - 🔜 Saved views: check Rename, Duplicate and Delete in the app. Update selected is fixed (`77163be`).
 - 🔜 Filter responsiveness at 2,000 notes: JS index build 85 ms; evaluating a filter (`filterNotes`) takes 1.5 ms median, 3.8 ms p95 (2026-11-29, synthetic 8 KB notes). Rust scan and payload are recorded in `docs/plans/tier-2/large-workspace/results.md`. Only keystroke-to-paint in the app is left to measure; not a priority.
 - 🔜 Live preview editing: first version is in the workflow WIP. Needs a spec before more work.
