@@ -172,7 +172,7 @@ Status key: 🔜 pending · 🐞 bug to fix · ✅ done.
 
 ### Finish what's started
 
-- 🐞 Search-hit caret: clicking a folder-search hit can leave the caret at Ln 1, Col 1. Not reproduced on 2026-10-29 (caret landed on the hit line). Needs exact repro steps. Suspect: `gotoLine` in `src/main.ts` runs before the document loads.
+- ✅ Search-hit caret: clicking a search hit left the caret at Ln 1, Col 1 because restoring the tab's reading position a frame later undid the jump. Fixed 2026-11-29 (BUG-056, `src/open-at.ts`).
 - ✅ Bookmarks and history: wired into palette, menus and keymap.
 - 🔜 Apply Note Type: keep unrelated bytes (comments, key order, body) on apply. Today the whole source is replaced (`src/note-types/sheet.ts`). Needs a test.
 - 🔜 Saved views: check Rename, Duplicate and Delete in the app. Update selected is fixed (`77163be`).
