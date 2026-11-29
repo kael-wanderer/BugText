@@ -904,7 +904,20 @@ void listen<unknown>(SETTINGS_CHANGED_EVENT, (event) => {
   else if (file) void reloadSettingsFromDisk(file);
 });
 
+let quickNoteAnywhereSent = "";
+/** Registers or drops the Quick Note global shortcut to match settings (primary window only). */
+function syncQuickNoteAnywhere(): void {
+  if (!isPrimaryNativeWindow) return;
+  const t = currentSettings.templates;
+  const wanted = JSON.stringify([t.anywhere, t.anywhereShortcut, t.anywhereFolder]);
+  if (wanted === quickNoteAnywhereSent) return;
+  quickNoteAnywhereSent = wanted;
+  void invoke<void>("quick_note_global_configure", { enabled: t.anywhere, shortcut: t.anywhereShortcut, pinned: t.anywhereFolder })
+    .catch((error: unknown) => showToast(`Quick Note from any app: ${typeof error === "string" ? error : "the shortcut could not be set."}`, 8000));
+}
+
 function syncMcpEnabled(): void {
+  syncQuickNoteAnywhere();
   if (!isPrimaryNativeWindow) return;
   const enabled = (currentSettings as Settings & { mcp?: { enabled?: boolean } }).mcp?.enabled === true;
   void invoke<void>("mcp_set_enabled", { enabled })
@@ -912,6 +925,18 @@ function syncMcpEnabled(): void {
     .then((status) => { mcpStatus = status; settingsScreen.refresh(); })
     .catch(() => {});
 }
+
+type QuickNoteRequest = { id: string; kind: string; requestId: string; text: string | null; folder: string };
+void listenScoped<QuickNoteRequest>("bugtext://quick-note-request", async ({ payload }) => {
+  const reply = (ok: boolean, result: unknown, error: string | null) =>
+    void invoke<void>("quick_note_reply", { id: payload.id, ok, result, error }).catch(() => {});
+  if (getState().folder !== payload.folder) return reply(false, null, "Open a folder in BugText first.");
+  try {
+    reply(true, await templateActions.remote(payload.kind, payload.requestId, payload.text), null);
+  } catch (error) {
+    reply(false, null, error instanceof Error ? error.message : "Could not add the note.");
+  }
+});
 
 void listenScoped<McpRequest>("bugtext://mcp-request", async ({ payload }) => {
   const response = await mcpHandler.handle(payload);

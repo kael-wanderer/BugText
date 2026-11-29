@@ -30,6 +30,11 @@ export type TemplateSettings = {
   inboxFile: string;
   /** Template name preselected in the picker. */
   lastUsed: string;
+  /** Global shortcut that opens Quick Note over other apps while BugText runs. */
+  anywhere: boolean;
+  anywhereShortcut: string;
+  /** Folder for Quick Note from another app; empty means the BugText window used last. */
+  anywhereFolder: string;
 };
 
 export type ZoneSettings = {
@@ -142,7 +147,7 @@ export const DEFAULT_SETTINGS: Settings = {
   onboarding: { hintDismissed: true },
   focus: { width: "standard" },
   editor: { typewriterScrolling: false, spellCheck: true },
-  templates: { folder: "", defaultFolder: "", dateFormat: "YYYY-MM-DD", quickTarget: "daily", inboxFile: "Inbox.md", lastUsed: "" },
+  templates: { folder: "", defaultFolder: "", dateFormat: "YYYY-MM-DD", quickTarget: "daily", inboxFile: "Inbox.md", lastUsed: "", anywhere: false, anywhereShortcut: "Ctrl+Alt+CmdOrCtrl+N", anywhereFolder: "" },
 };
 
 export const FRESH_SETTINGS_JSON = JSON.stringify({ ...DEFAULT_SETTINGS, onboarding: { hintDismissed: false } }, null, 2);
@@ -236,6 +241,9 @@ function parseTemplates(raw: unknown): TemplateSettings {
     quickTarget: value.quickTarget === "inbox" ? "inbox" : fallback.quickTarget,
     inboxFile: text(value.inboxFile, fallback.inboxFile) || fallback.inboxFile,
     lastUsed: text(value.lastUsed, fallback.lastUsed),
+    anywhere: value.anywhere === true,
+    anywhereShortcut: text(value.anywhereShortcut, fallback.anywhereShortcut) || fallback.anywhereShortcut,
+    anywhereFolder: text(value.anywhereFolder, fallback.anywhereFolder),
   };
 }
 

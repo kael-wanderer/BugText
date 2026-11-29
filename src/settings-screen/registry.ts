@@ -191,6 +191,9 @@ export const SETTING_ENTRIES: SettingEntry[] = [
   { id: "templates-default-folder", page: "editing", label: "Default folder for new notes", keywords: "templates new note folder location" },
   { id: "templates-date-format", page: "editing", label: "Date format", keywords: "templates date placeholder year month day" },
   { id: "quick-note-target", page: "editing", label: "Quick notes go to", keywords: "quick note capture daily journal inbox" },
+  { id: "quick-note-anywhere", page: "editing", label: "Quick Note from any app", keywords: "quick note global shortcut hotkey capture anywhere other app" },
+  { id: "quick-note-anywhere-shortcut", page: "editing", label: "Quick Note shortcut", keywords: "quick note global shortcut hotkey" },
+  { id: "quick-note-anywhere-folder", page: "editing", label: "Quick Note folder", keywords: "quick note global folder pinned" },
   { id: "quick-note-inbox", page: "editing", label: "Inbox file", keywords: "quick note capture inbox" },
   { id: "templates-manage", page: "editing", label: "Manage templates", keywords: "templates open folder new template" },
   {

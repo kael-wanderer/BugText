@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "quick-note",
+  "description": "Quick Note panel: listens for open events; all other work goes through BugText commands",
+  "windows": ["quick-note"],
+  "permissions": ["core:event:default"]
+}

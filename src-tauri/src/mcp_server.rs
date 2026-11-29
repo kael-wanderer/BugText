@@ -262,6 +262,11 @@ pub fn window_with_folder(state: &McpState, matches: impl Fn(&std::path::Path) -
         .map(|(label, _)| label.clone())
 }
 
+/// The folder a window last reported, if any.
+pub fn window_folder(state: &McpState, label: &str) -> Option<std::path::PathBuf> {
+    state.core.lock().ok()?.windows.get(label)?.folder.clone()
+}
+
 pub fn drop_window(state: &McpState, label: &str) {
     state.core.lock().expect("MCP state poisoned").windows.remove(label);
 }

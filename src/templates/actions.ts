@@ -9,6 +9,7 @@ import { recordStat } from "../recovery";
 import { appendNote, createFromTemplate, createTemplateFile, listTemplates, readTemplate, templatesFolder } from "./library";
 import { showTemplatePicker } from "./picker";
 import { showQuickNote } from "./quick-note-popover";
+import { addQuickNote, resolveTarget, type QuickNoteDeps } from "./quick-note";
 
 export type TemplateHost = {
   host: () => HTMLElement;
@@ -37,6 +38,8 @@ export type TemplateActions = {
   openTemplatesFolder: () => Promise<void>;
   newTemplate: () => Promise<void>;
   quickNote: () => void;
+  /** Answers the Quick Note panel: "resolve" gives the destination, "add" writes `text`. */
+  remote: (kind: string, requestId: string, text: string | null) => Promise<{ relative: string | null }>;
 };
 
 export function createTemplateActions(host: TemplateHost): TemplateActions {
@@ -98,6 +101,25 @@ export function createTemplateActions(host: TemplateHost): TemplateActions {
     try { return await readTemplate(found.path); } catch { return null; }
   };
 
+  const noteDeps = (): QuickNoteDeps | null => {
+    const folder = host.getFolder();
+    if (!folder) return null;
+    return {
+      folder,
+      settings: host.getTemplates(),
+      now: () => new Date(),
+      dailyTemplate,
+      findOpen: host.findOpenTab,
+      appendToTab: host.appendToTab,
+      exists: (path) => invoke("file_stat", { path }).then(() => true, () => false),
+      create: createFromTemplate,
+      append: appendNote,
+      recordStat,
+      afterWrite: host.afterDiskWrite,
+      refreshExplorer: host.refreshExplorer,
+    };
+  };
+
   const quickNote = (): void => {
     if (!host.getFolder()) {
       showToast("Open a folder to use Quick Note.");
@@ -105,27 +127,36 @@ export function createTemplateActions(host: TemplateHost): TemplateActions {
     }
     void showQuickNote({
       host: host.host(),
-      noteDeps: () => {
-        const folder = host.getFolder();
-        if (!folder) return null;
-        return {
-          folder,
-          settings: host.getTemplates(),
-          now: () => new Date(),
-          dailyTemplate,
-          findOpen: host.findOpenTab,
-          appendToTab: host.appendToTab,
-          exists: (path) => invoke("file_stat", { path }).then(() => true, () => false),
-          create: createFromTemplate,
-          append: appendNote,
-          recordStat,
-          afterWrite: host.afterDiskWrite,
-          refreshExplorer: host.refreshExplorer,
-        };
-      },
+      noteDeps,
       onAdded: (path) => showToast(`Added to ${path.split("/").pop()}`, 4000, { label: "Open", run: () => void host.openPath(path) }),
     });
   };
 
-  return { newFromTemplate, openTemplatesFolder, newTemplate, quickNote };
+  // Requests from the Quick Note panel shown over other apps (see quick_note_anywhere.rs).
+  const remoteAdds = new Map<string, Promise<{ relative: string }>>();
+  const remote = async (kind: string, requestId: string, text: string | null): Promise<{ relative: string | null }> => {
+    const deps = noteDeps();
+    if (!deps) throw new Error("Open a folder in BugText first.");
+    if (kind === "resolve") {
+      const target = await resolveTarget(deps);
+      if ("error" in target) throw new Error(target.error);
+      return { relative: target.relative };
+    }
+    if (kind !== "add" || !text?.trim()) throw new Error("Nothing to add.");
+    // The same request id (a repeated Enter) adds the line once.
+    const known = remoteAdds.get(requestId);
+    if (known) return known;
+    const run = (async () => {
+      const target = await resolveTarget(deps);
+      if ("error" in target) throw new Error(target.error);
+      await addQuickNote(deps, text, target);
+      return { relative: target.relative };
+    })();
+    remoteAdds.set(requestId, run);
+    if (remoteAdds.size > 50) remoteAdds.delete(remoteAdds.keys().next().value!);
+    run.catch(() => remoteAdds.delete(requestId));
+    return run;
+  };
+
+  return { newFromTemplate, openTemplatesFolder, newTemplate, quickNote, remote };
 }

@@ -182,7 +182,7 @@ describe("table settings", () => {
 });
 
 describe("templates settings", () => {
-  const defaults = { folder: "", defaultFolder: "", dateFormat: "YYYY-MM-DD", quickTarget: "daily", inboxFile: "Inbox.md", lastUsed: "" };
+  const defaults = { folder: "", defaultFolder: "", dateFormat: "YYYY-MM-DD", quickTarget: "daily", inboxFile: "Inbox.md", lastUsed: "", anywhere: false, anywhereShortcut: "Ctrl+Alt+CmdOrCtrl+N", anywhereFolder: "" };
 
   it("defaults when missing or malformed", () => {
     expect(parseSettings("{}").templates).toEqual(defaults);
@@ -192,6 +192,13 @@ describe("templates settings", () => {
   it("falls back per field", () => {
     const parsed = parseSettings('{"templates":{"folder":" /x ","dateFormat":"DD-MM-YYYY","quickTarget":"nope","inboxFile":"","lastUsed":4}}').templates;
     expect(parsed).toEqual({ ...defaults, folder: "/x", dateFormat: "DD-MM-YYYY" });
+  });
+
+  it("reads Quick Note from any app, ignoring a non-boolean switch and an empty shortcut", () => {
+    expect(parseSettings('{"templates":{"anywhere":true,"anywhereShortcut":"Ctrl+Alt+Shift+K","anywhereFolder":" /n "}}').templates)
+      .toMatchObject({ anywhere: true, anywhereShortcut: "Ctrl+Alt+Shift+K", anywhereFolder: "/n" });
+    expect(parseSettings('{"templates":{"anywhere":"yes","anywhereShortcut":""}}').templates)
+      .toMatchObject({ anywhere: false, anywhereShortcut: "Ctrl+Alt+CmdOrCtrl+N" });
   });
 });
 

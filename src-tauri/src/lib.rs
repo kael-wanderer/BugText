@@ -1,4 +1,5 @@
 mod git_action;
+mod quick_note_anywhere;
 mod git;
 mod export_presets;
 mod conversations;
@@ -195,6 +196,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(files::SearchRequests::default())
         .manage(ai::AIState::default())
         .manage(git_run::GitRuns::default())
@@ -206,6 +208,7 @@ pub fn run() {
         .manage(workspaces::WorkspaceState::default())
         .manage(pinned_workspaces::PinnedState::default())
         .manage(recent_folders::RecentFoldersState::default())
+        .manage(quick_note_anywhere::QuickNoteState::default())
         .manage(preview::PreviewRoots::default())
         .manage(preview::PreviewDocs::default())
         .manage(workflow_store::WorkflowStoreState::default())
@@ -230,6 +233,13 @@ pub fn run() {
             }
         })
         .on_window_event(|window, event| {
+            if window.label() == quick_note_anywhere::PANEL {
+                // Clicking another app or window closes the panel; that app keeps focus.
+                if matches!(event, tauri::WindowEvent::Focused(false)) {
+                    quick_note_anywhere::close_panel(window.app_handle(), false);
+                }
+                return;
+            }
             if window.label() == "presenter" {
                 if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
                     let owner = window.app_handle().state::<presenter::PresenterOwner>();
@@ -287,6 +297,12 @@ pub fn run() {
             mcp_server::mcp_set_enabled,
             mcp_server::mcp_report_window,
             mcp_server::mcp_reply,
+            quick_note_anywhere::quick_note_global_configure,
+            quick_note_anywhere::quick_note_close,
+            quick_note_anywhere::quick_note_target,
+            quick_note_anywhere::quick_note_relay,
+            quick_note_anywhere::quick_note_reply,
+            quick_note_anywhere::quick_note_open_bugtext,
             mcp_server::mcp_status,
             mcp_clients::mcp_client_status,
             mcp_clients::mcp_register,

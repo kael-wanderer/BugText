@@ -1,0 +1,36 @@
+:root {
+  color-scheme: light dark;
+  --qnp-bg: #ffffff; --qnp-text: #1d1d1f; --qnp-muted: #5f5f64; --qnp-border: #d2d2d7;
+  --qnp-accent: #2a62c9; --qnp-on-accent: #ffffff; --qnp-ok: #22702a; --qnp-err: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --qnp-bg: #2c2c2e; --qnp-text: #f5f5f7; --qnp-muted: #a1a1a6; --qnp-border: #3a3a3c;
+    --qnp-accent: #5b9bff; --qnp-on-accent: #0b1a33; --qnp-ok: #6bd17a; --qnp-err: #ff8a80;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--qnp-bg); color: var(--qnp-text); }
+body { font: 14px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+#quick-note { display: flex; flex-direction: column; height: 100%; padding: 14px 16px 10px; border: 1px solid var(--qnp-border); }
+.qnp-input {
+  flex: 1; width: 100%; resize: none; border: 0; outline: none; background: transparent;
+  color: var(--qnp-text); font-family: inherit; font-size: 16px; line-height: 1.4; padding: 0;
+}
+.qnp-input::placeholder { color: var(--qnp-muted); }
+.qnp-info {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--qnp-border);
+  font-size: 12px; color: var(--qnp-muted);
+}
+.qnp-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.qnp-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qnp-status.ok { color: var(--qnp-ok); }
+.qnp-status.err { color: var(--qnp-err); }
+.qnp-hints { flex: none; }
+.qnp-action {
+  flex: none; font: inherit; font-size: 12px; padding: 4px 12px; border-radius: 5px; cursor: pointer;
+  color: var(--qnp-on-accent); background: var(--qnp-accent); border: 1px solid var(--qnp-accent);
+}
+.qnp-action:focus-visible { outline: 2px solid var(--qnp-accent); outline-offset: 2px; }
+.qnp-action[hidden] { display: none; }

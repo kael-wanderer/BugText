@@ -11,6 +11,9 @@ static NEXT_WINDOW: AtomicUsize = AtomicUsize::new(1);
 pub struct FocusedWindowState(pub Mutex<Option<String>>);
 
 pub fn remember_focus(app: &AppHandle, label: &str) {
+    if label == crate::quick_note_anywhere::PANEL {
+        return;
+    }
     if let Some(state) = app.try_state::<FocusedWindowState>() {
         *state.0.lock().expect("focused-window state poisoned") = Some(label.to_string());
     }
@@ -19,7 +22,7 @@ pub fn remember_focus(app: &AppHandle, label: &str) {
 pub fn focused_window(app: &AppHandle) -> Option<WebviewWindow> {
     app.webview_windows()
         .into_values()
-        .find(|window| window.label() != "presenter" && window.is_focused().unwrap_or(false))
+        .find(|window| window.label() != "presenter" && window.label() != crate::quick_note_anywhere::PANEL && window.is_focused().unwrap_or(false))
         .or_else(|| {
             let label = app
                 .try_state::<FocusedWindowState>()?

@@ -1,4 +1,5 @@
-import { button, caption, row, segmented, textInput } from "./controls";
+import { button, caption, row, segmented, textInput, toggle } from "./controls";
+import { acceleratorFromEvent, formatAccelerator } from "../keymap";
 import type { ScreenDeps } from "./screen";
 import { relativeDestination } from "../templates/naming";
 import { DATE_FORMATS, formatDate } from "../templates/placeholders";
@@ -47,6 +48,64 @@ function relativeRow(
   return { node, input };
 }
 
+/** Quick Note from any app: on/off, the global shortcut, and which folder it writes to. */
+function anywhereRows(deps: ScreenDeps, settings: Settings): HTMLElement[] {
+  const t = settings.templates;
+  const key = document.createElement("button");
+  key.type = "button";
+  key.className = "st-kbd";
+  let recording = false;
+  const showKey = (): void => {
+    key.textContent = recording ? "Press keys…" : formatAccelerator(deps.getSettings().templates.anywhereShortcut);
+    key.setAttribute("aria-label", `Quick Note from any app shortcut: ${key.textContent}`);
+    key.setAttribute("aria-pressed", String(recording));
+  };
+  key.addEventListener("click", () => { recording = !recording; showKey(); });
+  key.addEventListener("keydown", (event) => {
+    if (!recording) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") { recording = false; showKey(); return; }
+    const accel = acceleratorFromEvent(event);
+    if (!accel) return;
+    // A global shortcut needs at least two modifiers so it rarely takes a key from another app.
+    if ((accel.match(/\+/g) ?? []).length < 2) return;
+    recording = false;
+    patch(deps, { anywhereShortcut: accel });
+    showKey();
+  });
+  key.addEventListener("blur", () => { if (recording) { recording = false; showKey(); } });
+  showKey();
+  key.disabled = !t.anywhere;
+
+  const pinned = textInput("Quick Note folder", t.anywhereFolder, "The BugText window used last");
+  pinned.classList.add("st-path");
+  pinned.readOnly = true;
+  const choose = button("Choose…", () => {
+    void deps.templates?.chooseFolder().then((path) => {
+      if (!path) return;
+      pinned.value = path;
+      patch(deps, { anywhereFolder: path });
+    });
+  });
+  const reset = button("Last used window", () => { pinned.value = ""; patch(deps, { anywhereFolder: "" }); });
+  const folder = document.createElement("span");
+  folder.className = "st-inline";
+  folder.append(pinned, choose, reset);
+  for (const control of [choose, reset]) control.disabled = !t.anywhere;
+
+  const enable = toggle("Quick Note from any app", t.anywhere, (anywhere) => {
+    key.disabled = !anywhere;
+    for (const control of [choose, reset]) control.disabled = !anywhere;
+    patch(deps, { anywhere });
+  });
+  return [
+    row("quick-note-anywhere", "Quick Note from any app", "A global shortcut opens Quick Note over the app you are in, while BugText is running.", enable),
+    row("quick-note-anywhere-shortcut", "Shortcut", "Click, then press the keys (at least two modifiers). ⌃⌘N stays the Quick Note inside BugText.", key),
+    row("quick-note-anywhere-folder", "Folder", "Where a note from another app goes. Empty uses the BugText window used last.", folder),
+  ];
+}
+
 export function templatesRows(deps: ScreenDeps): HTMLElement[] {
   const settings = deps.getSettings();
   const now = new Date();
@@ -90,6 +149,7 @@ export function templatesRows(deps: ScreenDeps): HTMLElement[] {
       ),
     ),
     inbox.node,
+    ...anywhereRows(deps, settings),
     row("templates-manage", "Manage templates", null, manage),
   ];
 }
