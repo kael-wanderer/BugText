@@ -174,7 +174,7 @@ import { paneForTab } from "./mcp/pane-for-tab";
 import { refreshAgentNotices, showAgentNotice } from "./mcp/notice";
 import { getVersion } from "@tauri-apps/api/app";
 import { createSearchPanel } from "./search";
-import type { SavedViewStore } from "./saved-views/store";
+import { createSavedViewStore, type SavedViewStore } from "./saved-views/store";
 import {
   checkExternalChange,
   clearDraft,
@@ -237,7 +237,7 @@ import { setTableFormatting } from "./table-keys";
 import { tableCommandFromId, tableMenuItems } from "./table-menu";
 import type { TableCommand } from "./table";
 import helpDoc from "../HELP.md?raw";
-import { forgetPropertiesExpansion } from "./properties/card";
+import { forgetPropertiesExpansion } from "./properties/expansion";
 import { lifecycleOf, localToday, type LifecycleStatus } from "./lifecycle/model";
 import { loadProperties } from "./properties/loader";
 
@@ -317,7 +317,8 @@ const linksPanel = createLinksPanel(outlineView.linksHost, linkIndex, () => {
 let filterPanel: Promise<{ show(on: boolean): Promise<void> }> | null = null;
 let savedViews: SavedViewStore | undefined;
 function loadFilterPanel(): Promise<{ show(on: boolean): Promise<void> }> {
-  filterPanel ??= Promise.all([import("./filter/panel"), import("./saved-views/store")]).then(([{ createFilterPanel }, { createSavedViewStore }]) => {
+  // The saved-view store is small and already loaded by bookmarks, so only the panel is deferred.
+  filterPanel ??= import("./filter/panel").then(({ createFilterPanel }) => {
     savedViews ??= createSavedViewStore();
     void savedViews.reload();
     return createFilterPanel(outlineView.filterHost, linkIndex, path => { void doOpenPath(path); }, { savedViews, openTable: () => { void showTableView(); }, onFilterChange: model => { if (JSON.stringify(currentTableFilter) !== JSON.stringify(model)) { currentTableFilter = model; queueMicrotask(renderAll); } } });
