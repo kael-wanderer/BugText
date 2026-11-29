@@ -4,7 +4,8 @@ import { cursorPosition } from "./status-bar/model";
 import { applyPropertyEdit } from "./properties/write";
 import type { PropertyEdit } from "./properties/edit";
 import { linkCompletion } from "./links/complete";
-import { followEditorLink } from "./links/follow";
+import { followEditorLink, noteLinkMissing } from "./links/follow";
+import { Strikethrough } from "@lezer/markdown";
 import { defaultKeymap, history, historyKeymap, isolateHistory, indentWithTab, insertBlankLine } from "@codemirror/commands";
 import { HighlightStyle, codeFolding, foldCode, foldGutter, syntaxHighlighting, unfoldCode } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
@@ -232,7 +233,7 @@ function languageExtension(kind: EditorDocumentKind, id = ""): Extension {
   if (kind === "sql") return sql();
   if (kind === "plain") return [];
   // pasteURLAsLink is off: BugText's own link paste (editor-paste-link.ts) handles it.
-  return [markdown({ codeLanguages: languages, pasteURLAsLink: false }), tableKeymap(), linkCompletion(id), headingFolds()];
+  return [markdown({ codeLanguages: languages, pasteURLAsLink: false, extensions: [Strikethrough] }), tableKeymap(), linkCompletion(id), headingFolds()];
 }
 
 /** Fold the section under a heading: a gutter arrow, or ⌥⌘[ / ⌥⌘] at the cursor. */
@@ -284,7 +285,7 @@ export function createEditor(
   let livePreview = false;
   // Loaded on first use so the live-preview code stays out of the startup bundle.
   let livePreviewModule: typeof import("./editor-live-preview/extension") | null = null;
-  const livePreviewExt = (): Extension => (livePreviewModule ? livePreviewModule.livePreviewExtension() : []);
+  const livePreviewExt = (id: string): Extension => (livePreviewModule ? livePreviewModule.livePreviewExtension({ missing: (url) => noteLinkMissing(id, url) }) : []);
   const live = new Compartment();
   const typewriter = new Compartment();
   const spell = new Compartment();
@@ -318,7 +319,7 @@ export function createEditor(
     typewriter.of(typewriterOn ? typewriterExtension() : []),
     spell.of(spellFor(kind)),
     EditorView.contentAttributes.of({ spellcheck: "false", autocorrect: "off", autocapitalize: "off" }),
-    live.of(livePreview && kind === "markdown" ? livePreviewExt() : []),
+    live.of(livePreview && kind === "markdown" ? livePreviewExt(id) : []),
     history(),
     drawSelection(),
     highlightActiveLine(),
@@ -388,7 +389,7 @@ export function createEditor(
         typewriter.reconfigure(typewriterOn ? typewriterExtension() : []),
         spell.reconfigure(spellFor(activeId ? kinds.get(activeId) : undefined)),
         gutter.reconfigure(lineNums ? lineNumbers() : []),
-        live.reconfigure(livePreview && activeId && kinds.get(activeId) === "markdown" ? livePreviewExt() : []),
+        live.reconfigure(livePreview && activeId && kinds.get(activeId) === "markdown" ? livePreviewExt(activeId) : []),
       ],
     });
   };
@@ -428,7 +429,7 @@ export function createEditor(
       kinds.set(id, kind);
       if (id === activeId) {
         view.dispatch({
-          effects: [language.reconfigure(languageExtension(kind, id)), live.reconfigure(livePreview && kind === "markdown" ? livePreviewExt() : []), spell.reconfigure(spellFor(kind))],
+          effects: [language.reconfigure(languageExtension(kind, id)), live.reconfigure(livePreview && kind === "markdown" ? livePreviewExt(id) : []), spell.reconfigure(spellFor(kind))],
         });
         return;
       }
@@ -437,7 +438,7 @@ export function createEditor(
       states.set(
         id,
         state.update({
-          effects: [language.reconfigure(languageExtension(kind, id)), live.reconfigure(livePreview && kind === "markdown" ? livePreviewExt() : []), spell.reconfigure(spellFor(kind))],
+          effects: [language.reconfigure(languageExtension(kind, id)), live.reconfigure(livePreview && kind === "markdown" ? livePreviewExt(id) : []), spell.reconfigure(spellFor(kind))],
         }).state,
       );
     },

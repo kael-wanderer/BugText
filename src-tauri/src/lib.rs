@@ -118,6 +118,7 @@ fn sync_view_menu(
     show_status_bar: bool,
     typewriter: bool,
     spell_check: bool,
+    live_preview: bool,
     focus_mode: bool,
 ) {
     let set = |id: String, on: bool| {
@@ -145,6 +146,7 @@ fn sync_view_menu(
     set("view.status_bar".into(), show_status_bar);
     set("view.typewriter".into(), typewriter);
     set("edit.spell_check".into(), spell_check);
+    set("view.live_preview".into(), live_preview);
     set("view.focus_mode".into(), focus_mode);
 }
 

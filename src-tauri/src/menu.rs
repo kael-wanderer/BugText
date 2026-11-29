@@ -277,7 +277,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .build(app)?;
     let toggle_lines =
         MenuItemBuilder::with_id("view.toggle_lines", "Show/Hide Line Numbers").build(app)?;
-    let live_preview = MenuItemBuilder::with_id("view.live_preview", "Live Preview").build(app)?;
+    let live_preview = CheckMenuItemBuilder::with_id("view.live_preview", "Live Preview").build(app)?;
     let keymap = MenuItemBuilder::with_id("view.keymap", "Keyboard Shortcuts…").build(app)?;
 
     let wrap_off = CheckMenuItemBuilder::with_id("view.wrap.off", "Off").build(app)?;

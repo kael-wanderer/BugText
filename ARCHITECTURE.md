@@ -288,6 +288,8 @@ Folder search runs text matching off the main thread, then searches PDFs progres
 
 Focus mode uses `body.focus-active` per native window and is never persisted; ⌃⌘Z or Esc exits, and only Markdown/plain tabs qualify. Typewriter scrolling uses a transaction extender for user edits and keyboard selections. Native check menu items accept accelerator overrides.
 
+Live Preview (`src/editor-live-preview/extension.ts`, loaded on first use) only decorates the CodeMirror source and never edits it. Inline marks (`**`, `~~`, backticks, `[`, `](target)`) stay literal while a selection touches their node; heading marks stay literal while a selection is on their line, and the heading's size is a line class so revealing never changes the line's height. Hidden marks are atomic ranges. Links to a missing note get a dashed underline via `noteLinkMissing` (`links/follow.ts`), which says nothing until the link index is ready. The editor's Markdown parser includes `@lezer/markdown`'s Strikethrough. `editor.livePreview` is saved and drives the View ▸ Live Preview check item. Spec: `docs/plans/2026-11-30-live-preview-spec.md`.
+
 Empty-state builders live in `src/empty-states/`. `FRESH_SETTINGS_JSON` sets `onboarding.hintDismissed` to false only when settings are first created; existing or corrupt settings default to dismissed and are never rewritten by the hint code.
 
 Workspace refreshes use a single-flight runner. Open tabs are checked every 3 seconds; automatic large-folder mode starts at 2,000 Markdown notes or the walk cap, ends below 1,800, and checks the folder every 10 seconds while focused. Unfocused large windows skip folder walks until focus. Link scans return deltas, `read_file_bytes` transfers raw bytes, and performance diagnostics remain in memory only.

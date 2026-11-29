@@ -1164,7 +1164,7 @@ const handlers = {
   renderTable: renderTableSurface,
   renderOverview: renderOverviewTab,
   tabStatus: (tab: TabMeta) => tabStatus(tab),
-  livePreviewEnabled: () => livePreviewOn,
+  livePreviewEnabled: () => currentSettings.editor.livePreview,
   onActivateTab: (wid: string, tid: string) => activateTab(wid, tid),
   onCloseTab: (wid: string, tid: string) => void closeTab(wid, tid),
   onTabContextMenu: (
@@ -1789,11 +1789,11 @@ function withOrganize(run: (actions: OrganizeActions) => void): void {
   });
 }
 
-let livePreviewOn = false;
 function toggleLivePreview(): void {
-  livePreviewOn = !livePreviewOn;
-  for (const view of views.values()) view.setLivePreviewFlag(livePreviewOn);
-  showToast(livePreviewOn ? "Live preview on for Markdown notes." : "Live preview off.");
+  const on = !currentSettings.editor.livePreview;
+  currentSettings = { ...currentSettings, editor: { ...currentSettings.editor, livePreview: on } };
+  persistCurrentSettings();
+  showToast(on ? "Live preview on for Markdown notes." : "Live preview off.");
 }
 
 function insertNoteLink(): void {
@@ -3101,6 +3101,7 @@ function applySoftWrap(): void {
   for (const v of views.values()) {
     v.editor.setTypewriter(currentSettings.editor.typewriterScrolling);
     v.editor.setSpellCheck(currentSettings.editor.spellCheck);
+    v.setLivePreviewFlag(currentSettings.editor.livePreview);
     v.editor.setSoftWrapMode(
       currentSettings.softWrapMode,
       currentSettings.wrapColumn,
@@ -3120,6 +3121,7 @@ function syncViewMenu(): void {
     showStatusBar: currentSettings.showStatusBar,
     typewriter: currentSettings.editor.typewriterScrolling,
     spellCheck: currentSettings.editor.spellCheck,
+    livePreview: currentSettings.editor.livePreview,
     focusMode: focusMode.active(),
   });
 }

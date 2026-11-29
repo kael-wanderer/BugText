@@ -75,7 +75,7 @@ it("keeps the other editor setting when toggling spelling and typewriter", async
   const typewriter = host.querySelector<HTMLInputElement>('[data-setting="typewriter-scrolling"] input')!;
   const spelling = host.querySelector<HTMLInputElement>('[data-setting="spell-check"] input')!;
   typewriter.checked = true; typewriter.dispatchEvent(new Event("change"));
-  expect(settings.editor).toEqual({ typewriterScrolling: true, spellCheck: true });
+  expect(settings.editor).toEqual({ typewriterScrolling: true, spellCheck: true, livePreview: false });
   spelling.checked = false; spelling.dispatchEvent(new Event("change"));
-  expect(settings.editor).toEqual({ typewriterScrolling: true, spellCheck: false });
+  expect(settings.editor).toEqual({ typewriterScrolling: true, spellCheck: false, livePreview: false });
 });

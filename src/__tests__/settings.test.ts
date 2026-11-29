@@ -234,3 +234,11 @@ it("validates writing goals reading time", () => {
   expect(parseSettings('{"writingGoals":{"readingTime":true}}').writingGoals.readingTime).toBe(true);
   expect(parseSettings('{"writingGoals":{"readingTime":"yes"}}').writingGoals.readingTime).toBe(false);
 });
+
+it("reads live preview as a saved editor setting, off unless exactly true", () => {
+  expect(parseSettings("{}").editor.livePreview).toBe(false);
+  for (const value of ['"yes"', "1", "null"]) expect(parseSettings(`{"editor":{"livePreview":${value}}}`).editor.livePreview).toBe(false);
+  const on = parseSettings('{"editor":{"livePreview":true}}');
+  expect(on.editor.livePreview).toBe(true);
+  expect(parseSettings(JSON.stringify(on)).editor.livePreview).toBe(true);
+});

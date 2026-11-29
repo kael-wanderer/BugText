@@ -101,7 +101,7 @@ export type Settings = {
   capture: { targets: Record<string, CaptureTargets> };
   onboarding: { hintDismissed: boolean };
   focus: { width: "narrow" | "standard" | "wide" };
-  editor: { typewriterScrolling: boolean; spellCheck: boolean };
+  editor: { typewriterScrolling: boolean; spellCheck: boolean; livePreview: boolean };
 };
 
 export const THEME_OPTIONS: ReadonlyArray<{ id: ThemeName; label: string }> = [
@@ -146,7 +146,7 @@ export const DEFAULT_SETTINGS: Settings = {
   capture: { targets: {} },
   onboarding: { hintDismissed: true },
   focus: { width: "standard" },
-  editor: { typewriterScrolling: false, spellCheck: true },
+  editor: { typewriterScrolling: false, spellCheck: true, livePreview: false },
   templates: { folder: "", defaultFolder: "", dateFormat: "YYYY-MM-DD", quickTarget: "daily", inboxFile: "Inbox.md", lastUsed: "", anywhere: false, anywhereShortcut: "Ctrl+Alt+CmdOrCtrl+N", anywhereFolder: "" },
 };
 
@@ -382,7 +382,7 @@ export function parseSettings(raw: string): Settings {
     capture: parseCapture(data.capture),
     onboarding: { hintDismissed: (data.onboarding as { hintDismissed?: unknown } | undefined)?.hintDismissed !== false },
     focus: { width: (data.focus as { width?: unknown } | undefined)?.width === "narrow" ? "narrow" : (data.focus as { width?: unknown } | undefined)?.width === "wide" ? "wide" : "standard" },
-    editor: { typewriterScrolling: (data.editor as { typewriterScrolling?: unknown } | undefined)?.typewriterScrolling === true, spellCheck: (data.editor as { spellCheck?: unknown } | undefined)?.spellCheck !== false },
+    editor: { typewriterScrolling: (data.editor as { typewriterScrolling?: unknown } | undefined)?.typewriterScrolling === true, spellCheck: (data.editor as { spellCheck?: unknown } | undefined)?.spellCheck !== false, livePreview: (data.editor as { livePreview?: unknown } | undefined)?.livePreview === true },
   };
 }
 

@@ -72,6 +72,14 @@ export async function followLink(target: string, context: LinkContext, other = f
   }
   if (quote && s.highlight && !(await s.highlight(quote.text, line, ...where)) && !quote.task) s.toast("This passage changed after it was saved.");
 }
+/** True only for a link to a note in the open folder that the finished index does not have. */
+export function noteLinkMissing(id: string, url: string): boolean {
+  const s = services;
+  const context = s?.context(id);
+  if (!s || !context || !s.index.ready) return false;
+  const resolved = resolveLink(url, context.path, context.folder);
+  return resolved.kind === "note" && !!resolved.path && s.index.get(resolved.path) === undefined;
+}
 export function followEditorLink(id: string, text: string, position: number) {
   const context = services?.context(id);
   const link = linkAt(text, position);
