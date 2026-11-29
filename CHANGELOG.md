@@ -102,6 +102,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Clicking a search result now puts the cursor on the matching line (BUG-056). The note opened at its last reading position instead, usually the top, because restoring that position a frame later undid the jump. The same fix covers links, unlinked mentions, Overview task rows, table rows, palette heading results and Open to the Side from a search result.
 - Opening a folder through macOS (`open -a BugText <folder>`) opens it in a window, like the Dock's recent folders, instead of showing "Is a directory (os error 21)" (BUG-055).
 - Settings ▸ Editing ▸ Quick Note from any app: the Shortcut button now records keys (BUG-054). After a click it showed "Press keys…" but ignored every key, and Escape closed Settings, because the app's web view does not give a clicked button keyboard focus. A click elsewhere now also stops recording, and the button is dimmed while the feature is off.
 - Quick Note's daily target and Open Daily Note now use the same file, `Daily/YYYY-MM-DD.md` (BUG-053). Quick Note followed the Daily log template's folder (`journal/` by default) and the date format setting, so a line could be saved to a note that Open Daily Note never opened. A Daily log template now only sets the text a new day starts with. Notes already in `journal/` stay where they are.

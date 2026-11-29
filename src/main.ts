@@ -224,6 +224,7 @@ import {
 import { findNode } from "./treeops";
 import { findTabByPath } from "./windowops";
 import { createWindowView, type WindowView } from "./windowview";
+import { openThenMove } from "./open-at";
 import { dirOf, folderLabel, isImagePath, localImageLinks } from "./image-insert";
 import { createNoteImages } from "./note-images";
 import { showToast } from "./toast";
@@ -287,7 +288,7 @@ const mentionsSection = createMentionsSection({
     return found ? parseNote(note.path, editorForTab(found.tab.id).getText(found.tab.id)) : note;
   }),
   folder: () => getState().folder,
-  open: (path, line) => { void doOpenPath(path).then(() => activeView().jumpToLine(line)); },
+  open: (path, line) => openPathAt(path, view => view.jumpToLine(line)),
   link: async (edits, batch) => {
     const folder = getState().folder;
     if (!folder) return { stale: edits.length, failed: 0 };
@@ -308,7 +309,7 @@ const linksPanel = createLinksPanel(outlineView.linksHost, linkIndex, () => {
   const tab = activeMeta();
   return tab && !isVirtualTab(tab) && views.has(getState().activeWindowId) && !views.get(getState().activeWindowId)!.graphActive() && isMarkdownFile(tab.path ?? tab.name)
     ? { path: tab.path ?? `${getState().folder}/untitled.md`, text: activeView().editor.getText(tab.id) } : null;
-}, (path, line) => { void doOpenPath(path).then(() => activeView().jumpToLine(line)); }, (line) => activeView().jumpToLine(line), (target) => {
+}, (path, line) => openPathAt(path, view => view.jumpToLine(line)), (line) => activeView().jumpToLine(line), (target) => {
   const tab = activeMeta();
   const context = tab && linkContext(tab.id);
   if (context) void followLink(target, context);
@@ -1136,7 +1137,7 @@ function fileItems(): PaletteItem[] {
     label: relativePath,
     kind: "file",
     run: () => void doOpenPath(joinPath(folder, relativePath)),
-    openAt: line => void doOpenPath(joinPath(folder, relativePath)).then(() => activeView().jumpToLine(line)),
+    openAt: line => openPathAt(joinPath(folder, relativePath), view => view.jumpToLine(line)),
   }));
 }
 
@@ -1559,7 +1560,7 @@ function renderOverviewTab(host: HTMLElement, folder: string): void {
     const overview = model.buildOverview({ folder, reviewRoot: snapshot?.folder ?? null, notes: linkIndex.notes(), review: snapshot?.items ?? [], today, now: Date.now() });
     view.renderOverview(host, overview, {
       today,
-      open: (path, line) => { void doOpenPath(path).then(() => activeView().jumpToLine(line ?? 1)); },
+      open: (path, line) => openPathAt(path, view => view.jumpToLine(line ?? 1)),
       toggle: task => write.toggleTask(task, taskWriter()),
       copy: async markdown => { try { await writeClipboardText(markdown); showToast("Copied"); } catch { showToast("Could not copy."); } },
       openReview: () => { settingsScreen.close(); setReviewActive(true); },
@@ -1571,7 +1572,7 @@ function renderTableSurface(host: HTMLElement): void {
   let surface = tableSurfaces.get(host);
   if (!surface) {
     surface = createTableSurface(host, {
-      open: path => { void doOpenPath(path).then(() => activeView().jumpToLine(1)); },
+      open: path => openPathAt(path, view => view.jumpToLine(1)),
       folderKeys: () => [...new Set(linkIndex.notes().filter(note => !note.propertyError).flatMap(note => Object.keys(note.properties ?? {})))],
       edit: async (notes, edit) => {
         const folder = getState().folder;
@@ -1685,6 +1686,11 @@ const bookmarkActions = createBookmarkActions({
   open: (path, text, line) => openNavigationNote(path, text, line, true),
   toast: text => showToast(text),
 });
+
+/** Opens a file in the active window, then moves within it after its reading position is restored. */
+function openPathAt(path: string, move: (view: WindowView) => void): void {
+  void openThenMove(() => doOpenPath(path), () => ({ tabId: activeMeta()?.id, view: activeView() }), move);
+}
 
 async function openNavigationNote(path: string, text: string, line: number, record: boolean): Promise<void> {
   openInWindow(getState().activeWindowId, { path, name: basename(path), text }, record);
@@ -3804,15 +3810,15 @@ const searchPanel = createSearchPanel(document.getElementById("search-panel")!, 
   previewReplace: async (query, replacement, options, files) => (await getReplaceFlow()).preview(query, replacement, options, files),
   onReplacePreview: (preview, query, replacement, options) => { void getReplaceFlow().then(flow => flow.show(preview, query, replacement, options)); },
   onOpenHit: (path, line, page, match) => {
-    void doOpenPath(path).then(() => {
+    openPathAt(path, windowView => {
       const tab = activeMeta();
       const name = tab?.path ?? tab?.name ?? "";
       if (tab && isPdfFile(name) && page) {
-        activeView().openPdfPage(page);
+        windowView.openPdfPage(page);
         return;
       }
       if (tab && !isPdfFile(name)) {
-        const view = activeView().editor;
+        const view = windowView.editor;
         view.gotoLine(line);
         const range = match ? lineMatchRange(view.getText(tab.id), line, match) : null;
         if (range) view.selectRange(range.from, range.to);
@@ -3832,7 +3838,7 @@ const searchPanel = createSearchPanel(document.getElementById("search-panel")!, 
   onResultMenu: (x, y, target) => {
     showContextMenu(x, y, [
       { label: "Open", action: target.open },
-      { label: "Open to the Side", action: () => void openInSub(target.path).then(() => { if (target.line) views.get("sub")?.editor.gotoLine(target.line); }) },
+      { label: "Open to the Side", action: () => void openThenMove(() => openInSub(target.path), () => ({ tabId: getState().windows.find(w => w.id === "sub")?.activeTabId ?? undefined, view: views.get("sub")! }), sub => { if (target.line) sub.editor.gotoLine(target.line); }) },
       "separator",
       { label: "Reveal in Finder", action: () => void revealInFinder(target.path) },
       {

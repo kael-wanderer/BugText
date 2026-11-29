@@ -61,6 +61,7 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-053 | 2026-11-29 | Templates / daily note | Major | Product review (2026-11-28) | Quick Note wrote today's line to `journal/<date>.md` while Open Daily Note opened `Daily/<date>.md`, so the line looked lost | fixed (unreleased) |
 | BUG-054 | 2026-11-29 | Settings / Quick Note from any app | Major | In-app test of build 262 | The Shortcut recorder showed "Press keys…" but ignored every key; Escape closed Settings | fixed (unreleased) |
 | BUG-055 | 2026-11-29 | Open file / folders | Minor | In-app test of build 262 | `open -a BugText <folder>` shows "Open file: Is a directory (os error 21)" instead of opening the folder | fixed (unreleased) |
+| BUG-056 | 2026-11-29 | Search | Major | In-app test of build 265 | Clicking a search result opens the note at the top (Ln 1) instead of on the matching line, whether the note was closed or already open | fixed (unreleased) |
 
 > Delete the example row once real bugs are logged.
 
@@ -545,3 +546,16 @@ Copy this template for each new bug:
 - **Actual:** An alert "Open file — Is a directory (os error 21)".
 - **Notes:** `RunEvent::Opened` in `src-tauri/src/lib.rs` sends every path to the window's `open-path` handler, which reads it as a file. Folders are not a declared document type, so the Dock does not accept a dropped folder; only `open -a` and similar requests reach this path.
 - **Status:** fixed (unreleased). `RunEvent::Opened` now checks `recent_folders::opened_folder` and sends a folder to `open_folder_window` (brings forward the window that shows it, or opens a new one). Rust unit test covers directory, file and missing path.
+
+### BUG-056 — Search result opens the note at the top, not on the match
+
+- **Feature / test case:** Search panel, click a result line
+- **Severity:** Major
+- **Environment:** macOS, build 265
+- **Steps to reproduce:**
+  1. Open the demo folder `/Users/Shared/BugText Demo/Cafe Website`, no note open.
+  2. Search "Ask Minh" and click the line 33 result in `Project plan.md`.
+- **Expected:** The note opens with the cursor on line 33 and the match selected.
+- **Actual:** The note opens at Ln 1, Col 1. Clicking the result again with the note open moves the view one line and the cursor stays on line 1.
+- **Notes:** Showing a tab calls `restoreReadingPosition()` without waiting; it applies the saved cursor and top line one animation frame later. `onOpenHit` moved the cursor right after `doOpenPath` resolved, so the restore undid it. Links, unlinked mentions, Overview and table rows, palette heading results and Open to the Side used the same pattern. Opening through history already waited (`openNavigationNote`).
+- **Status:** fixed (unreleased). New `openThenMove` (`src/open-at.ts`) opens, waits for the restore, then moves, and skips the move if the user changed tabs meanwhile; `main.ts` uses it for every open-then-move path. Unit tests in `src/__tests__/open-at.test.ts`.
