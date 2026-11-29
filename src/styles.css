@@ -20,6 +20,9 @@
   --faint: #565d6e;
 
   --accent: #e0a356;
+  /* Fixed, not themed: the review bar's primary button must read as primary in grey-accent themes too. */
+  --review-primary: #2f6fdb;
+  --review-on-primary: #ffffff;
   --accent-press: #f0b774;
   --selection: rgba(224, 163, 86, 0.18);
 
@@ -4081,9 +4084,26 @@ body.settings-active #review-panel, body.focus-active #review-panel { visibility
 .lifecycle-line { display: flex; align-items: center; gap: 8px; }
 .lifecycle-line button { font-size: 12px; }
 .lifecycle-line small { opacity: 0.7; }
-.review-bar-text { color: var(--text); font-variant-numeric: tabular-nums; }
-.review-bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
-.review-bar-space { flex: 1; }
+/* Review bar (2026-11-29 spec, option 2): one row, Mark reviewed is the one strong button in every theme. */
+.window > .review-bar { position: relative; z-index: 5; container-type: inline-size; }
+.review-bar-row { display: flex; align-items: center; gap: 8px; }
+.review-bar-text { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-variant-numeric: tabular-nums; }
+.review-bar-row > .review-btn, .review-stepper, .review-more { flex: none; white-space: nowrap; }
+.review-stepper { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; background: var(--bg-elev); }
+.review-stepper .review-btn { border: 0; border-radius: 0; }
+.review-step-pos { min-width: 5.6em; text-align: center; padding: 0 6px; font-size: 11.5px; color: var(--fg-muted, var(--text)); font-variant-numeric: tabular-nums; }
+.review-btn.review-mark { color: var(--review-on-primary); background: var(--review-primary); border-color: var(--review-primary); font-weight: 600; }
+.review-btn.review-mark:not(:disabled):hover { filter: brightness(1.08); }
+.review-more { position: relative; }
+.review-menu { position: absolute; right: 0; top: calc(100% + 4px); min-width: 170px; padding: 4px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); z-index: 20; }
+.review-menu[hidden] { display: none; }
+.review-menu button { display: block; width: 100%; font: inherit; font-size: 12.5px; padding: 5px 8px; color: var(--text); background: transparent; border: 0; border-radius: 4px; text-align: left; cursor: pointer; }
+.review-menu button:hover, .review-menu button:focus-visible { background: color-mix(in srgb, var(--accent) 22%, transparent); outline: none; }
+.review-menu .review-more-diff { display: none; }
+@container (max-width: 700px) {
+  .review-bar-row > .review-diff { display: none; }
+  .review-menu .review-more-diff { display: block; }
+}
 .pane-preview .review-changed { box-shadow: -3px 0 0 0 var(--accent); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 60%); }
 .pane-preview .review-changed.review-current { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%); }
 .outline-row.review-changed > span:last-child::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }

@@ -59,8 +59,10 @@ export function changedSections(headings: readonly OutlineHeading[], lines: read
   return owners;
 }
 
-/** Index of the block to step to from `scrollTop`, or -1 at either end. No wrapping. */
-export function stepTarget(tops: readonly number[], scrollTop: number, direction: 1 | -1): number {
+/** Index of the block to step to: from `current` with wrapping, else from `scrollTop` (-1 at either end). */
+export function stepTarget(tops: readonly number[], scrollTop: number, direction: 1 | -1, current = -1): number {
+  // From the change last stepped to, wrapping at the ends: a short note may not scroll far enough to move past it.
+  if (current >= 0 && current < tops.length) return (current + direction + tops.length) % tops.length;
   if (direction === 1) return tops.findIndex(top => top > scrollTop + 1);
   for (let i = tops.length - 1; i >= 0; i--) if (tops[i] < scrollTop - 1) return i;
   return -1;

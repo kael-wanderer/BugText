@@ -4093,19 +4093,20 @@ async function markActiveReview(wid: string, action: ReviewAction): Promise<void
   const stale = await review.mark(action, [target.item.path]);
   if (stale.length) { showToast("This note changed again. Review the new changes."); void review.scan(); }
 }
-function stepReviewChange(wid: string, direction: 1 | -1): void {
+async function stepReviewChange(wid: string, direction: 1 | -1): Promise<number> {
   const pane = views.get(wid)?.previewElement;
-  if (!pane) return;
+  if (!pane) return -1;
   const blocks = [...pane.querySelectorAll<HTMLElement>(".review-changed")];
   const top = pane.getBoundingClientRect().top;
   const tops = blocks.map(b => b.getBoundingClientRect().top - top + pane.scrollTop);
-  void import("./review/changes").then(({ stepTarget }) => {
-    const index = stepTarget(tops, pane.scrollTop, direction);
-    if (index < 0) return;
-    blocks.forEach(b => b.classList.remove("review-current"));
-    blocks[index].classList.add("review-current");
-    pane.scrollTo({ top: tops[index], behavior: "smooth" });
-  });
+  const [{ stepTarget }, { showStepPosition }] = await Promise.all([import("./review/changes"), import("./review/bar")]);
+  const index = stepTarget(tops, pane.scrollTop, direction, blocks.findIndex(b => b.classList.contains("review-current")));
+  if (index < 0) return -1;
+  showStepPosition(views.get(wid)!.reviewHost, index, blocks.length);
+  blocks.forEach(b => b.classList.remove("review-current"));
+  blocks[index].classList.add("review-current");
+  pane.scrollTo({ top: tops[index], behavior: "smooth" });
+  return index;
 }
 const summarizeAction = () => availableActions().find(a => a.id === "ai.quick.summarize");
 // Same condition that shows the Summarize quick action.
@@ -4711,8 +4712,8 @@ listenScoped<string>("menu", (event) => {
       settingsScreen.close(); setReviewActive(true); return;
     case "view.project_overview": return showOverview();
     case "review.mark_reviewed": return void markActiveReview(getState().activeWindowId, "reviewed");
-    case "review.next_change": return stepReviewChange(getState().activeWindowId, 1);
-    case "review.previous_change": return stepReviewChange(getState().activeWindowId, -1);
+    case "review.next_change": return void stepReviewChange(getState().activeWindowId, 1);
+    case "review.previous_change": return void stepReviewChange(getState().activeWindowId, -1);
     case "view.outline":
       return void document.getElementById("ab-outline")?.click();
     case "edit.insert_note_link": return insertNoteLink();

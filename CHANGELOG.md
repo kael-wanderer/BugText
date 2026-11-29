@@ -81,6 +81,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
   and Later; discarded drafts can be brought back for seven days or undone from a toast.
 
 ### Changed
+- The review bar above a queued note is one row: what changed, a change stepper (‹ · "2 of 5" · Next change ›), Show diff, More (Explain changes, Later) and Mark reviewed. Mark reviewed is a fixed blue in every theme, so it reads as the main action in grey-accent themes too. Show diff is hidden when there is no reviewed version, and moves into More when the bar is narrower than 700 px. The More menu works with the arrow keys; Esc closes it and returns focus to the button.
 - The Welcome to BugText card offers New Note first, then Open Folder and Show Shortcuts, so you can start writing at once.
 - After an in-app Quick Note, the message names the note relative to the folder, for example "Added to Daily/2026-11-29.md", not only its file name.
 - Settings ▸ AI ▸ API providers: Edit… moves the connection form into view and puts the cursor in its first field. Test Connection reads "Testing…" with "Checking the connection…" until the answer comes, and Test text model says it is testing.
@@ -102,6 +103,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Next change and Previous change in a reviewed note step from the change you are on and wrap at the ends. In a short note that could not scroll far enough, Next change kept landing on the same change.
 - Clicking a search result now puts the cursor on the matching line (BUG-056). The note opened at its last reading position instead, usually the top, because restoring that position a frame later undid the jump. The same fix covers links, unlinked mentions, Overview task rows, table rows, palette heading results and Open to the Side from a search result.
 - Opening a folder through macOS (`open -a BugText <folder>`) opens it in a window, like the Dock's recent folders, instead of showing "Is a directory (os error 21)" (BUG-055).
 - Settings ▸ Editing ▸ Quick Note from any app: the Shortcut button now records keys (BUG-054). After a click it showed "Press keys…" but ignored every key, and Escape closed Settings, because the app's web view does not give a clicked button keyboard focus. A click elsewhere now also stops recording, and the button is dimmed while the feature is off.

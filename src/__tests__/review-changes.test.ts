@@ -40,6 +40,15 @@ it("steps to the next and previous block without wrapping", () => {
   expect(stepTarget(tops, 0, -1)).toBe(-1);
   expect(stepTarget(tops, 150, -1)).toBe(1);
 });
+it("steps from the current block, wrapping, even when the pane cannot scroll to it", () => {
+  const tops = [400, 500];
+  // A short note: scrollTop stays below the first block, so scroll position alone would repeat it.
+  expect(stepTarget(tops, 120, 1, 0)).toBe(1);
+  expect(stepTarget(tops, 120, 1, 1)).toBe(0);
+  expect(stepTarget(tops, 120, -1, 0)).toBe(1);
+  expect(stepTarget(tops, 120, -1, 1)).toBe(0);
+  expect(stepTarget(tops, 120, 1, 5)).toBe(0);
+});
 it("refuses texts too large for the line diff", async () => {
   const { diffFits } = await import("../review/changes");
   const big = "x\n".repeat(5000);

@@ -25,12 +25,12 @@ Each entry says when it changed, how much, and by what route: a coding CLI run, 
 
 ### Review a note
 
-1. Click a note in the queue. It opens in Reading view with the review bar on top.
-2. Changed blocks are marked in the note and in the Outline. Step through them with **View** ▸ **Next Change** and **Previous Change**.
-3. **Show diff** compares the note with the version you last reviewed. **Explain changes** asks AI for a summary of the changes, grouped by section.
-4. Click **Mark reviewed** (also **View** ▸ **Mark as Reviewed**), or **Later** to come back to it.
+1. Click a note in the queue. It opens in Reading view with the review bar on top: one row with what changed, a change stepper, **Show diff**, **More** and **Mark reviewed**.
+2. Changed blocks are marked in the note and in the Outline. Step through them with **Next change ›** and **‹** in the bar, or **View** ▸ **Next Change** and **Previous Change**. The bar shows which change you are on, for example "2 of 5".
+3. **Show diff** compares the note with the version you last reviewed. **More** ▸ **Explain changes** asks AI for a summary of the changes, grouped by section. In a narrow window, **Show diff** moves into **More** too.
+4. Click **Mark reviewed** (also **View** ▸ **Mark as Reviewed**), or **More** ▸ **Later** to come back to it.
 
-![A changed note with change marks, the review bar with Previous change, Next change, Show diff and Explain changes, and the review queue in the sidebar](../images/reading/review-queue/review-bar.png)
+![A changed note with change marks, the one-row review bar with the change stepper, Show diff, More and Mark reviewed, and the review queue in the sidebar](../images/reading/review-queue/review-bar.png)
 
 In the queue, **Dismiss** removes an entry without reviewing, and **Mark All Reviewed…** clears the whole list.
 
