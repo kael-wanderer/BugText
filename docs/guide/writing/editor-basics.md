@@ -30,6 +30,12 @@ The format bar above a Markdown note has **Bold**, **Italic**, **Heading**, **Li
 
 The **Outline** (<kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>O</kbd>) lists the note's headings; click one to jump there.
 
+Select some words and paste a web address (<kbd>⌘</kbd> <kbd>V</kbd>) to turn them into a link: `[the report](https://…)`. Inside code, or with **Paste as Plain Text**, the address is pasted as it is.
+
+### Fold sections
+
+Hover the left edge of a Markdown note and click the arrow beside a heading to hide the section under it; click again, or move the cursor into it, to show it. <kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>[</kbd> folds the section at the cursor and <kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>]</kbd> unfolds it. Folding only changes the view; the file is not changed.
+
 ### Checklists
 
 - Type `- [ ] ` to start a task. In the preview, click the box (or press <kbd>Space</kbd> on it) to tick it.

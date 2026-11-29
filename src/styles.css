@@ -4129,3 +4129,11 @@ body.settings-active #review-panel, body.focus-active #review-panel { visibility
 .recipe-sheet .recipe-sources li span:last-child { color: var(--muted, #888); white-space: nowrap; }
 .recipe-sheet .recipe-left-out span:first-child { text-decoration: line-through; }
 .recipe-sheet .ai-diff, .recipe-sheet .recipe-new-text { max-height: 55vh; overflow: auto; white-space: pre-wrap; }
+
+/* Heading folds: arrows show on gutter hover; a folded section's arrow always shows. */
+.cm-foldGutter .cm-gutterElement { padding: 0 3px; color: var(--muted); cursor: pointer; }
+.cm-foldGutter .cm-gutterElement span { opacity: 0; transition: opacity .12s; }
+.cm-gutters:hover .cm-foldGutter .cm-gutterElement span,
+.cm-foldGutter .cm-gutterElement span[title="Unfold line"] { opacity: 1; }
+.cm-foldPlaceholder { margin: 0 4px; padding: 0 5px; color: var(--muted); background: var(--bg-elev); border: 1px solid var(--border); border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { .cm-foldGutter .cm-gutterElement span { transition: none; } }

@@ -6,7 +6,7 @@ import type { PropertyEdit } from "./properties/edit";
 import { linkCompletion } from "./links/complete";
 import { followEditorLink } from "./links/follow";
 import { defaultKeymap, history, historyKeymap, isolateHistory, indentWithTab, insertBlankLine } from "@codemirror/commands";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { HighlightStyle, codeFolding, foldCode, foldGutter, syntaxHighlighting, unfoldCode } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { html } from "@codemirror/lang-html";
 import { javascript } from "@codemirror/lang-javascript";
@@ -19,7 +19,7 @@ import {
   gotoLine as openGotoLine,
   searchKeymap,
 } from "@codemirror/search";
-import { Compartment, EditorState, Transaction, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, Transaction, type Extension, type TransactionSpec } from "@codemirror/state";
 import {
   drawSelection,
   EditorView,
@@ -33,6 +33,7 @@ import {
   type MarkdownFormat,
 } from "./markdown-format";
 import { scanMarkdownLines } from "./markdown-blocks";
+import { insideInlineCode, linkForPaste } from "./editor-paste-link";
 import { runTableCommand, tableContextAt, tableKeymap } from "./table-keys";
 import type { TableCommand, TableContext } from "./table";
 import { taskToggleEdits, toggleTaskChanges } from "./tasks";
@@ -226,7 +227,31 @@ function languageExtension(kind: EditorDocumentKind, id = ""): Extension {
   if (kind === "yaml") return yaml();
   if (kind === "sql") return sql();
   if (kind === "plain") return [];
-  return [markdown({ codeLanguages: languages }), tableKeymap(), linkCompletion(id)];
+  return [markdown({ codeLanguages: languages }), tableKeymap(), linkCompletion(id), headingFolds()];
+}
+
+/** Fold the section under a heading: a gutter arrow, or ⌥⌘[ / ⌥⌘] at the cursor. */
+function headingFolds(): Extension {
+  return [
+    codeFolding({ placeholderText: "…" }),
+    foldGutter({ openText: "⌄", closedText: "›" }),
+    keymap.of([
+      { key: "Mod-Alt-[", run: foldCode },
+      { key: "Mod-Alt-]", run: unfoldCode },
+    ]),
+  ];
+}
+
+/** Pasting one web address over selected words in Markdown prose makes a link. */
+function linkPaste(view: EditorView, text: string): TransactionSpec | null {
+  const { ranges, main } = view.state.selection;
+  if (ranges.length > 1 || main.empty) return null;
+  const link = linkForPaste(view.state.sliceDoc(main.from, main.to), text);
+  if (link === null) return null;
+  const line = view.state.doc.lineAt(main.from);
+  if (scanMarkdownLines(view.state.doc.toString())[line.number - 1]?.code) return null;
+  if (insideInlineCode(line.text, main.from - line.from)) return null;
+  return { changes: { from: main.from, to: main.to, insert: link }, selection: { anchor: main.from + link.length } };
 }
 
 const revisions = new Map<string, number>();
@@ -314,6 +339,12 @@ export function createEditor(
           if (quote !== null) {
             event.preventDefault();
             view.dispatch(view.state.replaceSelection(quote), { scrollIntoView: true, userEvent: "input.paste" });
+            return true;
+          }
+          const link = kinds.get(id) === "markdown" ? linkPaste(view, text) : null;
+          if (link) {
+            event.preventDefault();
+            view.dispatch(link, { scrollIntoView: true, userEvent: "input.paste" });
             return true;
           }
           const html = data.getData("text/html");

@@ -7,6 +7,8 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 ## [Unreleased]
 
 ### Added
+- Pasting a web address over selected words in a Markdown note makes a link, `[words](address)`, as one undo step. Code blocks, inline code, plain-text files and Paste as Plain Text paste the address as it is.
+- Fold a heading's section in the Markdown editor: a gutter arrow on hover, ⌥⌘[ to fold at the cursor and ⌥⌘] to unfold. Moving the cursor into a folded section opens it; the file is not changed.
 - macOS: a Go to file button in the middle of the title bar opens the ⌘K palette and shows which folder the window has open. The title bar is now drawn by BugText (drag it to move the window, double-click to zoom); the window title still names the file and folder in the Dock and Window menus.
 - The Dock menu lists up to five recent folders (right-click the BugText icon). Choosing one brings forward the window that already shows it, or opens it in a new window. Folders that no longer exist are left out.
 - Each Settings page has a Guide link next to its title that opens the guide page explaining it (AI ▸ Actions and AI ▸ MCP open their own pages). The guide test checks every linked page is published.
