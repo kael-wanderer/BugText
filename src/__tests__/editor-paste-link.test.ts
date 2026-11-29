@@ -57,6 +57,8 @@ describe("pasting an address over selected words", () => {
     view.dispatch({ selection: { anchor: 5, head: 15 } });
     expect(paste(view, "https://example.com").defaultPrevented).toBe(true);
     expect(view.state.doc.toString()).toBe("Read [the report](https://example.com) today.");
+    expect(view.state.selection.main.empty).toBe(true);
+    expect(view.state.selection.main.head).toBe("Read [the report](https://example.com)".length);
     undo(view);
     expect(view.state.doc.toString()).toBe("Read the report today.");
   });

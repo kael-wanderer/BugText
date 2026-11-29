@@ -4135,5 +4135,4 @@ body.settings-active #review-panel, body.focus-active #review-panel { visibility
 .cm-foldGutter .cm-gutterElement span { opacity: 0; transition: opacity .12s; }
 .cm-gutters:hover .cm-foldGutter .cm-gutterElement span,
 .cm-foldGutter .cm-gutterElement span[title="Unfold line"] { opacity: 1; }
-.cm-foldPlaceholder { margin: 0 4px; padding: 0 5px; color: var(--muted); background: var(--bg-elev); border: 1px solid var(--border); border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) { .cm-foldGutter .cm-gutterElement span { transition: none; } }

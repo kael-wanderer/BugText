@@ -156,6 +156,10 @@ const theme = EditorView.theme(
     },
     ".cm-activeLine": { backgroundColor: "rgba(255,255,255,0.025)" },
     ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--muted)" },
+    ".cm-foldPlaceholder": {
+      margin: "0 4px", padding: "0 5px", color: "var(--muted)",
+      backgroundColor: "var(--bg-elev)", border: "1px solid var(--border)", borderRadius: "4px",
+    },
   },
   { dark: true },
 );
@@ -227,7 +231,8 @@ function languageExtension(kind: EditorDocumentKind, id = ""): Extension {
   if (kind === "yaml") return yaml();
   if (kind === "sql") return sql();
   if (kind === "plain") return [];
-  return [markdown({ codeLanguages: languages }), tableKeymap(), linkCompletion(id), headingFolds()];
+  // pasteURLAsLink is off: BugText's own link paste (editor-paste-link.ts) handles it.
+  return [markdown({ codeLanguages: languages, pasteURLAsLink: false }), tableKeymap(), linkCompletion(id), headingFolds()];
 }
 
 /** Fold the section under a heading: a gutter arrow, or ⌥⌘[ / ⌥⌘] at the cursor. */
@@ -344,7 +349,7 @@ export function createEditor(
           const link = kinds.get(id) === "markdown" ? linkPaste(view, text) : null;
           if (link) {
             event.preventDefault();
-            view.dispatch(link, { scrollIntoView: true, userEvent: "input.paste" });
+            view.dispatch({ ...link, scrollIntoView: true, userEvent: "input.paste" });
             return true;
           }
           const html = data.getData("text/html");
