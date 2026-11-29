@@ -33,6 +33,8 @@ Three starter templates are created the first time you use it. Templates are ord
 
 **Quick Note…** (<kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>N</kbd>) adds one timestamped line to today's daily note, or to an inbox file, without leaving the note you are in. The daily note is the same `Daily` note that Open Daily Note opens; a template named Daily log only sets the text a new day starts with. Choose where quick notes go in Settings ▸ Editing ▸ Templates.
 
+**Quick Note from any app.** Turn it on in Settings ▸ Editing ▸ Templates. While BugText is running, <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>N</kbd> (or the shortcut you record there) opens a small Quick Note panel over the app you are in. It shows where the line will go before you type. <kbd>Return</kbd> adds the line and takes you back to your app; <kbd>Esc</kbd> closes without adding. The line goes to the folder of the BugText window you used last, or to a folder you choose in the same settings. Text you typed but did not add comes back the next time you open the panel that day.
+
 ### Extract to a new note
 
 Select part of a note and choose **Edit** ▸ **Extract Selection to Note…**. The selection moves to a new note beside this one, and a link to the new note takes its place. Undo puts the text back; the new note stays.

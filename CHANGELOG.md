@@ -7,6 +7,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 ## [Unreleased]
 
 ### Added
+- Quick Note from any app: turn it on in Settings ▸ Editing ▸ Templates, then ⌃⌥⌘N (recordable) opens a small Quick Note panel over the app in front while BugText is running. It shows the destination before you type; Return adds the line and gives focus back to the app you were in, Esc closes. The line goes to the folder of the BugText window used last, or to a pinned folder (opened in a window if none shows it). The panel never writes files itself: the window that owns the folder adds the line, so an open daily note changes as one undo step. Unsent text is kept for the rest of the day.
 - Pasting a web address over selected words in a Markdown note makes a link, `[words](address)`, as one undo step, with the cursor after the link and brackets in the words escaped. Code blocks, inline code, plain-text files and Paste as Plain Text paste the address as it is. (The editor's built-in version, which left the words selected, is turned off.)
 - Fold a heading's section in the Markdown editor: a gutter arrow on hover, ⌥⌘[ to fold at the cursor and ⌥⌘] to unfold. Moving the cursor into a folded section opens it; the file is not changed.
 - macOS: a Go to file button in the middle of the title bar opens the ⌘K palette and shows which folder the window has open. The title bar is now drawn by BugText (drag it to move the window, double-click to zoom); the window title still names the file and folder in the Dock and Window menus.

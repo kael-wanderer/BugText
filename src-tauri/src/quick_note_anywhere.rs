@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -29,6 +29,9 @@ pub struct QuickNoteState {
     /// Process id of the app that was in front when the panel opened.
     front_pid: Mutex<Option<i32>>,
     pending: Mutex<HashMap<String, Sender<Result<Value, String>>>>,
+    /// An add is on its way. A pinned folder may open a window, which takes focus from
+    /// the panel; that blur must not forget the app to give focus back to.
+    adding: AtomicBool,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -176,7 +179,14 @@ fn panel_position(app: &AppHandle) -> Option<(f64, f64)> {
 
 /// Hides the panel. With `restore`, the app that was in front gets focus back.
 pub fn close_panel(app: &AppHandle, restore: bool) {
-    let pid = app.state::<QuickNoteState>().front_pid.lock().ok().and_then(|mut pid| pid.take());
+    let state = app.state::<QuickNoteState>();
+    if !restore && state.adding.load(Ordering::SeqCst) {
+        if let Some(panel) = app.get_webview_window(PANEL) {
+            let _ = panel.hide();
+        }
+        return;
+    }
+    let pid = state.front_pid.lock().ok().and_then(|mut pid| pid.take());
     if let Some(panel) = app.get_webview_window(PANEL) {
         let _ = panel.hide();
     }
@@ -243,7 +253,14 @@ pub async fn quick_note_relay(app: AppHandle, kind: String, request_id: String, 
         .map_err(|e| e.to_string())?
 }
 
+struct Adding<'a>(&'a AtomicBool);
+impl Drop for Adding<'_> {
+    fn drop(&mut self) { self.0.store(false, Ordering::SeqCst); }
+}
+
 fn relay_blocking(app: &AppHandle, kind: &str, request_id: &str, text: Option<String>) -> Result<Value, String> {
+    let state = app.state::<QuickNoteState>();
+    let _adding = (kind == "add").then(|| { state.adding.store(true, Ordering::SeqCst); Adding(&state.adding) });
     let target = current_target(app)?;
     let label = match target.label {
         Some(label) => label,
@@ -253,7 +270,6 @@ fn relay_blocking(app: &AppHandle, kind: &str, request_id: &str, text: Option<St
     let window = app.get_webview_window(&label).ok_or(NO_FOLDER)?;
     let id = format!("qn-{}", REQUEST_ID.fetch_add(1, Ordering::Relaxed));
     let (sender, receiver) = mpsc::channel();
-    let state = app.state::<QuickNoteState>();
     state.pending.lock().map_err(|e| e.to_string())?.insert(id.clone(), sender);
     let payload = json!({ "id": id, "kind": kind, "requestId": request_id, "text": text, "folder": target.folder });
     if let Err(error) = window.emit_to(label.as_str(), "bugtext://quick-note-request", payload) {

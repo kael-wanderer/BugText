@@ -225,6 +225,18 @@ Note (⌃⌘N, in-app only) create and append through `templates.rs`, which conf
 to the open folder (symlinks included), creates with create-new semantics and numbers
 collisions (" 2", " 3"). Quick Note edits an open tab's buffer in one undo step instead of
 writing behind it. Template names, titles and contents render with `textContent` only.
+Quick Note's daily target is `dailyNotePlan` (`Daily/YYYY-MM-DD.md`), the same file as Open
+Daily Note and capture; a "Daily log" template only supplies the starter text.
+
+Quick Note from any app (`quick_note_anywhere.rs`, `src/quick-note-panel/`) is an opt-in
+global shortcut (`tauri-plugin-global-shortcut`, registered from Rust when the primary
+window syncs settings). It shows a hidden-between-uses, always-on-top `quick-note` window
+(own entry `quick-note.html`, capability with events only). The panel never writes: Rust
+picks the owning window (pinned folder, else the window focused last — the panel is
+excluded from focus tracking and menu routing), emits `bugtext://quick-note-request`, and
+waits for `quick_note_reply`; the window runs the normal Quick Note write through
+`templateActions.remote`, which de-duplicates by request id. A pinned folder without a
+window is opened first. The front app's pid is recorded on open and re-activated on close.
 
 The Outline sidebar follows the focused window's Markdown tab and shares its heading
 scanner with the command palette. Preview block `data-line` anchors support heading
