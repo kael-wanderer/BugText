@@ -82,3 +82,16 @@ export class ImageWidget extends WidgetType {
   }
   get estimatedHeight(): number { return 200; }
 }
+
+export class MathWidget extends WidgetType {
+  constructor(readonly tex: string, readonly render: (tex: string) => string) { super(); }
+  eq(other: MathWidget): boolean { return other.tex === this.tex; }
+  toDOM(): HTMLElement {
+    const node = document.createElement("span");
+    node.className = "cm-live-math";
+    // `render` returns sanitized KaTeX output.
+    node.innerHTML = this.render(this.tex);
+    return node;
+  }
+  ignoreEvent(): boolean { return false; }
+}

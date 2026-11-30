@@ -2,7 +2,9 @@ import { syntaxTree } from "@codemirror/language";
 import { EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { findFrontMatter } from "../properties/frontmatter";
-import { BulletWidget, CheckboxWidget, ImageWidget, LabelWidget, RuleWidget, isLiveImageSrc } from "./widgets";
+import { BulletWidget, CheckboxWidget, ImageWidget, LabelWidget, MathWidget, RuleWidget, isLiveImageSrc } from "./widgets";
+import { liveBlocksExtension, type BlockRenderer } from "./blocks";
+import { renderBlock, renderInlineMath } from "./render-block";
 
 export type LiveOptions = {
   /** True when a link's target is a note in the folder that does not exist. */
@@ -11,6 +13,10 @@ export type LiveOptions = {
   toggleTask?: (view: EditorView, pos: number) => void;
   /** A loadable URL for an image source, or null when the file is missing. Without it, images stay source. */
   image?: (src: string) => Promise<string | null>;
+  /** Draws tables, display math and Mermaid; defaults to the preview's renderer. */
+  renderBlock?: BlockRenderer;
+  /** Inline `$…$` math as sanitized HTML; defaults to KaTeX. */
+  renderMath?: (tex: string) => string;
 };
 export type LiveBuild = { decorations: DecorationSet; hidden: DecorationSet };
 
@@ -25,6 +31,9 @@ const hide = Decoration.replace({});
 const CALLOUTS = new Set(["note", "tip", "important", "warning", "caution"]);
 /** Front matter can only start the file; a closing line past this is not looked for. */
 const FRONT_MATTER_SCAN = 16_384;
+/** `$tex$` with no space just inside either dollar, and not part of `$$`. */
+const INLINE_MATH = /(?<![$\\])\$(?=[^\s$])([^$\n]*?[^\s$\\])\$(?!\$)/g;
+const CODE_NODES = new Set(["InlineCode", "FencedCode", "CodeBlock", "URL", "HTMLTag", "HTMLBlock", "Comment", "CommentBlock"]);
 
 /**
  * View-only presentation of Markdown syntax. Inline marks stay literal while a selection
@@ -149,6 +158,24 @@ export function liveBuild(state: EditorState, from = 0, to = state.doc.length, o
     for (let child = node.node.firstChild; child; child = child.nextSibling) if (INLINE_MARKS.has(child.name)) conceal(child.from, child.to);
   }});
 
+  // Inline math, outside code and away from the caret.
+  const render = options.renderMath ?? renderInlineMath;
+  const tree = syntaxTree(state);
+  for (let pos = state.doc.lineAt(from).from; pos <= to && pos <= state.doc.length;) {
+    const line = state.doc.lineAt(pos);
+    if (line.from >= frontEnd && line.text.includes("$")) {
+      for (const match of line.text.matchAll(INLINE_MATH)) {
+        const start = line.from + match.index!, end = start + match[0].length;
+        // Away from the caret, and not overlapping marks already hidden (e.g. `$**x**$`).
+        if (touches(start, end) || hidden.some(h => h.from < end && h.to > start)) continue;
+        let inCode = false;
+        for (let node: { name: string; parent: unknown } | null = tree.resolveInner(start, 1); node; node = node.parent as typeof node) if (CODE_NODES.has(node.name)) { inCode = true; break; }
+        if (!inCode) conceal(start, end, Decoration.replace({ widget: new MathWidget(match[1], render) }));
+      }
+    }
+    pos = line.to + 1;
+  }
+
   const replaced = hidden.map(range => range.decoration.range(range.from, range.to));
   const decorations = Decoration.set([...marks.map(mark => mark.decoration.range(mark.from, mark.to)), ...replaced], true);
   return { decorations, hidden: Decoration.set(replaced, true) };
@@ -179,6 +206,7 @@ export function livePreviewExtension(options: LiveOptions = {}): Extension {
   } });
   return [
     plugin,
+    liveBlocksExtension(options.renderBlock ?? renderBlock),
     // Arrow keys step over a hidden mark in one move instead of landing inside it.
     EditorView.atomicRanges.of(view => view.plugin(plugin)?.hidden ?? Decoration.none),
     EditorView.baseTheme({

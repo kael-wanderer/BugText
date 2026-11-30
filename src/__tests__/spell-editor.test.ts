@@ -4,6 +4,9 @@ vi.mock("../spell/api", () => ({ checkSpelling: vi.fn(async () => []), suggestSp
 import { checkSpelling } from "../spell/api";
 import { createEditor } from "../editor";
 import { spellCache } from "../spell/cache";
+// jsdom has no layout; the editor measures after a reconfigure that keeps the scroll anchored.
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect = () => new DOMRect();
 afterEach(() => { vi.useRealTimers(); spellCache.clear(); vi.clearAllMocks(); document.body.replaceChildren(); });
 it("keeps browser spelling off and never checks unsupported document kinds", async () => {
   vi.useFakeTimers(); const parent = document.createElement("div"); document.body.append(parent);

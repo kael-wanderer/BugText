@@ -7,6 +7,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 ## [Unreleased]
 
 ### Added
+- Live Preview, stage 3: tables, `$$` math blocks and Mermaid diagrams are drawn with the preview's renderers (sanitized), and inline `$x$` math with KaTeX. They are for reading: clicking or moving the cursor into one shows its Markdown to edit. Prices like `$5 and $10`, `$$` inside code blocks and front matter stay as text. A link inside a drawn table does not open; the click edits the table. Only the visible part of the note and one screen around it are scanned, so typing stays fast in long notes.
 - Live Preview, stage 2: bullets show as •, tasks as checkboxes you can click (one undo step, with the completion date when that setting is on; the cursor does not move), quotes get a side bar and callouts (`> [!warning]`) their colour and label, `---` shows as a rule, code blocks are tinted with their fence lines dimmed, and an image alone on its line is drawn (up to 360 px tall; a missing file shows "Image not found"). Only https and note-relative image paths are drawn; anything else stays as text. Front matter always stays as text. The marks come back on the line your cursor is on.
 - Live Preview, stage 1: headings show at their size (the `#` marks hide except on the line you are on), `~~strikethrough~~` is drawn, a link to a note that does not exist gets a dashed underline, and link titles hide with the target. Arrow keys step over a hidden mark instead of stopping inside it. View ▸ Live Preview is now a check item and the setting is remembered after restart. `[text]` with no target is no longer drawn as a link.
 - Links panel: **Show in Local Graph** at the top opens the graph centred on the open note. The palette commands and the graph tab are unchanged.
@@ -105,6 +106,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Live Preview: turning it on at the top of a note no longer clips the first heading. Changing Live Preview, soft wrap or line numbers keeps the same text at the top of the editor.
 - A tab's status chip (draft, current, superseded) follows unsaved edits to the note's `status` property. It changed only after saving, because it read the folder index, which follows saves. While the properties are half-typed and invalid, the chip keeps its last value.
 - Project Overview names key documents in sub-folders by their folder-relative path (`a/notes.md`, `b/notes.md`) instead of the bare file name, so two notes with the same name can be told apart.
 - The properties card summary no longer repeats a draft/current/superseded status that its chip already shows, and says "1 property" instead of "1 properties".

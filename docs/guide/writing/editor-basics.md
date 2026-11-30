@@ -22,7 +22,7 @@ The editor is where you write Markdown notes, and where you edit HTML, code and 
 
 Markdown and HTML have all three views. PDFs open for reading. Code and config files (TypeScript, JavaScript, JSON, YAML, SQL and others) open in the editor with syntax highlighting; SQL also has a highlighted Reading view.
 
-**View** ▸ **Live Preview** shows the note formatted inside the editor itself: headings at their size, bold, italic, ~~strikethrough~~, code, links, bullets, quotes and callouts, divider lines, code blocks and images on their own line, with their Markdown marks hidden. Task boxes can be ticked with a click. The marks come back wherever your cursor is, so you edit plain Markdown and the file never changes just because Live Preview is on. A link to a note that does not exist has a dashed underline. ⌘-click follows a link. The setting is remembered. **View** ▸ **Sync Scroll** keeps the preview at the same place as the editor.
+**View** ▸ **Live Preview** shows the note formatted inside the editor itself: headings at their size, bold, italic, ~~strikethrough~~, code, links, bullets, quotes and callouts, divider lines, code blocks, images on their own line, tables, math and Mermaid diagrams, with their Markdown marks hidden. Tables, math and diagrams are for reading: click into one to edit its Markdown. Task boxes can be ticked with a click. The marks come back wherever your cursor is, so you edit plain Markdown and the file never changes just because Live Preview is on. A link to a note that does not exist has a dashed underline. ⌘-click follows a link. The setting is remembered. **View** ▸ **Sync Scroll** keeps the preview at the same place as the editor.
 
 ### Format text
 

@@ -6,7 +6,7 @@ import type { PropertyEdit } from "./properties/edit";
 import { linkCompletion } from "./links/complete";
 import { followEditorLink, linkContext, noteLinkMissing } from "./links/follow";
 import { liveImageUrl } from "./preview-images";
-import { Strikethrough, TaskList } from "@lezer/markdown";
+import { Strikethrough, Table, TaskList } from "@lezer/markdown";
 import { defaultKeymap, history, historyKeymap, isolateHistory, indentWithTab, insertBlankLine } from "@codemirror/commands";
 import { HighlightStyle, codeFolding, foldCode, foldGutter, syntaxHighlighting, unfoldCode } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
@@ -234,7 +234,7 @@ function languageExtension(kind: EditorDocumentKind, id = ""): Extension {
   if (kind === "sql") return sql();
   if (kind === "plain") return [];
   // pasteURLAsLink is off: BugText's own link paste (editor-paste-link.ts) handles it.
-  return [markdown({ codeLanguages: languages, pasteURLAsLink: false, extensions: [Strikethrough, TaskList] }), tableKeymap(), linkCompletion(id), headingFolds()];
+  return [markdown({ codeLanguages: languages, pasteURLAsLink: false, extensions: [Strikethrough, TaskList, Table] }), tableKeymap(), linkCompletion(id), headingFolds()];
 }
 
 /** Fold the section under a heading: a gutter arrow, or ⌥⌘[ / ⌥⌘] at the cursor. */
@@ -400,6 +400,9 @@ export function createEditor(
         spell.reconfigure(spellFor(activeId ? kinds.get(activeId) : undefined)),
         gutter.reconfigure(lineNums ? lineNumbers() : []),
         live.reconfigure(livePreview && activeId && kinds.get(activeId) === "markdown" ? livePreviewExt(activeId) : []),
+        // Line heights change (Live Preview headings, wrapping): keep the same text at the top
+        // instead of the old pixel offset, which clipped a heading that grew.
+        view.scrollSnapshot(),
       ],
     });
   };
