@@ -106,6 +106,8 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- A newly opened tab starts at its first line. It used to keep the scroll offset of the tab shown before it, so a short note could open with its first line hidden above the top; each tab now keeps its own top line when you switch back.
+- Live Preview: a drawn table no longer shows blank rows between its parts, and a drawn math block no longer has a tall gap above and below it.
 - Live Preview: turning it on at the top of a note no longer clips the first heading. Changing Live Preview, soft wrap or line numbers keeps the same text at the top of the editor.
 - A tab's status chip (draft, current, superseded) follows unsaved edits to the note's `status` property. It changed only after saving, because it read the folder index, which follows saves. While the properties are half-typed and invalid, the chip keeps its last value.
 - Project Overview names key documents in sub-folders by their folder-relative path (`a/notes.md`, `b/notes.md`) instead of the bare file name, so two notes with the same name can be told apart.

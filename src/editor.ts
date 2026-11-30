@@ -21,7 +21,7 @@ import {
   gotoLine as openGotoLine,
   searchKeymap,
 } from "@codemirror/search";
-import { Compartment, EditorState, Transaction, type Extension, type TransactionSpec } from "@codemirror/state";
+import { Compartment, EditorState, StateEffect, Transaction, type Extension, type TransactionSpec } from "@codemirror/state";
 import {
   drawSelection,
   EditorView,
@@ -274,6 +274,8 @@ export function createEditor(
   onPasteQuote: (id: string, text: string) => string | null = () => null,
 ): EditorHandle {
   const states = new Map<string, EditorState>();
+  /** The line at the top of each inactive tab, so switching back keeps its place and a new tab starts at line 1. */
+  const topLines = new Map<string, number>();
   const changed = (id: string, text: string): void => {
     revisions.set(id, (revisions.get(id) ?? 0) + 1);
     onChange(id, text);
@@ -392,7 +394,7 @@ export function createEditor(
     state: EditorState.create({ doc: "", extensions: baseExtensions("") }),
   });
 
-  const reapplyToggles = (): void => {
+  const reapplyToggles = (scroll?: StateEffect<unknown>): void => {
     view.dispatch({
       effects: [
         wrap.reconfigure(wrapExtension()),
@@ -402,7 +404,7 @@ export function createEditor(
         live.reconfigure(livePreview && activeId && kinds.get(activeId) === "markdown" ? livePreviewExt(activeId) : []),
         // Line heights change (Live Preview headings, wrapping): keep the same text at the top
         // instead of the old pixel offset, which clipped a heading that grew.
-        view.scrollSnapshot(),
+        scroll ?? view.scrollSnapshot(),
       ],
     });
   };
@@ -420,17 +422,21 @@ export function createEditor(
       if (id !== activeId) onBeforeSwitch(id);
       if (activeId && states.has(activeId)) {
         states.set(activeId, view.state);
+        topLines.set(activeId, view.state.doc.lineAt(view.lineBlockAtHeight(view.scrollDOM.scrollTop).from).number);
       }
       const target = states.get(id);
       if (!target) return;
       activeId = id;
       view.setState(target);
-      reapplyToggles();
+      // setState keeps the previous tab's pixel offset; a short new note then opened below its first line.
+      const top = target.doc.line(Math.min(topLines.get(id) ?? 1, target.doc.lines)).from;
+      reapplyToggles(EditorView.scrollIntoView(top, { y: "start" }));
       reportCursor(view.state);
     },
     closeState(id) {
       if (id === activeId) onBeforeSwitch(null);
       states.delete(id);
+      topLines.delete(id);
       kinds.delete(id);
       if (activeId === id) {
         activeId = null;

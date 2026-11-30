@@ -63,6 +63,12 @@ describe("drawing heavy blocks", () => {
     expect(render).toHaveBeenCalledTimes(1);
     v.destroy();
   });
+  it("lays out drawn HTML with normal white space, so its newlines are not blank rows", () => {
+    const render: BlockRenderer = (host, _b, done) => { host.innerHTML = "<table>\n<tr><td>x</td></tr>\n</table>"; done(); };
+    const { parent, view: v } = view(`a\n\n${TABLE}`, 0, render);
+    expect(getComputedStyle(parent.querySelector(".cm-live-block")!).whiteSpace).toBe("normal");
+    v.destroy();
+  });
   it("keeps a link inside a drawn table from navigating", () => {
     const render: BlockRenderer = (host, _b, done) => { const a = document.createElement("a"); a.href = "https://example.com"; a.textContent = "l"; host.append(a); done(); };
     const { parent, view: v } = view(`a\n\n${TABLE}`, 0, render);

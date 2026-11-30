@@ -138,7 +138,12 @@ export function liveBlocksExtension(render: BlockRenderer): Extension {
     }
   });
   return [field, reporter, EditorView.baseTheme({
-    ".cm-live-block.doc": { padding: "0.3em 0", fontFamily: "inherit", fontSize: "inherit", lineHeight: "1.5", cursor: "text" },
+    // The editor keeps line breaks (pre-wrap); the drawn HTML must not, or its newlines show as blank rows.
+    ".cm-live-block.doc": { padding: "0.3em 0", fontFamily: "inherit", fontSize: "inherit", lineHeight: "1.5", whiteSpace: "normal", cursor: "text" },
     ".cm-live-block.doc table": { margin: "0" },
+    // The preview's paragraph and display-math margins would leave a tall gap around a block.
+    ".cm-live-block.doc > :first-child": { marginTop: "0" },
+    ".cm-live-block.doc > :last-child": { marginBottom: "0" },
+    ".cm-live-block.doc .katex-display": { margin: "0.2em 0" },
   })];
 }
