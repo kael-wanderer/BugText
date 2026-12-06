@@ -61,6 +61,7 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-053 | 2026-11-29 | Templates / daily note | Major | Product review (2026-11-28) | Quick Note wrote today's line to `journal/<date>.md` while Open Daily Note opened `Daily/<date>.md`, so the line looked lost | fixed (unreleased) |
 | BUG-054 | 2026-11-29 | Settings / Quick Note from any app | Major | In-app test of build 262 | The Shortcut recorder showed "Press keys…" but ignored every key; Escape closed Settings | fixed (unreleased) |
 | BUG-055 | 2026-11-29 | Open file / folders | Minor | In-app test of build 262 | `open -a BugText <folder>` shows "Open file: Is a directory (os error 21)" instead of opening the folder | fixed (unreleased) |
+| BUG-057 | 2026-12-06 | Build / code signing | Minor | Signing audit | Identity checks in the build scripts piped into `grep -q` under `pipefail` (SIGPIPE can fail them) and matched the identity name as a substring; the DMG did not say it is self-signed and not notarized | fixed (unreleased) |
 | BUG-056 | 2026-11-29 | Search | Major | In-app test of build 265 | Clicking a search result opens the note at the top (Ln 1) instead of on the matching line, whether the note was closed or already open | fixed (unreleased) |
 
 > Delete the example row once real bugs are logged.
@@ -559,3 +560,15 @@ Copy this template for each new bug:
 - **Actual:** The note opens at Ln 1, Col 1. Clicking the result again with the note open moves the view one line and the cursor stays on line 1.
 - **Notes:** Showing a tab calls `restoreReadingPosition()` without waiting; it applies the saved cursor and top line one animation frame later. `onOpenHit` moved the cursor right after `doOpenPath` resolved, so the restore undid it. Links, unlinked mentions, Overview and table rows, palette heading results and Open to the Side used the same pattern. Opening through history already waited (`openNavigationNote`).
 - **Status:** fixed (unreleased). New `openThenMove` (`src/open-at.ts`) opens, waits for the restore, then moves, and skips the move if the user changed tabs meanwhile; `main.ts` uses it for every open-then-move path. Unit tests in `src/__tests__/open-at.test.ts`.
+
+### BUG-057 — Signing checks in the build scripts can fail through SIGPIPE; DMG silent about signing
+
+- **Feature / test case:** `npm run build:app`, `scripts/sign-and-run.sh`, `scripts/make-local-signing-cert.sh`
+- **Severity:** Minor
+- **Environment:** macOS, build 273 scripts
+- **Steps to reproduce:**
+  1. Read the identity check: `security find-identity -v -p codesigning | grep -q "$NAME"` under `set -o pipefail`.
+- **Expected:** The check depends only on whether the exact identity exists.
+- **Actual:** When grep exits at the first match while `security` is still writing, `security` dies of SIGPIPE and pipefail makes the whole check false. In the cert script that would try to create a second identity; in the build it stops the build. The name was also matched as a substring, so "BugText Local Dev 2" would count. The DMG gave no note that the app is self-signed and not notarized. Not seen to fail in practice (the identity list is short and fits the pipe buffer).
+- **Notes:** The post-build Authority check already read `codesign -dvv` into a variable first, so it was not affected.
+- **Status:** fixed (unreleased). New `scripts/signing-identity.sh` reads the list into a variable and matches `"<name>"` exactly; all three scripts use it. The build checks nested code and `--verify --strict --deep`, and adds `Read Me First.txt` to the DMG.

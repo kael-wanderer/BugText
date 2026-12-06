@@ -13,7 +13,7 @@ Most problems have a quick fix. Find yours below.
 
 ### "BugText" Not Opened
 
-BugText is not notarized by Apple. Open System Settings ▸ Privacy & Security and click **Open Anyway**, or run `xattr -cr /Applications/BugText.app` in Terminal. See [Install BugText](../start-here/install.md).
+BugText is not notarized by Apple. Open System Settings ▸ Privacy & Security and click **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/BugText.app` in Terminal. See [Install BugText](../start-here/install.md).
 
 ### macOS asks for my password to use a saved API key
 

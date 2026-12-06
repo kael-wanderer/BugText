@@ -9,9 +9,11 @@
 # picks the identity up automatically.
 set -euo pipefail
 
-NAME="BugText Local Dev"
+# shellcheck source=signing-identity.sh
+source "$(dirname "$0")/signing-identity.sh"
+NAME="$BUGTEXT_LOCAL_IDENTITY"
 
-if security find-identity -v -p codesigning 2> /dev/null | grep -q "$NAME"; then
+if bugtext_has_identity "$NAME"; then
     echo "Code-signing identity '$NAME' already exists — nothing to do."
     exit 0
 fi
@@ -45,7 +47,8 @@ security add-trusted-cert -r trustRoot -p codeSign -k "$LOGIN_KEYCHAIN" "$TMP/ce
 
 echo
 echo "Created '$NAME':"
-security find-identity -v -p codesigning | grep "$NAME" || true
+IDENTITIES="$(security find-identity -v -p codesigning || true)"
+grep -F "\"$NAME\"" <<< "$IDENTITIES" || true
 echo
 echo "Next steps:"
 echo "  1. Rebuild: scripts/build-local-app.sh (identity is picked up automatically)."

@@ -326,8 +326,8 @@ questions = [
     "Should the page list Windows and Linux, and are they tested?",
     "Minimum macOS version: the bundle inherits Tauri's default (10.13) and no "
     "minimum is set or tested. What should the requirements line state?",
-    "Signing: the build is ad hoc signed and not notarized, so the FAQ mentions the "
-    "Gatekeeper prompt. Confirm, or tell me if Developer ID signing is planned.",
+    "Signing: the build is self-signed with a local certificate (no Apple Developer "
+    "ID) and not notarized, so the FAQ mentions the Gatekeeper prompt. Confirm, or tell me if Developer ID signing is planned.",
     "Category: I used Productivity. The admin's category list was not available to me.",
     "Accent colour: #2F5BD3 is the icon's blue background. The in-app accent is "
     "amber #B9762A. Pick one.",

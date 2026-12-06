@@ -116,8 +116,17 @@ npm run build:app                    # app + DMG, signed with that identity
 ```
 
 Every build handed out is built with `npm run build:app`, never plain
-`npm run tauri build`. The script sets `APPLE_SIGNING_IDENTITY="BugText Local Dev"`,
-stops when the identity is missing, and checks the signature afterwards. The macOS
+`npm run tauri build`. The script looks up the identity by its exact name, sets
+`APPLE_SIGNING_IDENTITY="BugText Local Dev"`, stops when the identity is missing, and
+afterwards checks the app and any nested code (`codesign --verify --strict --deep`,
+Authority and a certificate-pinned designated requirement). It never notarizes: it
+clears Apple ID and API key variables before `tauri build`. It adds a
+`Read Me First.txt` to the DMG that says how the copy is signed, that it is not
+notarized, and how to open it with Open Anyway or `xattr -dr com.apple.quarantine`.
+`CODESIGN_IDENTITY="<exact identity name>"` signs with another identity instead (for a
+future Developer ID); Apple Development identities are refused, because their name
+puts the account's email into the signature. The debug runner
+(`scripts/sign-and-run.sh`) uses the same lookup (`scripts/signing-identity.sh`). The macOS
 Keychain ties "Always Allow" on saved API keys to the app's signing certificate; with
 the same certificate on every build, an update keeps access to the keys. An ad-hoc
 signed build is a new app to the Keychain and asks for the login password again.

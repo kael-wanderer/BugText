@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # Cargo runner for debug builds (see src-tauri/.cargo/config.toml). Signs the
-# debug binary with the local dev identity, under the same bundle identifier as
-# the release build, so Keychain "Always Allow" applies to dev runs too. Without
-# the identity it runs the binary unsigned, as before.
+# debug binary with the local signing identity (scripts/signing-identity.sh),
+# under the same bundle identifier as the release build, so Keychain "Always
+# Allow" applies to dev runs too. Without the identity the binary keeps the
+# linker's ad hoc signature.
 set -euo pipefail
 
 BIN="$1"
 shift
 
-NAME="BugText Local Dev"
+# shellcheck source=signing-identity.sh
+source "$(dirname "$0")/signing-identity.sh"
 
-if security find-identity -v -p codesigning 2> /dev/null | grep -q "$NAME"; then
-    codesign --force --sign "$NAME" --identifier com.kael.bugtext "$BIN"
+IDENTITY="$(bugtext_signing_identity)"
+if [ -n "$IDENTITY" ]; then
+    codesign --force --sign "$IDENTITY" --identifier com.kael.bugtext "$BIN"
 fi
 
 exec "$BIN" "$@"

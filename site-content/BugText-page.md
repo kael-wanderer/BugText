@@ -185,7 +185,7 @@ What's new:
 1. This page describes the current main branch. Several described features (rename, Settings screen, per-feature AI engines, sandboxed agents, MCP server) ship only once that release is published. Confirm the page goes live with it.
 2. Platforms: CI also builds Windows (.exe/.msi) and Linux (.deb/.rpm/.AppImage) installers, but the app is macOS-focused (Keychain, Seatbelt sandbox, Dock icon). Should the page list Windows and Linux, and are they tested?
 3. Minimum macOS version: the bundle inherits Tauri's default (10.13) and no minimum is set or tested. What should the requirements line state?
-4. Signing: the build is ad hoc signed and not notarized, so the FAQ mentions the Gatekeeper prompt. Confirm, or tell me if Developer ID signing is planned.
+4. Signing: the build is self-signed with a local certificate (no Apple Developer ID) and not notarized, so the FAQ mentions the Gatekeeper prompt. Confirm, or tell me if Developer ID signing is planned.
 5. Category: I used Productivity. The admin's category list was not available to me.
 6. Accent colour: #2F5BD3 is the icon's blue background. The in-app accent is amber #B9762A. Pick one.
 7. AI chat replies show raw Markdown (## and **) instead of formatted text, visible in 06-ai-chat.png. Fine to show, or fix before the screenshots are used?

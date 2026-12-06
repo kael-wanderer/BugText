@@ -106,6 +106,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Build scripts: the signing-identity checks no longer pipe `security` or `codesign` output into `grep -q` under `pipefail`, where an early exit of grep can fail the check through SIGPIPE, and they match the identity by its exact name instead of any name containing it (BUG-057). `npm run build:app` now also verifies nested code and `codesign --verify --strict --deep`, clears Apple ID and API key variables so it never notarizes, accepts `CODESIGN_IDENTITY` for another identity (Apple Development identities are refused), and puts a `Read Me First.txt` in the DMG that says the app is self-signed and not notarized and gives the Open Anyway steps. The guide's Terminal step now removes only the quarantine flag (`xattr -dr com.apple.quarantine`).
 - A newly opened tab starts at its first line. It used to keep the scroll offset of the tab shown before it, so a short note could open with its first line hidden above the top; each tab now keeps its own top line when you switch back.
 - Live Preview: a drawn table no longer shows blank rows between its parts, and a drawn math block no longer has a tall gap above and below it.
 - Live Preview: turning it on at the top of a note no longer clips the first heading. Changing Live Preview, soft wrap or line numbers keeps the same text at the top of the editor.

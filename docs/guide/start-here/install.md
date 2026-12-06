@@ -32,7 +32,7 @@ BugText is not notarized by Apple, so the first time you open it macOS says "Bug
 **Way B: Terminal**
 
 1. Open Terminal.
-2. Run `xattr -cr /Applications/BugText.app` and press Return.
+2. Run `xattr -dr com.apple.quarantine /Applications/BugText.app` and press Return.
 3. Open BugText again.
 
 ### Optional tools
