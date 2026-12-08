@@ -1,5 +1,5 @@
 import { syntaxTree } from "@codemirror/language";
-import { EditorState, type Extension } from "@codemirror/state";
+import { EditorState, type Extension, type Text } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { findFrontMatter } from "../properties/frontmatter";
 import { BulletWidget, CheckboxWidget, ImageWidget, LabelWidget, MathWidget, RuleWidget, isLiveImageSrc } from "./widgets";
@@ -33,7 +33,26 @@ const CALLOUTS = new Set(["note", "tip", "important", "warning", "caution"]);
 const FRONT_MATTER_SCAN = 16_384;
 /** `$tex$` with no space just inside either dollar, and not part of `$$`. */
 const INLINE_MATH = /(?<![$\\])\$(?=[^\s$])([^$\n]*?[^\s$\\])\$(?!\$)/g;
+/** A footnote reference `[^label]`; the label has no spaces, as in the preview's renderer. */
+const FOOTNOTE_REF = /^\[\^([^\]\s]+)\]$/;
+/** A footnote definition line `[^label]: …`. */
+const FOOTNOTE_DEF = /^ {0,3}\[\^([^\]\s]+)\]:/;
 const CODE_NODES = new Set(["InlineCode", "FencedCode", "CodeBlock", "URL", "HTMLTag", "HTMLBlock", "Comment", "CommentBlock"]);
+
+/** Footnote labels with a definition, per document; caret moves keep the same `Text`. */
+const footnoteCache = new WeakMap<Text, Set<string>>();
+function footnoteLabels(doc: Text): Set<string> {
+  let labels = footnoteCache.get(doc);
+  if (!labels) {
+    labels = new Set();
+    for (const iter = doc.iterLines(); !iter.next().done;) {
+      const def = FOOTNOTE_DEF.exec(iter.value);
+      if (def) labels.add(def[1]);
+    }
+    footnoteCache.set(doc, labels);
+  }
+  return labels;
+}
 
 /**
  * View-only presentation of Markdown syntax. Inline marks stay literal while a selection
@@ -50,6 +69,7 @@ export function liveBuild(state: EditorState, from = 0, to = state.doc.length, o
   const conceal = (start: number, end: number, decoration = hide) => { if (end > start && !state.sliceDoc(start, end).includes("\n")) hidden.push({ from: start, to: end, decoration }); };
   const spaceAfter = (pos: number) => (state.sliceDoc(pos, pos + 1) === " " ? pos + 1 : pos);
   const frontEnd = findFrontMatter(state.sliceDoc(0, Math.min(state.doc.length, FRONT_MATTER_SCAN)))?.end ?? 0;
+  const defined = (label: string) => footnoteLabels(state.doc).has(label);
 
   syntaxTree(state).iterate({ from, to, enter(node) {
     const kind = node.name;
@@ -139,6 +159,16 @@ export function liveBuild(state: EditorState, from = 0, to = state.doc.length, o
       const children: { name: string; from: number; to: number }[] = [];
       for (let child = node.node.firstChild; child; child = child.nextSibling) children.push({ name: child.name, from: child.from, to: child.to });
       const url = children.find(child => child.name === "URL");
+      // "[^label]" is a footnote reference: drawn as a superscript label, as the preview
+      // draws it, only when the note is defined. A definition line is never touched.
+      const footnote = FOOTNOTE_REF.exec(state.sliceDoc(node.from, node.to));
+      if (footnote && children.length === 2 && state.sliceDoc(node.to, node.to + 1) !== ":" && defined(footnote[1])) {
+        if (touches(node.from, node.to)) return false;
+        marks.push({ from: node.from + 2, to: node.to - 1, decoration: Decoration.mark({ class: "cm-live-footnote" }) });
+        conceal(node.from, node.from + 2);
+        conceal(node.to - 1, node.to);
+        return false;
+      }
       // "[text]" with no target is ordinary bracketed text, not a link.
       if (!url && !children.some(child => child.name === "LinkLabel")) return;
       if (touches(node.from, node.to)) return false;
@@ -216,6 +246,7 @@ export function livePreviewExtension(options: LiveOptions = {}): Extension {
       ".cm-live-code": { backgroundColor: "var(--selection)", borderRadius: "3px" },
       ".cm-live-link": { color: "var(--accent)", textDecoration: "underline" },
       ".cm-live-link-missing": { textDecorationStyle: "dashed", opacity: "0.85" },
+      ".cm-live-footnote": { verticalAlign: "super", fontSize: "0.75em", lineHeight: "0", color: "var(--accent)" },
       ".cm-live-h1": { fontSize: "1.6em", fontWeight: "700" },
       ".cm-live-h2": { fontSize: "1.35em", fontWeight: "700" },
       ".cm-live-h3": { fontSize: "1.17em", fontWeight: "700" },

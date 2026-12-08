@@ -76,6 +76,37 @@ describe("live preview inline", () => {
   });
 });
 
+describe("live preview footnotes", () => {
+  it("draws a footnote reference as a superscript label without its brackets", () => {
+    const r = read("Text[^1] and [^note] here.\n\n[^1]: One.\n[^note]: Two.\n", 0);
+    expect(r.hiddenText).toEqual(["[^", "]", "[^", "]"]);
+    expect(r.classes).toContainEqual({ cls: "cm-live-footnote", text: "1" });
+    expect(r.classes).toContainEqual({ cls: "cm-live-footnote", text: "note" });
+  });
+  it("shows the source of the reference the caret touches", () => {
+    const r = read("Text[^1] and [^2].\n\n[^1]: a\n[^2]: b\n", 6);
+    expect(r.hiddenText).toEqual(["[^", "]"]);
+    expect(r.classes.filter(c => c.cls === "cm-live-footnote").map(c => c.text)).toEqual(["2"]);
+  });
+  it("leaves definitions unchanged, including an empty one", () => {
+    const doc = "A[^1].\n\n[^1]: First.\n[^x]:\n";
+    const r = read(doc, 0);
+    // Only the reference in the first line is drawn.
+    expect(r.hiddenText).toEqual(["[^", "]"]);
+    expect(r.classes.filter(c => c.cls === "cm-live-footnote")).toEqual([{ cls: "cm-live-footnote", text: "1" }]);
+    expect(r.doc).toBe(doc);
+  });
+  it("leaves a reference with no definition as source, as the preview does", () => {
+    const r = read("A[^1] and B[^2].\n\n[^2]: b\n", 0);
+    expect(r.classes.filter(c => c.cls === "cm-live-footnote").map(c => c.text)).toEqual(["2"]);
+  });
+  it("leaves brackets that are not a footnote alone", () => {
+    const r = read("a [^] b [^two words] c [x^1] d\n");
+    expect(r.hiddenText).toEqual([]);
+    expect(r.classes).toEqual([]);
+  });
+});
+
 describe("live preview caret motion", () => {
   it("makes every hidden mark an atomic range, so a caret never lands inside one", () => {
     const parent = document.createElement("div");
