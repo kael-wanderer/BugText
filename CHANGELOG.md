@@ -108,6 +108,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 
 ### Fixed
 - A note changed in another app while it had unsaved edits: choosing **Reload** in the "File changed on disk" dialog now loads the file. It used to keep the edits on screen while recording the new file as seen, so the next Save overwrote the other app's change without a warning. If the note was closed or changed during the dialog, nothing is reloaded and Save still warns.
+- "File changed on disk" no longer asks twice for the same change when the window regains focus while a refresh is running.
 - AI settings: when `agent.json` could not be read at launch, changes are refused with a message saying so (not one about the keychain), and fixing the file in another window lets this window save again without a restart.
 - Source Control: changing a setting, or anything that rechecks the same folder, no longer unlocks the buttons and hides Cancel while a pull, push or commit is still running, and no longer clears the commit message.
 - AI panel: while a quick action or recipe runs in Chat, the button says Cancel (it said Send but cancelled the action).

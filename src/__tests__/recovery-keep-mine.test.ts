@@ -62,3 +62,18 @@ it("a reload the tab refuses leaves the disk change detectable for Save", async 
   expect(await checkExternalChange(path, true, "mine", { ...deps(), reload })).toBe("kept");
   expect(await hasDiskChanged(path)).toBe(true);
 });
+
+it("asks once when two checks of the same file overlap", async () => {
+  let answer!: (value: boolean) => void;
+  confirm.mockImplementationOnce(() => new Promise<boolean>(resolve => { answer = resolve; }));
+  disk.stat = { mtimeMs: 2, size: 12 };
+  const reload = vi.fn(() => true);
+  const first = checkExternalChange(path, true, "mine", { ...deps(), reload });
+  const second = checkExternalChange(path, true, "mine", { ...deps(), reload });
+  await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+  answer(true);
+  expect(await first).toBe("reload");
+  expect(await second).toBe("reload");
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(reload).toHaveBeenCalledOnce();
+});

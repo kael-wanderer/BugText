@@ -159,17 +159,41 @@ export async function hasDiskChanged(path: string): Promise<boolean> {
   return decision === "conflict";
 }
 
-export async function checkExternalChange(
+type ExternalChangeDeps = {
+  /** Replaces the tab's text; returns false when the tab kept its own. */
+  reload: (text: string, options: { discardEdits: boolean }) => boolean;
+  markDirty: () => void;
+  host: HTMLElement;
+};
+type ExternalChangeResult = "unchanged" | "reload" | "conflict" | "deleted" | "kept";
+const checking = new Map<string, Promise<ExternalChangeResult>>();
+
+/**
+ * Compares an open file with the disk and, when both changed, asks once. A check
+ * already running for the same file is joined, so focus and refresh arriving
+ * together do not show the dialog twice.
+ */
+export function checkExternalChange(
   path: string,
   dirty: boolean,
   bufferText: string,
-  deps: {
-    /** Replaces the tab's text; returns false when the tab kept its own. */
-    reload: (text: string, options: { discardEdits: boolean }) => boolean;
-    markDirty: () => void;
-    host: HTMLElement;
-  },
-): Promise<"unchanged" | "reload" | "conflict" | "deleted" | "kept"> {
+  deps: ExternalChangeDeps,
+): Promise<ExternalChangeResult> {
+  const running = checking.get(path);
+  if (running) return running;
+  const run = checkExternalChangeOnce(path, dirty, bufferText, deps).finally(() => {
+    if (checking.get(path) === run) checking.delete(path);
+  });
+  checking.set(path, run);
+  return run;
+}
+
+async function checkExternalChangeOnce(
+  path: string,
+  dirty: boolean,
+  bufferText: string,
+  deps: ExternalChangeDeps,
+): Promise<ExternalChangeResult> {
   await pendingStats.get(path);
   const current = await statOf(path);
   const decision = changeDecision(diskStats.get(path) ?? null, current, dirty);
