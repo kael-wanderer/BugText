@@ -2682,7 +2682,9 @@ export async function renderPdf(
     // only a later change shows the notice again or reloads a clean view.
     keep.addEventListener("click", () => { diskNotice?.remove(); diskNotice = null; });
     diskNotice.append(message, reload, keep);
-    toolbar.element.after(diskNotice);
+    // Inside the sticky toolbar, like the annotation notice: placed after it, the
+    // bar scrolled away under the toolbar as soon as the pages were scrolled.
+    toolbar.element.append(diskNotice);
   };
   const onMenuSave = (): void => {
     void saveEditedPdf();
