@@ -491,5 +491,8 @@ Hand-rolled but guarded (one owner each; keep the guard when changing them):
 - Presentation (`present/controller.ts`): one `busy` flag covers starting and leaving.
 - Rust: MCP server (`mcp_server.rs`): `McpCore.enabled` plus the listener thread; a lasting accept error turns `enabled` off. Coding CLI runs (`ai.rs`) and Git runs (`git_run.rs`): request-id maps of child pids. Quick Note from any app (`quick_note_anywhere.rs`): `front_pid` and `adding`. Presenter owner (`presenter.rs`): set only after the window is built.
 
-Known gaps not fixed yet, in order of value, are listed in
-`docs/reviews/2026-12-11-state-machines.html`.
+Known gaps not fixed yet, in order of value, are in the 2026-12-11 state-machine
+review (BugMind `BugText/Reviews/2026-12-11-state-machines.html`; `docs/reviews/` is
+local only). The largest: PDF edits made while a save writes are dropped; with
+unsaved PDF edits an outside change shows no disk bar until the view reloads; OCR
+can read a released canvas; one failed Git check hides Source Control.
