@@ -100,6 +100,20 @@ pub struct McpStatus {
 
 pub fn accept_peer(peer_uid: u32, my_uid: u32) -> bool { peer_uid == my_uid }
 
+/// Accept failures that pass on their own: an interrupted call, a client that
+/// hung up first, or a full file or memory table. The listener waits and goes on.
+#[cfg(unix)]
+fn accept_error_is_transient(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind;
+    if matches!(error.kind(), ErrorKind::Interrupted | ErrorKind::ConnectionAborted | ErrorKind::ConnectionReset) { return true; }
+    // EMFILE, ENFILE, ENOMEM, ENOBUFS (55 on macOS, 105 on Linux).
+    #[cfg(target_os = "macos")]
+    const ENOBUFS: i32 = 55;
+    #[cfg(not(target_os = "macos"))]
+    const ENOBUFS: i32 = 105;
+    matches!(error.raw_os_error(), Some(24) | Some(23) | Some(12)) || error.raw_os_error() == Some(ENOBUFS)
+}
+
 #[cfg(unix)]
 fn accept_blocking(listener: &UnixListener) -> std::io::Result<(UnixStream, SocketAddr)> {
     let (stream, address) = listener.accept()?;
@@ -331,7 +345,19 @@ fn start_listener(app: tauri::AppHandle, state: &McpState) -> Result<(), String>
                 thread::spawn(move || serve_connection(app, stream));
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(20)),
-            Err(_) => break,
+            Err(error) if accept_error_is_transient(&error) => thread::sleep(Duration::from_millis(200)),
+            Err(_) => {
+                // The listener is gone: say MCP is off instead of showing it on with
+                // nothing listening, so turning it on again starts a new listener.
+                // A stop already requested means Settings is turning it off itself.
+                if !listener_stop.load(Ordering::SeqCst) {
+                    let state = app.state::<McpState>();
+                    state.core.lock().expect("MCP state poisoned").enabled = false;
+                    if let Ok(path) = socket_path(&config_dir()) { let _ = fs::remove_file(path); }
+                    emit_status(&app, &state);
+                }
+                break;
+            }
         }
     });
     *state.listener_stop.lock().expect("MCP listener poisoned") = Some((stop, handle));
@@ -455,7 +481,7 @@ fn emit_activity(app: &tauri::AppHandle, client: &str, tool: &str, args: &Value,
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{accept_blocking, accept_peer, activity_text, checked_note_path, empty_selection, list_files_from_registry, owner, reported_tab_path, Access, McpCore, Roots, TabReport, WindowReport};
+    use super::{accept_blocking, accept_error_is_transient, accept_peer, activity_text, checked_note_path, empty_selection, list_files_from_registry, owner, reported_tab_path, Access, McpCore, Roots, TabReport, WindowReport};
     use serde_json::json;
     use std::fs;
     use std::path::PathBuf;
@@ -605,6 +631,17 @@ mod tests {
         assert_eq!(result[0]["openTabs"][0]["dirty"], true);
         assert_eq!(result[0]["truncated"], false);
         assert_eq!(result.len(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn accept_errors_that_pass_keep_the_listener() {
+        use std::io::{Error, ErrorKind};
+        assert!(accept_error_is_transient(&Error::from(ErrorKind::Interrupted)));
+        assert!(accept_error_is_transient(&Error::from(ErrorKind::ConnectionAborted)));
+        assert!(accept_error_is_transient(&Error::from_raw_os_error(24)));
+        assert!(!accept_error_is_transient(&Error::from_raw_os_error(9)));
+        assert!(!accept_error_is_transient(&Error::from(ErrorKind::InvalidInput)));
     }
 
     #[test]

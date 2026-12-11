@@ -205,6 +205,8 @@ export function createAIPanel(
   let contextReady = false;
   let exclusionsKey = "";
   function excluded(path: string | null | undefined): boolean { return isContextExcluded(path, deps.getWorkingDir(), deps.getSettings().context.exclude); }
+  // One request at a time, chat or quick action. Change it only through
+  // setActiveRequest, which keeps the Send/Cancel button and selects in step.
   let activeRequest: AbortController | null = null;
   let remotelyLocked = false;
   const readOnlyNotice = element("div", "ai-note");
@@ -464,6 +466,12 @@ export function createAIPanel(
       }).catch(() => {});
     }
   }
+  function setActiveRequest(request: AbortController | null): void {
+    activeRequest = request;
+    sendButton.textContent = request ? "Cancel" : "Send";
+    sendButton.classList.toggle("cancel", !!request);
+    render();
+  }
   async function send(): Promise<void> {
     await historyReady;
     if (remotelyLocked) return;
@@ -486,10 +494,7 @@ export function createAIPanel(
     const conversationRun = await switcher.begin(prompt, structuredClone(chipState));
     if (!conversationRun) return;
     const request = new AbortController();
-    activeRequest = request;
-    sendButton.textContent = "Cancel";
-    sendButton.classList.add("cancel");
-    render();
+    setActiveRequest(request);
     const started = Date.now();
     const doc = deps.getDoc();
     const binding: EditBinding = {
@@ -630,66 +635,67 @@ export function createAIPanel(
             : "The AI request failed.",
       );
     } finally {
-      if (reply) {
-        history.push(
-          { role: "user", content: prompt },
-          { role: "assistant", content: reply },
-        );
-        const model = engineLabel(row, settings);
-        try {
-          const value = await switcher.finish(conversationRun, [
-            { role: "user", text: prompt, time: started },
-            { role: "assistant", text: reply, time: Date.now(), engine: model, context: contextSent },
-          ]);
-          history.splice(0, history.length, ...value.messages.map(m => ({ role: m.role, content: m.text })));
-          if (value.earlierMessagesRemoved && !conversationRun.value.earlierMessagesRemoved) appendBubble("system", EARLIER_MESSAGES_NOTICE);
-        } catch { appendBubble("error", "Could not save conversation."); }
-        const sources = [...new Set(retrieved.map((chunk) => chunk.path))];
-        const meta = element(
-          "div",
-          "ai-reply-meta",
-          `${workingDir && sentChips.search ? `Searched ${deps.getFileList().filter((file) => /\.(md|markdown|txt)$/i.test(file.path)).length} notes · ` : ""}${model} · ${((Date.now() - started) / 1000).toFixed(1)}s`,
-        );
-        for (const path of sources)
-          meta.append(
-            button(basename(path), () => deps.onOpenNote(path), "ai-source"),
+      // Whatever fails while the reply is filed, the panel leaves the running state.
+      try {
+        if (reply) {
+          history.push(
+            { role: "user", content: prompt },
+            { role: "assistant", content: reply },
           );
-        messagesElement.append(meta, replyActions(reply, binding));
-        const disclosure = renderContextSent(contextSent, deps.onOpenNote); if (disclosure) messagesElement.append(disclosure);
-      } else { replyElement?.remove(); await switcher.cancel(); }
-      if (isCli && !workingDir)
-        messagesElement.append(
-          element("p", "ai-note", "Open a folder to let agents write files."),
-        );
-      if (runDir && before) {
-        try {
-          const after = await captureFolderState(runDir);
-          const diff = diffFolderState(before, after);
-          workspaceIndex.reset();
-          const scanned = deps.onRunChanged?.(runDir, [...diff.added, ...diff.modified]);
-          before = null;
-          changedCard(runDir, diff, scanned);
-          await afterAgentRun(
-            [...diff.added, ...diff.modified, ...diff.deleted].map(
-              (path) => `${runDir.replace(/\/$/, "")}/${path}`,
-            ),
-            deps.guard,
+          const model = engineLabel(row, settings);
+          try {
+            const value = await switcher.finish(conversationRun, [
+              { role: "user", text: prompt, time: started },
+              { role: "assistant", text: reply, time: Date.now(), engine: model, context: contextSent },
+            ]);
+            history.splice(0, history.length, ...value.messages.map(m => ({ role: m.role, content: m.text })));
+            if (value.earlierMessagesRemoved && !conversationRun.value.earlierMessagesRemoved) appendBubble("system", EARLIER_MESSAGES_NOTICE);
+          } catch { appendBubble("error", "Could not save conversation."); }
+          const sources = [...new Set(retrieved.map((chunk) => chunk.path))];
+          const meta = element(
+            "div",
+            "ai-reply-meta",
+            `${workingDir && sentChips.search ? `Searched ${deps.getFileList().filter((file) => /\.(md|markdown|txt)$/i.test(file.path)).length} notes · ` : ""}${model} · ${((Date.now() - started) / 1000).toFixed(1)}s`,
           );
-        } catch {
-          appendBubble(
-            "error",
-            "Could not refresh files changed by the coding agent.",
+          for (const path of sources)
+            meta.append(
+              button(basename(path), () => deps.onOpenNote(path), "ai-source"),
+            );
+          messagesElement.append(meta, replyActions(reply, binding));
+          const disclosure = renderContextSent(contextSent, deps.onOpenNote); if (disclosure) messagesElement.append(disclosure);
+        } else { replyElement?.remove(); await switcher.cancel(); }
+        if (isCli && !workingDir)
+          messagesElement.append(
+            element("p", "ai-note", "Open a folder to let agents write files."),
           );
+        if (runDir && before) {
+          try {
+            const after = await captureFolderState(runDir);
+            const diff = diffFolderState(before, after);
+            workspaceIndex.reset();
+            const scanned = deps.onRunChanged?.(runDir, [...diff.added, ...diff.modified]);
+            before = null;
+            changedCard(runDir, diff, scanned);
+            await afterAgentRun(
+              [...diff.added, ...diff.modified, ...diff.deleted].map(
+                (path) => `${runDir.replace(/\/$/, "")}/${path}`,
+              ),
+              deps.guard,
+            );
+          } catch {
+            appendBubble(
+              "error",
+              "Could not refresh files changed by the coding agent.",
+            );
+          }
+          if (before) deps.onRunChanged?.(runDir, []);
         }
-        if (before) deps.onRunChanged?.(runDir, []);
+      } finally {
+        setActiveRequest(null);
+        switcher.refreshState();
+        await switcher.folderChanged();
+        messagesElement.scrollTop = messagesElement.scrollHeight;
       }
-      activeRequest = null;
-      switcher.refreshState();
-      await switcher.folderChanged();
-      sendButton.textContent = "Send";
-      sendButton.classList.remove("cancel");
-      render();
-      messagesElement.scrollTop = messagesElement.scrollHeight;
     }
   }
   input.addEventListener("keydown", (event) => {
@@ -730,7 +736,7 @@ export function createAIPanel(
     if (action.result === "edit") { let sent: ContextSent | undefined; await runQuickAction(action, { ...actionDeps, onReplyDone, onContext: context => { sent = context; } }); appendMeta(); const disclosure = renderContextSent(sent, deps.onOpenNote); if (disclosure) messagesElement.append(disclosure); return false; }
     const run = await switcher.begin(action.name, structuredClone(chipState));
     if (!run) return false;
-    const request = actionDeps.makeAbort(); activeRequest = request;
+    const request = actionDeps.makeAbort(); setActiveRequest(request);
     let actionContext: ContextSent | undefined;
     let saved = false;
     const bubbles: { role: string; node: { textContent: string | null } }[] = [];
@@ -748,7 +754,7 @@ export function createAIPanel(
         saved = true;
       } else await switcher.cancel();
     } catch { await switcher.cancel(); appendBubble("error", "Could not save conversation."); }
-    finally { activeRequest = null; switcher.refreshState(); await switcher.folderChanged(); }
+    finally { setActiveRequest(null); switcher.refreshState(); await switcher.folderChanged(); }
     // A reply cut off by an error or Stop does not count as finished.
     return saved && !!done;
   }

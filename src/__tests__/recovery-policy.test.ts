@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   changeDecision,
+  mayReloadTab,
   draftIdFor,
   fileIdFor,
   hashText,
@@ -121,5 +122,21 @@ describe("draftState", () => {
     expect(draftState(record, null, null, null)).toBe("File missing");
     expect(draftState({ ...record, path: null }, null, null, null)).toBe("New document");
     expect(draftState(record, null, null, { dirty: true, text: "other" })).toBe("Already open, unsaved");
+  });
+});
+
+describe("mayReloadTab", () => {
+  it("reloads a clean, untouched tab", () => {
+    expect(mayReloadTab({ dirty: false, bufferUnchanged: true, discardEdits: false })).toBe(true);
+  });
+  it("keeps edits made while the disk was read", () => {
+    expect(mayReloadTab({ dirty: true, bufferUnchanged: true, discardEdits: false })).toBe(false);
+    expect(mayReloadTab({ dirty: false, bufferUnchanged: false, discardEdits: false })).toBe(false);
+  });
+  it("drops unsaved edits when the person chose Reload", () => {
+    expect(mayReloadTab({ dirty: true, bufferUnchanged: true, discardEdits: true })).toBe(true);
+  });
+  it("never drops text typed after the person was asked", () => {
+    expect(mayReloadTab({ dirty: true, bufferUnchanged: false, discardEdits: true })).toBe(false);
   });
 });

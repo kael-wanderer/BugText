@@ -55,6 +55,11 @@ thin `main.ts`. One responsibility per file. Details per feature: `ARCHITECTURE.
 
 Rules that hold everywhere:
 
+- **A lifecycle is one state, not several flags.** When a feature has phases
+  (loading, running, failed…), keep them in one value (a union type in TS, an enum
+  in Rust) changed by one function, as in `UpdateCheckState`, `SearchPhase`,
+  `AISettingsLoad` and `lazyLoad`. Async work checks it is still current after each
+  await. `ARCHITECTURE.md` ▸ "State machines" lists the existing ones.
 - **Untrusted text never reaches `innerHTML`.** Rendered Markdown goes through
   `src/sanitize.ts` first; user strings (file, font, theme, model, template names)
   use `textContent` / `.value`.

@@ -2241,17 +2241,19 @@ export async function renderPdf(
   const runOcr = (): void => {
     const language = bundledOcrLanguage(ocrLanguages);
     if (ocrBusy || !language) return;
+    // Busy from the first await, so a second press while the page draws cannot
+    // start a parallel run that adds the same text twice.
+    ocrBusy = true;
     void (async () => {
       const page = visiblePage();
-      const canvas = await page?.draw();
-      if (!page || !canvas || destroyed) return;
+      const canvas = await page?.draw().catch(() => null);
+      if (!page || !canvas || destroyed) { ocrBusy = false; return; }
       const pageNumber = page.box.page;
-      ocrBusy = true;
       ocrResult = { page: pageNumber, state: "running", count: 0 };
-      syncToolbar();
-      inspector.refresh("ocr");
-      setStatus(`Recognizing text on page ${pageNumber}…`);
       try {
+        syncToolbar();
+        inspector.refresh("ocr");
+        setStatus(`Recognizing text on page ${pageNumber}…`);
         const operations = await recognizePdfPageCanvas(canvas, page.box, language);
         if (destroyed) return;
         if (!operations.length) {
@@ -2540,7 +2542,15 @@ export async function renderPdf(
   };
   const saveEditedPdf = (): Promise<void> => withSaveLock(saveToSource);
   const saveEditedPdfAs = (): Promise<void> => withSaveLock(saveCopy);
+  // Opening awaits imports and a page inspection; a second press meanwhile must not
+  // build a second organizer, so opening is a state of its own.
+  let organizerOpening = false;
   const openOrganizer = async (): Promise<void> => {
+    if (organizerOpening) return;
+    organizerOpening = true;
+    try { await openOrganizerOnce(); } finally { organizerOpening = false; }
+  };
+  const openOrganizerOnce = async (): Promise<void> => {
     if (organizer || saving || saveBusy || destroyed) return;
     const [{ createOrganizer }, { inspectPdf }, { MAX_INSERT_BYTES }, sheets, writer, remap, planModel] = await Promise.all([
       import("./pdf-pages/organizer"), import("./pdf-pages/inspect"), import("./pdf-pages/plan"),
@@ -2668,7 +2678,9 @@ export async function renderPdf(
     keep.type = "button";
     keep.textContent = "Keep Editing";
     keep.title = "Keep editing the version you opened; Save will ask before replacing the newer file";
-    keep.addEventListener("click", () => diskNotice?.remove());
+    // Back to watching: this change is already checked (its stamp is recorded), so
+    // only a later change shows the notice again or reloads a clean view.
+    keep.addEventListener("click", () => { diskNotice?.remove(); diskNotice = null; });
     diskNotice.append(message, reload, keep);
     toolbar.element.after(diskNotice);
   };

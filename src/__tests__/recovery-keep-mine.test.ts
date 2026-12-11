@@ -38,3 +38,27 @@ it("still reports the file as changed for the save-time overwrite check", async 
   await checkExternalChange(path, true, "mine", deps());
   expect(await hasDiskChanged(path)).toBe(true);
 });
+
+it("Reload in the conflict dialog asks the tab to drop its unsaved edits", async () => {
+  confirm.mockResolvedValueOnce(true);
+  disk.stat = { mtimeMs: 2, size: 12 };
+  const reload = vi.fn(() => true);
+  expect(await checkExternalChange(path, true, "mine", { ...deps(), reload })).toBe("reload");
+  expect(reload).toHaveBeenCalledWith("on disk", { discardEdits: true });
+});
+
+it("a clean tab reloads without discarding edits typed meanwhile", async () => {
+  disk.stat = { mtimeMs: 2, size: 12 };
+  const reload = vi.fn(() => true);
+  expect(await checkExternalChange(path, false, "mine", { ...deps(), reload })).toBe("reload");
+  expect(reload).toHaveBeenCalledWith("on disk", { discardEdits: false });
+});
+
+it("a reload the tab refuses leaves the disk change detectable for Save", async () => {
+  const { hasDiskChanged } = await import("../recovery");
+  confirm.mockResolvedValueOnce(true);
+  disk.stat = { mtimeMs: 2, size: 12 };
+  const reload = vi.fn(() => false);
+  expect(await checkExternalChange(path, true, "mine", { ...deps(), reload })).toBe("kept");
+  expect(await hasDiskChanged(path)).toBe(true);
+});

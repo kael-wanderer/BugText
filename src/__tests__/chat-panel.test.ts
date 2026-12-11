@@ -264,6 +264,22 @@ it("persists an Answer action in the active named conversation", async () => {
   expect(root.querySelector(".ai-reply-meta")?.textContent).toMatch(/ · \d+\.\ds$/);
 });
 
+it("shows Cancel while an Answer action runs, and Send again after", async () => {
+  let release!: () => void;
+  vi.mocked(streamChat).mockImplementationOnce(async (_row, _settings, _messages, onChunk) => { await new Promise<void>(resolve => { release = resolve; }); onChunk("reply"); });
+  const panel = createAIPanel(root, deps);
+  const sendButton = root.querySelector<HTMLButtonElement>(".ai-send")!;
+  const running = panel.runAction({ id: "custom", name: "Extract", instruction: "Extract tasks", input: "note", result: "answer", engine: null, panel: true }, {
+    getSettings: deps.getSettings, getClis: deps.getClis, getDoc: deps.getDoc,
+    reviewEdit: vi.fn(), appendBubble: panel.appendBubble, getWorkingDir: deps.getWorkingDir,
+    makeAbort: () => new AbortController(),
+  });
+  await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+  expect(sendButton.textContent).toBe("Cancel");
+  release(); await running;
+  expect(sendButton.textContent).toBe("Send");
+});
+
 it("refuses excluded attachments and hides them from @ before reading", async () => {
   deps.getSettings().context.exclude = ["private/**"];
   deps.getFileList = () => [{ path: "/notes/private/salary.md", name: "private/salary.md" }, { path: "/notes/public.md", name: "public.md" }];

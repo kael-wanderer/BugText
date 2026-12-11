@@ -125,6 +125,20 @@ describe("Git panel", () => {
     [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Fetch")!.click();
     expect(commit.disabled).toBe(true); finish(result); await flush();
   });
+  it("keeps a running action and the commit message when the same folder is set again", async () => {
+    vi.useFakeTimers(); const s = base();
+    let finish!: (value: GitActionResult) => void;
+    const action = vi.fn(() => new Promise<GitActionResult>(resolve => { finish = resolve; }));
+    const { host, panel } = make(s, action); await flush();
+    const message = host.querySelector<HTMLTextAreaElement>("textarea")!; message.value = "draft message";
+    const fetch = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Fetch")!;
+    fetch().click(); expect(fetch().disabled).toBe(true);
+    panel.setFolder("/notes"); await flush();
+    expect(fetch().disabled).toBe(true);
+    expect(message.value).toBe("draft message");
+    finish(result); await flush(); await flush();
+    expect(fetch().disabled).toBe(false);
+  });
   it("coalesces refreshes and provides an upstream hint", async () => {
     vi.useFakeTimers(); const s = base(); s.upstream = null; const { host, panel, deps } = make(s);
     const one = panel.refresh(), two = panel.refresh(); await flush(); await Promise.all([one, two]);

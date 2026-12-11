@@ -46,7 +46,10 @@ export function createPanel(host: HTMLElement, api: PanelApi): { opened: () => P
   let draftDay = api.today();
   let ready = false;
   let busy = false;
+  // Each opening is its own session: work started in an earlier one (an add's
+  // close delay) never acts on the panel shown now.
   let openSeq = 0;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
   // One id per line typed, so pressing Enter twice adds the line once.
   let pendingId: string | null = null;
 
@@ -58,6 +61,7 @@ export function createPanel(host: HTMLElement, api: PanelApi): { opened: () => P
 
   async function opened(): Promise<void> {
     const seq = ++openSeq;
+    if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
     if (api.today() !== draftDay) { input.value = ""; draftDay = api.today(); pendingId = null; }
     resize();
     ready = false;
@@ -85,14 +89,14 @@ export function createPanel(host: HTMLElement, api: PanelApi): { opened: () => P
     const text = input.value;
     if (!text.trim() || busy || !ready) return;
     busy = true;
+    const seq = openSeq;
     pendingId ??= api.newId();
     try {
       const added = await api.relay<Added>("add", pendingId, text);
-      input.value = "";
-      pendingId = null;
-      resize();
+      // Text typed since (after reopening) is a new line, not this one.
+      if (input.value === text) { input.value = ""; pendingId = null; resize(); }
       show(`✓ Added to ${added.relative}`, "ok");
-      setTimeout(() => { void api.close(true); }, api.closeDelay ?? 900);
+      if (seq === openSeq) closeTimer = setTimeout(() => { closeTimer = null; void api.close(true); }, api.closeDelay ?? 900);
     } catch (error) {
       show(message(error, "Could not add the note."), "err");
     } finally {

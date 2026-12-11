@@ -82,7 +82,8 @@ import {
   type AISettings,
 } from "./ai/aisettings";
 import { moveLegacySecret } from "./ai/aisettings-secrets";
-import { permitAISettingsSave } from "./ai/aisettings-write-guard";
+import { permitAISettingsSave, type AISettingsLoad } from "./ai/aisettings-write-guard";
+import { lazyLoad } from "./lazy-load";
 import { createAIPanel, type AIPanel } from "./ai/panel";
 import { showDiff, type EditReviewDeps } from "./ai/edit-review";
 import {
@@ -191,7 +192,7 @@ import {
   snapshotOnSave,
   writeDraftNow,
 } from "./recovery";
-import { draftIdFor, type DraftRecord } from "./recovery-policy";
+import { draftIdFor, mayReloadTab, type DraftRecord } from "./recovery-policy";
 import { completeSave, runSerialized, type SaveBinding } from "./save-binding";
 import { cleanText } from "./clean-text";
 import { showRecoveryReview } from "./recovery-review";
@@ -281,7 +282,7 @@ let outlineKey = "";
 const outlineView = createOutlineView(document.getElementById("outline-panel")!, (line) => activeView().jumpToLine(line), () => activeView().editor.focus(), (tab) => {
   ui = { ...ui, outlineTab: tab }; persistUiState();
   void linksPanel.show(tab === "links");
-  if (tab === "filter" || filterPanel) void loadFilterPanel().then((panel) => panel.show(tab === "filter"));
+  if (tab === "filter" || loadFilterPanel.started()) void loadFilterPanel().then((panel) => panel.show(tab === "filter"));
 });
 const mentionsSection = createMentionsSection({
   notes: () => linkIndex.notes().map(note => {
@@ -316,17 +317,13 @@ const linksPanel = createLinksPanel(outlineView.linksHost, linkIndex, () => {
   if (context) void followLink(target, context);
 }, { card: hoverCard, enabled: () => currentSettings.links.hoverPreview }, mentionsSection, () => { focusMode.exit(); settingsScreen.close(); activeView().showGraph("local"); });
 // The Filter panel loads the first time its tab opens, which keeps it out of the startup bundle.
-let filterPanel: Promise<{ show(on: boolean): Promise<void> }> | null = null;
 let savedViews: SavedViewStore | undefined;
-function loadFilterPanel(): Promise<{ show(on: boolean): Promise<void> }> {
-  // The saved-view store is small and already loaded by bookmarks, so only the panel is deferred.
-  filterPanel ??= import("./filter/panel").then(({ createFilterPanel }) => {
-    savedViews ??= createSavedViewStore();
-    void savedViews.reload();
-    return createFilterPanel(outlineView.filterHost, linkIndex, path => { void doOpenPath(path); }, { savedViews, openTable: () => { void showTableView(); }, onFilterChange: model => { if (JSON.stringify(currentTableFilter) !== JSON.stringify(model)) { currentTableFilter = model; queueMicrotask(renderAll); } } });
-  });
-  return filterPanel;
-}
+// The saved-view store is small and already loaded by bookmarks, so only the panel is deferred.
+const loadFilterPanel = lazyLoad(() => import("./filter/panel").then(({ createFilterPanel }) => {
+  savedViews ??= createSavedViewStore();
+  void savedViews.reload();
+  return createFilterPanel(outlineView.filterHost, linkIndex, path => { void doOpenPath(path); }, { savedViews, openTable: () => { void showTableView(); }, onFilterChange: model => { if (JSON.stringify(currentTableFilter) !== JSON.stringify(model)) { currentTableFilter = model; queueMicrotask(renderAll); } } });
+}));
 function updateOutline(force = false): void {
   linkIndex.setFolder(getState().folder);
   const tab = activeMeta();
@@ -351,7 +348,9 @@ function refreshFirstRunHint(): void {
 function markOnboarded(): void { onboarding.mark(); }
 let settingsPath = "";
 let aiSettingsPath = "";
-let aiSettingsMigrationReady = false;
+let aiSettingsLoad: AISettingsLoad = "loading";
+// A function, so checks after `await loadAISettings()` are not narrowed away.
+function aiSettingsSaveable(): boolean { return aiSettingsLoad === "ready"; }
 let currentAISettings: AISettings = parseAISettings("{}");
 let cliInfos: CliInfo[] = [];
 let modelsCache: Record<string, string[]> = {};
@@ -741,15 +740,15 @@ function writeSettings(next: Settings): Promise<void> {
 
 function writeAISettings(next: AISettings): void {
   permitAISettingsSave(
-    aiSettingsMigrationReady,
+    aiSettingsLoad,
     () => {
       if (!aiSettingsPath) return;
       void writeFile(aiSettingsPath, JSON.stringify(next, null, 2))
         .then(() => broadcastSettingsChange("agent"))
         .catch(() => {});
     },
-    () => {
-      void message("Couldn't move API keys to the keychain — settings not saved", {
+    (text) => {
+      void message(text, {
         title: "AI settings",
         kind: "error",
       });
@@ -778,7 +777,7 @@ async function loadSettings(): Promise<void> {
 }
 
 async function loadAISettings(): Promise<void> {
-  aiSettingsMigrationReady = false;
+  aiSettingsLoad = "loading";
   try {
     const file = await getAISettingsFile(DEFAULT_AI_SETTINGS_JSON);
     aiSettingsPath = file.path;
@@ -786,6 +785,7 @@ async function loadAISettings(): Promise<void> {
     // Keep the current state and source file intact when the JSON is malformed
     // or declares an unsupported version, matching the live reload path.
     if (!tryParseAISettings(file.contents, savedKeyIds)) {
+      aiSettingsLoad = "unreadable";
       aiPanel?.render();
       return;
     }
@@ -836,10 +836,10 @@ async function loadAISettings(): Promise<void> {
         broadcastSettingsChange("agent");
       }
     }
-    aiSettingsMigrationReady = canPersistMigration;
+    aiSettingsLoad = canPersistMigration ? "ready" : "keys-not-moved";
     aiPanel?.render();
   } catch {
-    aiSettingsMigrationReady = false;
+    aiSettingsLoad = "unreadable";
     aiSettingsPath = "";
     currentAISettings = parseAISettings("{}");
   }
@@ -886,6 +886,14 @@ async function reloadSettingsFromDisk(file: SettingsFile): Promise<void> {
       if (themeChanged) renderAll();
       if (citationChanged) refreshCitationPreviews();
     } else if (file === "agent") {
+      // Not loaded cleanly at launch (unreadable file, keys still in it): another
+      // window may have fixed the file, so run the full load and its key move again.
+      if (aiSettingsLoad === "unreadable" || aiSettingsLoad === "keys-not-moved") {
+        await loadAISettings();
+        if (aiSettingsSaveable()) { if (!currentAISettings.enabled.chat) setAIVisible(false); applyAIVisibility(); }
+        onSettingsSynced?.();
+        return;
+      }
       const raw = await getAISettingsFile(DEFAULT_AI_SETTINGS_JSON);
       const next = tryParseAISettings(raw.contents);
       if (!next) return;
@@ -2634,9 +2642,10 @@ async function checkActiveForExternalChange(
   const changeKey = `${windowId}:${tab.id}`;
   const bufferText = view.editor.getText(tab.id);
   await checkExternalChange(tab.path, tab.dirty, bufferText, {
-    reload: (text) => {
-      // Edited while the disk was read: keep the edit; it is dirty now.
-      if (isTabDirty(windowId, tab.id) || view.editor.getText(tab.id) !== bufferText) return;
+    reload: (text, { discardEdits }) => {
+      // Edited while the disk was read: keep the edit unless the person chose Reload.
+      if (!getWindow(windowId)?.tabs.some((item) => item.id === tab.id)) return false;
+      if (!mayReloadTab({ dirty: isTabDirty(windowId, tab.id), bufferUnchanged: view.editor.getText(tab.id) === bufferText, discardEdits })) return false;
       cleanReloads.add(changeKey);
       try {
         rebaseWritingCount(tab.id, text);
@@ -2655,6 +2664,7 @@ async function checkActiveForExternalChange(
         view.renderPreview(text, tab.path!);
       }
       renderAll();
+      return true;
     },
     markDirty: () => {
       const current = getWindow(windowId);
@@ -3788,9 +3798,7 @@ async function runNativeExport(format: ExportFormat): Promise<void> {
   runExportFormat(format);
 }
 
-let replaceFlowPromise: Promise<ReturnType<typeof import("./replace/flow").createReplaceFlow>> | undefined;
-function getReplaceFlow() {
-  return replaceFlowPromise ??= Promise.all([import("./replace/flow"), import("./replace/review-sheet"), import("./replace/result-sheet")]).then(([{ createReplaceFlow }, { showReplaceReview }, { showReplaceResult, showUndoResult }]) => createReplaceFlow({
+const getReplaceFlow = lazyLoad(() => Promise.all([import("./replace/flow"), import("./replace/review-sheet"), import("./replace/result-sheet")]).then(([{ createReplaceFlow }, { showReplaceReview }, { showReplaceResult, showUndoResult }]) => createReplaceFlow({
   folder: () => getState().folder,
   tabs: () => getState().windows.flatMap(window => window.tabs.filter(tab => tab.path && !isPdfFile(tab.path)).map(tab => ({ path: tab.path!, text: editorForTab(tab.id).getText(tab.id), dirty: tab.dirty }))),
   invoke: (command, args) => invoke(command, args),
@@ -3817,8 +3825,7 @@ function getReplaceFlow() {
   result: showReplaceResult,
   undoResult: showUndoResult,
   refresh: () => searchPanel.refresh(),
-  }));
-}
+})));
 const searchPanel = createSearchPanel(document.getElementById("search-panel")!, {
   getFolder: () => getState().folder,
   getFiles: () => fileList,

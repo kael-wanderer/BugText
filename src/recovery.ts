@@ -164,7 +164,8 @@ export async function checkExternalChange(
   dirty: boolean,
   bufferText: string,
   deps: {
-    reload: (text: string) => void;
+    /** Replaces the tab's text; returns false when the tab kept its own. */
+    reload: (text: string, options: { discardEdits: boolean }) => boolean;
     markDirty: () => void;
     host: HTMLElement;
   },
@@ -181,7 +182,7 @@ export async function checkExternalChange(
   if (decision === "reload") {
     try {
       const text = await invoke<string>("read_file", { path });
-      deps.reload(text);
+      if (!deps.reload(text, { discardEdits: false })) return "kept";
       diskStats.set(path, current);
       return "reload";
     } catch {
@@ -201,7 +202,8 @@ export async function checkExternalChange(
   if (shouldReload) {
     try {
       const text = await invoke<string>("read_file", { path });
-      deps.reload(text);
+      // A refused reload leaves the change recorded as unseen, so Save still warns.
+      if (!deps.reload(text, { discardEdits: true })) return "kept";
       diskStats.set(path, current);
       return "reload";
     } catch {

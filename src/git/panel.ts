@@ -153,6 +153,9 @@ export function createGitPanel(host: HTMLElement, deps: GitPanelDeps) {
     finally { if (token === generation) { busy = false; request = null; updateControls(); } }
   }
   function setFolder(value: string | null) {
+    // Same folder again (settings sync, availability recheck): only refresh, so a
+    // running action keeps its lock and Cancel, and the typed message stays.
+    if (value === folder) { if (folder) void refresh(); return; }
     generation++; folder = value; state = null; info = null; selected = null; known.clear(); checked.clear(); busy = false; request = null; showMerge = false; fetchedAt = null; error.textContent = ""; box.message.value = ""; diffTitle.textContent = ""; diffBody.replaceChildren(); render();
     if (folder) void refresh();
   }

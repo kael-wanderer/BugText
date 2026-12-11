@@ -107,6 +107,19 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- A note changed in another app while it had unsaved edits: choosing **Reload** in the "File changed on disk" dialog now loads the file. It used to keep the edits on screen while recording the new file as seen, so the next Save overwrote the other app's change without a warning. If the note was closed or changed during the dialog, nothing is reloaded and Save still warns.
+- AI settings: when `agent.json` could not be read at launch, changes are refused with a message saying so (not one about the keychain), and fixing the file in another window lets this window save again without a restart.
+- Source Control: changing a setting, or anything that rechecks the same folder, no longer unlocks the buttons and hides Cancel while a pull, push or commit is still running, and no longer clears the commit message.
+- AI panel: while a quick action or recipe runs in Chat, the button says Cancel (it said Send but cancelled the action).
+- AI panel: an error while filing a finished reply no longer leaves the button stuck on Cancel.
+- Quick Note from any app: opening the panel again right after adding a line no longer closes it after a moment, and text typed after reopening is not cleared when the earlier line finishes adding.
+- PDF: after **Keep Editing** on "This PDF changed on disk", later changes to the file are noticed again (before, the view stopped watching the file).
+- PDF: pressing Organize Pages twice quickly opens one organizer, not two stacked ones.
+- PDF: pressing Recognize Text twice while the page is still drawing runs OCR once instead of adding the text twice.
+- Explorer: a drag ends cleanly when it is interrupted, Escape is pressed or the window loses focus; the drag label no longer stays stuck to the pointer.
+- The Filter panel and the Replace review load again on next use after a failed first load, instead of staying broken until restart.
+- MCP server: a passing error accepting a connection (too many open files, a client hanging up first) no longer stops the server, and a lasting one turns the server off in Settings instead of showing it on with nothing listening.
+- Presenter window: a presenter window that failed to open no longer leaves the window that asked for it marked as presenting.
 - Build scripts: the signing-identity checks no longer pipe `security` or `codesign` output into `grep -q` under `pipefail`, where an early exit of grep can fail the check through SIGPIPE, and they match the identity by its exact name instead of any name containing it (BUG-057). `npm run build:app` now also verifies nested code and `codesign --verify --strict --deep`, clears Apple ID and API key variables so it never notarizes, accepts `CODESIGN_IDENTITY` for another identity (Apple Development identities are refused), and puts a `Read Me First.txt` in the DMG that says the app is self-signed and not notarized and gives the Open Anyway steps. The guide's Terminal step now removes only the quarantine flag (`xattr -dr com.apple.quarantine`).
 - A newly opened tab starts at its first line. It used to keep the scroll offset of the tab shown before it, so a short note could open with its first line hidden above the top; each tab now keeps its own top line when you switch back.
 - Live Preview: a drawn table no longer shows blank rows between its parts, and a drawn math block no longer has a tall gap above and below it.

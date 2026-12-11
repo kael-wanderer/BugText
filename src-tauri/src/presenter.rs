@@ -35,8 +35,10 @@ pub fn open_presenter_window(app: AppHandle, owner: String, saved: Option<Rect>)
     let owner_rect = logical_bounds(&window).ok_or("Owner window is unavailable")?;
     let monitors: Vec<Rect> = window.available_monitors().map_err(|e| e.to_string())?.iter().map(|m| { let p=m.position(); let s=m.size(); let f=m.scale_factor(); Rect{x:p.x as f64/f,y:p.y as f64/f,width:s.width as f64/f,height:s.height as f64/f} }).collect();
     let bounds = choose_bounds(owner_rect, &monitors, saved);
-    *app.state::<PresenterOwner>().0.lock().map_err(|e| e.to_string())? = Some(owner);
+    // The owner is recorded only once the window exists: a failed build must not
+    // leave an owner for a presenter window that never opened.
     WebviewWindowBuilder::new(&app, "presenter", WebviewUrl::App("presenter.html".into())).title("Presenter — BugText").position(bounds.x,bounds.y).inner_size(bounds.width,bounds.height).min_inner_size(640.0,400.0).build().map_err(|e| e.to_string())?;
+    *app.state::<PresenterOwner>().0.lock().map_err(|e| e.to_string())? = Some(owner);
     Ok(())
 }
 pub fn logical_bounds(window: &tauri::WebviewWindow) -> Option<Rect> {

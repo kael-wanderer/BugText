@@ -31,6 +31,34 @@ function setup(over: Partial<PanelApi> = {}) {
 describe("Quick Note panel", () => {
   beforeEach(() => vi.useRealTimers());
 
+  it("does not close a panel opened again before the last add's close delay ran out", async () => {
+    vi.useFakeTimers();
+    const { panel, api, type, key } = setup({ closeDelay: 900 });
+    await panel.opened();
+    type("First line");
+    key("Enter");
+    await vi.advanceTimersByTimeAsync(0);
+    await panel.opened();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(api.close).not.toHaveBeenCalled();
+  });
+
+  it("keeps text typed after reopening while the previous add was still sending", async () => {
+    let finish!: (v: unknown) => void;
+    const relay = vi.fn((kind: string) => kind === "resolve"
+      ? Promise.resolve({ relative: "Daily/2026-11-29.md", folderName: "work" })
+      : new Promise((resolve) => { finish = resolve; })) as unknown as PanelApi["relay"];
+    const { panel, type, key, input } = setup({ relay });
+    await panel.opened();
+    type("First line");
+    key("Enter");
+    await panel.opened();
+    type("Second line");
+    finish({ relative: "Daily/2026-11-29.md", folderName: "work" });
+    await flush();
+    expect(input.value).toBe("Second line");
+  });
+
   it("shows the destination and folder before typing", async () => {
     const { panel, status } = setup();
     await panel.opened();

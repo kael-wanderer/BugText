@@ -37,6 +37,15 @@ export function isRecoverableDraft(draft: DraftRecord): boolean {
   return draft.contents.trim().length > 0 && !isPdfDraft(draft);
 }
 
+/**
+ * Whether a disk reload may replace a tab's text. A tab edited while the disk was
+ * read keeps its edits, unless the person chose Reload in the conflict dialog;
+ * text typed after the check is never dropped.
+ */
+export function mayReloadTab(tab: { dirty: boolean; bufferUnchanged: boolean; discardEdits: boolean }): boolean {
+  return tab.bufferUnchanged && (tab.discardEdits || !tab.dirty);
+}
+
 export function changeDecision(
   recorded: DiskState,
   current: DiskState,

@@ -461,3 +461,35 @@ The sidebar width (`resize.ts`) goes up to 70% of the window while the editor ke
 The Dock menu (`macos_dock.rs`) lists pinned workspaces, then up to 5 recent folders (`recent_folders.rs`) that still exist. Each window sends the shared recent list through `set_recent_folders` when it is saved and when the window gains focus. Choosing a folder brings forward the window that last reported it (the MCP window registry), or opens a new window that takes the folder with `take_window_folder` at boot.
 
 On macOS every document window uses an overlay title bar (`titleBarStyle: Overlay`, hidden title, in `tauri.conf.json` and `native_windows::create`). `#titlebar` in `index.html` is the 28 px strip under the traffic lights: a `data-tauri-drag-region` (start-dragging and internal-toggle-maximize permissions) holding the Go to file button, which opens the ⌘K palette and names the open folder or workspace. `body.overlay-titlebar` sets `--titlebar-h`; anything fixed to the top of the viewport (Settings rail and pane, the focus-mode exit) starts below it. The native title is still set, for the Dock and Window menus. The presenter window keeps the native title bar.
+
+## State machines
+
+A lifecycle with more than one phase lives in one value changed by one function
+(see the rule in `CLAUDE.md`). Stale async work is dropped with a generation token
+or by checking the state again after each await. Where each lifecycle lives:
+
+Explicit (one value):
+
+- Update check: `UpdateCheckState` in `updater.ts` (`idle | checking | up-to-date | update | failed`).
+- Folder search: `SearchPhase` in `search-run.ts` (`idle | text | pdf | done | stopped | error`).
+- Link hover card content: `CardState` in `links/hover-state.ts`.
+- AI settings load: `AISettingsLoad` in `ai/aisettings-write-guard.ts` (`loading | unreadable | keys-not-moved | ready`). Only `ready` may write `agent.json`; another window's change to the file reruns the full load when not `ready`.
+- Lazily loaded panels and modules: `lazyLoad` in `lazy-load.ts` (not started, loading, loaded; a failed load goes back to not started). Used for the Filter panel and the Replace flow.
+- AI request: `activeRequest` in `ai/panel.ts`, changed only through `setActiveRequest`, which also sets the Send/Cancel button. Chat and quick actions share it.
+- External file change on an open tab: `changeDecision` in `recovery-policy.ts` (`unchanged | reload | conflict | deleted`); `checkExternalChange` records a disk version as seen only when the tab accepted the reload (`mayReloadTab`).
+
+Hand-rolled but guarded (one owner each; keep the guard when changing them):
+
+- Tab dirty state: `TabMeta.dirty` plus `cleanText`, `cleanReloads` and recovery's `diskStats`/`keptStats`. Saving, save failed and missing exist only as dialogs.
+- Link index (`links/index.ts`): `ready`, `building`, `refreshing`, guarded by `generation`. Workspace index (`ai/workspace-index.ts`): same pattern.
+- Git panel (`git/panel.ts`): action `busy`/`request` and the refresh `running`/`queued` loop share `generation`; `setFolder` with the same folder only refreshes.
+- Conversation switcher (`ai/conversation-switcher.ts`): `streaming`, `pendingReload`, other windows' locks with a 15 s expiry.
+- Quick Note panel (`quick-note-panel/panel.ts`): each opening is a session (`openSeq`); the post-add close timer belongs to the session that added.
+- Reading position (`windowview.ts`): `restoringPosition` with `positionGeneration`. Preview render: `previewRenderToken`.
+- PDF view (`pdfview.ts`): save (`saveBusy` around the dialogs, `saving` while writing), OCR (`ocrBusy`, set before the first await), organizer (`organizerOpening`, then `organizer`), disk notice (`diskNotice` non-null only while shown), tool and pending-* values.
+- Explorer pointer drag (`explorer.ts` `startPointerDrag`): ends once, on pointerup (drop) or on pointercancel, Escape or blur (no drop).
+- Presentation (`present/controller.ts`): one `busy` flag covers starting and leaving.
+- Rust: MCP server (`mcp_server.rs`): `McpCore.enabled` plus the listener thread; a lasting accept error turns `enabled` off. Coding CLI runs (`ai.rs`) and Git runs (`git_run.rs`): request-id maps of child pids. Quick Note from any app (`quick_note_anywhere.rs`): `front_pid` and `adding`. Presenter owner (`presenter.rs`): set only after the window is built.
+
+Known gaps not fixed yet, in order of value, are listed in
+`docs/reviews/2026-12-11-state-machines.html`.

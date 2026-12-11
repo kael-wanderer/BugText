@@ -502,7 +502,8 @@ function dropTargetAt(
   return { row, dir };
 }
 
-function startPointerDrag(event: PointerEvent, node: TreeNode): void {
+/** Exported for tests. A drag ends exactly once: dropped on pointerup, or abandoned on cancel, Escape or blur. */
+export function startPointerDrag(event: PointerEvent, node: TreeNode): void {
   const startX = event.clientX;
   const startY = event.clientY;
   let ghost: HTMLElement | null = null;
@@ -539,11 +540,24 @@ function startPointerDrag(event: PointerEvent, node: TreeNode): void {
     }
   };
 
-  const onUp = (upEvent: PointerEvent): void => {
+  const end = (): void => {
     document.removeEventListener("pointermove", onMove);
     document.removeEventListener("pointerup", onUp);
+    document.removeEventListener("pointercancel", end);
+    document.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("blur", end);
     ghost?.remove();
+    ghost = null;
     clearHighlight();
+  };
+  const onKey = (keyEvent: KeyboardEvent): void => {
+    if (keyEvent.key !== "Escape") return;
+    if (dragging) { keyEvent.preventDefault(); keyEvent.stopPropagation(); }
+    end();
+  };
+
+  const onUp = (upEvent: PointerEvent): void => {
+    end();
     if (!dragging) return;
     const target = dropTargetAt(upEvent.clientX, upEvent.clientY, node.path);
     if (target) void runAction(() => moveInto(node.path, target.dir));
@@ -551,6 +565,9 @@ function startPointerDrag(event: PointerEvent, node: TreeNode): void {
 
   document.addEventListener("pointermove", onMove);
   document.addEventListener("pointerup", onUp);
+  document.addEventListener("pointercancel", end);
+  document.addEventListener("keydown", onKey, true);
+  window.addEventListener("blur", end);
 }
 
 function createRow(node: TreeNode, depth: number): HTMLElement {
