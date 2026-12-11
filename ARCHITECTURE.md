@@ -476,6 +476,9 @@ Explicit (one value):
 - AI settings load: `AISettingsLoad` in `ai/aisettings-write-guard.ts` (`loading | unreadable | keys-not-moved | ready`). Only `ready` may write `agent.json`; another window's change to the file reruns the full load when not `ready`.
 - Lazily loaded panels and modules: `lazyLoad` in `lazy-load.ts` (not started, loading, loaded; a failed load goes back to not started). Used for the Filter panel and the Replace flow.
 - AI request: `activeRequest` in `ai/panel.ts`, changed only through `setActiveRequest`, which also sets the Send/Cancel button. Chat and quick actions share it.
+- Source Control availability: `GitAvailability` in `git/availability.ts` (`off | checking | none | error | repo`), changed only by `setGitAvailability` in `main.ts`. A known repository stays offered while rechecked and after one failed check; `error` is retried on window focus.
+- Presentation: `phase` in `present/controller.ts` (`idle | starting | active | leaving`). Leave pressed while starting is kept and run when the start ends; a failed start drops its presenter listeners.
+- Folder file list: `createFileListLoader` in `file-list.ts`. The newest listing wins; a failed listing keeps the last good list of the same folder.
 - External file change on an open tab: `changeDecision` in `recovery-policy.ts` (`unchanged | reload | conflict | deleted`); `checkExternalChange` records a disk version as seen only when the tab accepted the reload (`mayReloadTab`).
 
 Hand-rolled but guarded (one owner each; keep the guard when changing them):
@@ -486,12 +489,13 @@ Hand-rolled but guarded (one owner each; keep the guard when changing them):
 - Conversation switcher (`ai/conversation-switcher.ts`): `streaming`, `pendingReload`, other windows' locks with a 15 s expiry.
 - Quick Note panel (`quick-note-panel/panel.ts`): each opening is a session (`openSeq`); the post-add close timer belongs to the session that added.
 - Reading position (`windowview.ts`): `restoringPosition` with `positionGeneration`. Preview render: `previewRenderToken`.
-- PDF view (`pdfview.ts`): save (`saveBusy` around the dialogs, `saving` while writing, set only by `setSaving`, which makes the pages and inspector inert and blocks edits), OCR (`ocrBusy`, set before the first await), organizer (`organizerOpening`, then `organizer`), disk notice (`diskNotice` non-null only while shown, inside the sticky toolbar), tool and pending-* values.
+- PDF view (`pdfview.ts`): save (`saveBusy` around the dialogs, `saving` while writing, set only by `setSaving`, which makes the pages and inspector inert and blocks edits), OCR (`ocrBusy`, set before the first await), OCR reads a copy of the page canvas (`copyCanvas` in `pdf-ocr.ts`), organizer (`organizerOpening`, then `organizer`), disk notice (`diskNotice` non-null only while shown, inside the sticky toolbar), tool and pending-* values. A render that another document replaces mid-way frees its listeners through `disposeSetup`, which `destroy()` also runs.
 - Explorer pointer drag (`explorer.ts` `startPointerDrag`): ends once, on pointerup (drop) or on pointercancel, Escape or blur (no drop).
-- Presentation (`present/controller.ts`): one `busy` flag covers starting and leaving.
 - Rust: MCP server (`mcp_server.rs`): `McpCore.enabled` plus the listener thread; a lasting accept error turns `enabled` off. Coding CLI runs (`ai.rs`) and Git runs (`git_run.rs`): request-id maps of child pids. Quick Note from any app (`quick_note_anywhere.rs`): `front_pid` and `adding`. Presenter owner (`presenter.rs`): set only after the window is built.
 
 Known gaps not fixed yet, in order of value, are in the 2026-12-11 state-machine
 review (BugMind `BugText/Reviews/2026-12-11-state-machines.html`; `docs/reviews/` is
-local only). The largest: OCR
-can read a released canvas; one failed Git check hides Source Control.
+local only). What is left is small: the conversation switcher's
+`pendingReload`, two windows on one conversation, reading-position restore, closing a
+tab during dialogs, the Rust run registries, Live Preview load failure, and the
+sidebar panel as one value.

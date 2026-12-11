@@ -2272,6 +2272,12 @@ export async function renderPdf(
           setStatus(`No text found on page ${pageNumber}`);
           return;
         }
+        if (saving) {
+          // Edits are refused while a save writes; say so rather than claim a text layer.
+          ocrResult = { page: pageNumber, state: "failed", count: 0 };
+          setStatus(`Text on page ${pageNumber} not added: the PDF was being saved. Run OCR again.`, { sticky: true });
+          return;
+        }
         let nextDocument = editDocument;
         operations.forEach((operation) => {
           nextDocument = addPdfEditOperation(nextDocument, page.box, operation);
@@ -2730,12 +2736,39 @@ export async function renderPdf(
     window.addEventListener("resize", scheduleDrawnPages);
     documentSize?.observe(container);
   }
+  // Frees everything set up so far. A render that another document replaces
+  // stops in the page loop below, before destroy() exists for its caller, and
+  // must not leave window listeners pointing at its detached pages.
+  const disposeSetup = (): void => {
+    destroyed = true;
+    disposeOrganizer();
+    annotationStore.destroy();
+    annotationLayers.forEach((layer) => layer.destroy());
+    toolbarSize?.disconnect();
+    toolbar.destroy();
+    host.removeEventListener("scroll", schedulePageTrack);
+    if (pageFrame) cancelAnimationFrame(pageFrame);
+    if (drawFrame) cancelAnimationFrame(drawFrame);
+    documentSize?.disconnect();
+    window.removeEventListener("scroll", scheduleDrawnPages, { capture: true });
+    window.removeEventListener("resize", scheduleDrawnPages);
+    pages.forEach((page) => page.release());
+    closeThumbnailPanel();
+    inspector.destroy();
+    container.removeEventListener("mouseup", onReplaceMouseUp);
+    container.removeEventListener("pointerdown", onDrawerOutside);
+    host.removeEventListener(PDF_EDIT_EVENT, onMenuEdit);
+    host.removeEventListener(PDF_SAVE_EVENT, onMenuSave);
+    host.removeEventListener(PDF_SAVE_AS_EVENT, onMenuSaveAs);
+    host.removeEventListener("keydown", keyHandler);
+    // Frees the parsed document and its worker-side data; a PDF tab switch would
+    // otherwise keep every visited document alive.
+    void loadingTask.destroy();
+  };
   for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
     // Stop drawing once another document owns the pane; nothing else frees this one.
     if (options?.isCurrent && !options.isCurrent()) {
-      annotationStore.destroy();
-      annotationLayers.forEach((layer) => layer.destroy());
-      void loadingTask.destroy();
+      disposeSetup();
       throw new PdfRenderSuperseded();
     }
     const page = await document.getPage(pageNumber);
@@ -3023,35 +3056,12 @@ export async function renderPdf(
     clear,
     checkDisk,
     destroy: () => {
-      destroyed = true;
-      disposeOrganizer();
       host.removeEventListener(PDF_ANNOTATIONS_EVENT, onAnnotationsShortcut);
       host.removeEventListener(PDF_COPY_QUOTE_EVENT, onCopyQuoteShortcut);
       annotationController.destroy();
-      annotationStore.destroy();
-      annotationLayers.forEach((layer) => layer.destroy());
       annotationNotice?.remove();
       clear();
-      toolbarSize?.disconnect();
-      toolbar.destroy();
-      host.removeEventListener("scroll", schedulePageTrack);
-      if (pageFrame) cancelAnimationFrame(pageFrame);
-      if (drawFrame) cancelAnimationFrame(drawFrame);
-      documentSize?.disconnect();
-      window.removeEventListener("scroll", scheduleDrawnPages, { capture: true });
-      window.removeEventListener("resize", scheduleDrawnPages);
-      pages.forEach((page) => page.release());
-      closeThumbnailPanel();
-      inspector.destroy();
-      container.removeEventListener("mouseup", onReplaceMouseUp);
-      container.removeEventListener("pointerdown", onDrawerOutside);
-      host.removeEventListener(PDF_EDIT_EVENT, onMenuEdit);
-      host.removeEventListener(PDF_SAVE_EVENT, onMenuSave);
-      host.removeEventListener(PDF_SAVE_AS_EVENT, onMenuSaveAs);
-      host.removeEventListener("keydown", keyHandler);
-      // Frees the parsed document and its worker-side data; a PDF tab switch would
-      // otherwise keep every visited document alive.
-      void loadingTask.destroy();
+      disposeSetup();
     },
   };
 }

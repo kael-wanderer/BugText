@@ -13,6 +13,8 @@ import { createGitPanel, type GitPanelControl } from "./git/panel";
 import { gitRoots, runGitAction } from "./git/flow";
 import { gitPaletteItems } from "./git/palette";
 import type { GitRepoInfo } from "./git/model";
+import { createFileListLoader } from "./file-list";
+import { gitCheckFailed, gitCheckFinished, gitCheckStarted, type GitAvailability } from "./git/availability";
 import type { GuardDeps } from "./ai/agent-run-guard";
 import { createFocusMode } from "./focus/controller";
 import { isFocusEligible, escapeExitsFocus, focusExitScroll } from "./focus/rules";
@@ -958,11 +960,10 @@ void listenScoped<McpRequest>("bugtext://mcp-request", async ({ payload }) => {
   }).catch(() => {});
 });
 
+const fileLister = createFileListLoader({ list: listFilesRecursive, currentFolder: () => getState().folder });
 async function refreshFileList(): Promise<void> {
-  const folder = getState().folder;
-  let listed = true;
-  const files = folder ? await listFilesRecursive(folder).catch(() => { listed = false; return []; }) : [];
-  if (getState().folder === folder) { fileList = files; fileListFolder = listed ? folder : null; }
+  await fileLister.refresh();
+  ({ folder: fileListFolder, files: fileList } = fileLister.current());
 }
 
 // Opening a settings file shows it as a tab, so leave the settings screen first.
@@ -3878,6 +3879,8 @@ const searchPanel = createSearchPanel(document.getElementById("search-panel")!, 
   },
 });
 
+// Derived from gitAvailability by setGitAvailability; read-only elsewhere.
+let gitAvailability: GitAvailability = { kind: "off" };
 let gitAvailable = false;
 let gitInfo: GitRepoInfo | null = null;
 let gitAvailabilityGeneration = 0;
@@ -3915,17 +3918,27 @@ function toggleGit(): void {
   if (settingsScreen.isOpen()) settingsScreen.close();
   setGitActive(!document.body.classList.contains("git-active"));
 }
+function setGitAvailability(next: GitAvailability): void {
+  gitAvailability = next;
+  gitAvailable = next.kind === "repo";
+  gitInfo = next.kind === "repo" ? next.info : null;
+  gitButton.hidden = !gitAvailable;
+  // The panel never stays open without its button.
+  if (!gitAvailable) setGitActive(false);
+}
 async function refreshGitAvailability(): Promise<void> {
   const folder = getState().folder, generation = ++gitAvailabilityGeneration;
-  gitInfo = null; gitAvailable = false; gitButton.hidden = true;
-  if (!folder || !currentSettings.git.showSourceControl) { setGitActive(false); return; }
+  if (!folder || !currentSettings.git.showSourceControl) { setGitAvailability({ kind: "off" }); return; }
+  setGitAvailability(gitCheckStarted(gitAvailability, folder));
+  const current = (): boolean => generation === gitAvailabilityGeneration && folder === getState().folder;
   try {
     const info = await gitRepo(folder);
-    if (generation !== gitAvailabilityGeneration || folder !== getState().folder) return;
-    gitInfo = info; gitAvailable = info.in_repo; gitButton.hidden = !gitAvailable;
+    if (!current()) return;
+    setGitAvailability(gitCheckFinished(folder, info));
     if (gitAvailable) { gitPanel.setFolder(folder); void gitPanel.refresh(); }
-    else setGitActive(false);
-  } catch { if (generation === gitAvailabilityGeneration) setGitActive(false); }
+  } catch {
+    if (current()) setGitAvailability(gitCheckFailed(gitAvailability, folder));
+  }
 }
 function setGitActive(on: boolean): void {
   on = on && gitAvailable && currentSettings.git.showSourceControl;
@@ -4593,6 +4606,8 @@ subscribe(() => {
 const refreshOnFocus = createFocusDeduper(() => {
   nativeFocused = true;
   if (gitAvailable) void gitPanel.refresh();
+  // A failed repository check is retried when the window comes back.
+  else if (gitAvailability.kind === "error") void refreshGitAvailability();
   void refreshRunner.request("full", "focus");
   void checkActiveForExternalChange(getState().activeWindowId);
 });

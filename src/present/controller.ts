@@ -34,7 +34,10 @@ const isRect = (v: unknown): v is Rect => !!v && typeof v === 'object'
 export function createPresentController(deps: PresentDeps) {
   let stage: Stage | null = null;
   let snapshot: unknown;
-  let wasFullscreen = false, busy = false;
+  let wasFullscreen = false;
+  // Starting awaits fullscreen; a Leave pressed meanwhile is kept and run once
+  // the start ends, rather than ignored.
+  let phase: { kind: 'idle' } | { kind: 'starting'; leave: boolean } | { kind: 'active' } | { kind: 'leaving' } = { kind: 'idle' };
   let unlisten: UnlistenFn[] = [];
   let slides: Slide[] = [];
   let path: string | null = null;
@@ -74,13 +77,19 @@ export function createPresentController(deps: PresentDeps) {
     } catch { /* Tests and browser previews have no native event bridge. */ }
   }
 
+  function stopListening(): void {
+    unlisten.forEach(stop => stop());
+    unlisten = [];
+  }
+
   async function start(fromCursor: boolean): Promise<void> {
-    if (stage || busy) return;
+    if (phase.kind !== 'idle') return;
     const text = deps.text();
     if (text === null) { deps.toast('Open a Markdown note to present.'); return; }
     slides = splitSlides(text);
     if (!slides.length) { deps.toast('This note has nothing to present.'); return; }
-    busy = true;
+    const starting: { kind: 'starting'; leave: boolean } = { kind: 'starting', leave: false };
+    phase = starting;
     try {
       const first = fromCursor ? slideAtLine(slides, deps.cursorLine()) : 0;
       snapshot = deps.capture();
@@ -96,23 +105,34 @@ export function createPresentController(deps: PresentDeps) {
       document.body.classList.add('presenting');
       void emit(PRESENTING_STARTED, { owner }).catch(() => {});
       if (!wasFullscreen) await deps.setFullscreen(true).catch(() => {});
-    } finally { busy = false; }
+      phase = { kind: 'active' };
+    } catch {
+      // The stage failed to load: drop the presenter listeners it would have used.
+      stopListening();
+      stage?.destroy();
+      stage = null;
+      document.body.classList.remove('presenting');
+      phase = { kind: 'idle' };
+      deps.toast('Could not start the presentation.');
+      return;
+    }
+    if (starting.leave) await leave();
   }
 
   async function leave(): Promise<void> {
-    if (!stage || busy) return;
-    busy = true;
+    if (phase.kind === 'starting') { phase.leave = true; return; }
+    if (phase.kind !== 'active' || !stage) return;
+    phase = { kind: 'leaving' };
     try {
       stage.destroy();
       stage = null;
       document.body.classList.remove('presenting');
       const bounds = await invoke<unknown>('close_presenter_window', { owner }).catch(() => null);
       if (isRect(bounds)) deps.savePresenterBounds(bounds);
-      unlisten.forEach(stop => stop());
-      unlisten = [];
+      stopListening();
       if (!wasFullscreen) await deps.setFullscreen(false).catch(() => {});
       deps.restore(snapshot);
-    } finally { busy = false; }
+    } finally { phase = { kind: 'idle' }; }
   }
 
   return {

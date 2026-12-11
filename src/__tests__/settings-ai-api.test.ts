@@ -202,3 +202,35 @@ it("Test Connection shows that it is working until the answer comes", async () =
   expect(busy.textContent).toBe("Test Connection");
   expect(busy.disabled).toBe(false);
 });
+it("keeps a typed key across a preset switch and a failed save", async () => {
+  const onSave = vi.fn().mockRejectedValueOnce(new Error("keychain")).mockResolvedValue(undefined);
+  openConnectionEditor(host, null, settings, onSave);
+  click("Custom (OpenAI-compatible)");
+  const typeKey = (value: string) => {
+    const key = host.querySelector('[aria-label="API key"]') as HTMLInputElement;
+    key.value = value;
+    key.dispatchEvent(new Event("input"));
+  };
+  typeKey("sk-typed");
+  click("OpenAI");
+  expect((host.querySelector('[aria-label="API key"]') as HTMLInputElement).value).toBe("sk-typed");
+  click("Save");
+  await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+  await Promise.resolve(); await Promise.resolve();
+  expect((host.querySelector('[aria-label="API key"]') as HTMLInputElement).value).toBe("sk-typed");
+  click("Save");
+  await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+  expect(onSave.mock.calls[1][1]).toBe("sk-typed");
+});
+it("a key typed after Remove API Key replaces the saved key", async () => {
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  openConnectionEditor(host, connection, settings, onSave);
+  click("Remove API Key");
+  const key = host.querySelector('[aria-label="API key"]') as HTMLInputElement;
+  key.value = "sk-new";
+  key.dispatchEvent(new Event("input"));
+  expect(host.textContent).not.toContain("API key will be removed");
+  click("Save");
+  await vi.waitFor(() => expect(onSave).toHaveBeenCalled());
+  expect(onSave.mock.calls[0].slice(1)).toEqual(["sk-new", false]);
+});

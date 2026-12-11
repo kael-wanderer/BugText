@@ -58,6 +58,9 @@ export function openConnectionEditor(
         textModel: preset.textModel,
       };
   let removeKey = false;
+  // Kept outside draw(): switching preset redraws the form, and a failed save
+  // must leave the key typed so Save can be tried again.
+  let typedKey = "";
   let cached: Record<string, string[]> = {};
   let hasKey = false;
   let busy = false;
@@ -191,7 +194,7 @@ export function openConnectionEditor(
     const keyRow = document.createElement("div");
     keyRow.className = "st-connection-field";
     keyRow.hidden = draft.auth === "none";
-    const key = textInput("API key", "");
+    const key = textInput("API key", typedKey);
     key.type = "password";
     key.autocomplete = "new-password";
     const keyState = text(
@@ -205,8 +208,13 @@ export function openConnectionEditor(
     );
     const remove = button("Remove API Key", () => {
       removeKey = true;
-      key.value = "";
+      typedKey = key.value = "";
       keyState.textContent = "API key will be removed";
+    });
+    // Typing a new key replaces the saved one rather than removing it.
+    key.addEventListener("input", () => {
+      typedKey = key.value;
+      if (removeKey && typedKey) { removeKey = false; refreshKey(); }
     });
     remove.hidden = !existing;
     refreshKey = () => {
@@ -257,12 +265,12 @@ export function openConnectionEditor(
           textModel: model.trim(),
         };
         const secret =
-          connection.auth === "bearer" ? key.value.trim() || null : null;
-        key.value = "";
+          connection.auth === "bearer" ? typedKey.trim() || null : null;
         busy = true;
         save.disabled = true;
         void onSave(connection, secret, removeKey || connection.auth === "none")
           .then(() => {
+            typedKey = key.value = "";
             panel.remove();
           })
           .catch(() => {

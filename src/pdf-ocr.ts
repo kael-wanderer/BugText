@@ -66,11 +66,23 @@ type TesseractBlock = {
   bbox?: { x0: number; y0: number; x1: number; y1: number };
 };
 
+/** A copy of the page image that the page view cannot release while OCR reads it. */
+export function copyCanvas(source: HTMLCanvasElement): HTMLCanvasElement {
+  const copy = source.ownerDocument.createElement("canvas");
+  copy.width = source.width;
+  copy.height = source.height;
+  copy.getContext("2d")?.drawImage(source, 0, 0);
+  return copy;
+}
+
 export async function recognizePdfPageCanvas(
-  canvas: HTMLCanvasElement,
+  pageCanvas: HTMLCanvasElement,
   page: PdfPageBox,
   language = "eng",
 ): Promise<PdfOcrTextBlockOperation[]> {
+  // Copied before the first await: scrolling away meanwhile releases the page's
+  // canvas (zero size), which would leave nothing to read and wrong coordinates.
+  const canvas = copyCanvas(pageCanvas);
   const tesseract = await import("tesseract.js");
   // Vendored runtime + language data (npm run vendor:tesseract) so OCR works
   // offline instead of fetching worker/core/traineddata from the CDN.

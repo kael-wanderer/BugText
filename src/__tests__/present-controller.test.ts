@@ -38,3 +38,30 @@ it('clamps presentation settings and rejects malformed bounds', async () => {
   const { parseSettings } = await import('../settings');
   expect(parseSettings(JSON.stringify({ presentation: { notesSize: 99, presenterWindow: 'x' } })).presentation).toEqual({ notesSize: 32, presenterWindow: null });
 });
+
+it('leaves once fullscreen is reached when Leave was pressed while starting', async () => {
+  let enter!: () => void;
+  const d = deps({ setFullscreen: vi.fn((on: boolean) => on ? new Promise<void>((resolve) => { enter = resolve; }) : Promise.resolve()) });
+  const c = createPresentController(d);
+  const starting = c.start(false);
+  await vi.waitFor(() => expect(d.setFullscreen).toHaveBeenCalledWith(true));
+  await c.leave();
+  enter();
+  await starting;
+  expect(c.active()).toBe(false);
+  expect(d.restore).toHaveBeenCalledWith('place');
+  expect(d.setFullscreen).toHaveBeenLastCalledWith(false);
+});
+
+it('starts again after a stage that failed to load', async () => {
+  const d = deps({ capture: () => { throw new Error('no editor'); } });
+  const c = createPresentController(d);
+  await c.start(false);
+  expect(d.toast).toHaveBeenCalledWith('Could not start the presentation.');
+  expect(c.active()).toBe(false);
+  expect(document.body.classList.contains('presenting')).toBe(false);
+  d.capture = () => 'place';
+  await c.start(false);
+  expect(c.active()).toBe(true);
+  await c.leave();
+});

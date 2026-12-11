@@ -195,3 +195,29 @@ it("reloads a clean PDF that changed on disk", async () => {
   handle.destroy();
   pdfPages.count = 1;
 });
+
+it("removes its window listeners when superseded mid-render", async () => {
+  Object.assign(window, { document });
+  const saved = { raf: globalThis.requestAnimationFrame, ro: globalThis.ResizeObserver };
+  Object.assign(globalThis, {
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame: () => {},
+    ResizeObserver: class { observe() {} disconnect() {} },
+  });
+  const live = new Map<string, unknown>();
+  const add = vi.spyOn(window, "addEventListener").mockImplementation((type: string, listener: unknown) => { live.set(type, listener); });
+  const remove = vi.spyOn(window, "removeEventListener").mockImplementation((type: string, listener: unknown) => {
+    if (live.get(type) === listener) live.delete(type);
+  });
+  try {
+    let checks = 0;
+    const pending = renderPdf(document.createElement("div"), "/notes/report.pdf", { isCurrent: () => ++checks < 4 });
+    await expect(pending).rejects.toBeInstanceOf(PdfRenderSuperseded);
+    expect(add).toHaveBeenCalled();
+    expect([...live.keys()].filter((type) => type === "scroll" || type === "resize")).toEqual([]);
+  } finally {
+    add.mockRestore();
+    remove.mockRestore();
+    Object.assign(globalThis, { requestAnimationFrame: saved.raf, ResizeObserver: saved.ro });
+  }
+});
