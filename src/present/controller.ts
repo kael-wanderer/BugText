@@ -90,6 +90,14 @@ export function createPresentController(deps: PresentDeps) {
     if (!slides.length) { deps.toast('This note has nothing to present.'); return; }
     const starting: { kind: 'starting'; leave: boolean } = { kind: 'starting', leave: false };
     phase = starting;
+    // Until the stage takes the keyboard, Escape still means Leave.
+    const escapeWhileStarting = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || stage) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      starting.leave = true;
+    };
+    window.addEventListener('keydown', escapeWhileStarting, true);
     try {
       const first = fromCursor ? slideAtLine(slides, deps.cursorLine()) : 0;
       snapshot = deps.capture();
@@ -115,6 +123,8 @@ export function createPresentController(deps: PresentDeps) {
       phase = { kind: 'idle' };
       deps.toast('Could not start the presentation.');
       return;
+    } finally {
+      window.removeEventListener('keydown', escapeWhileStarting, true);
     }
     if (starting.leave) await leave();
   }

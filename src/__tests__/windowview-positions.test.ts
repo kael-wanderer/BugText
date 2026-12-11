@@ -87,3 +87,13 @@ it("shows the too-large message when the PDF cannot be read", async () => {
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(document.body.textContent).toContain("huge.pdf is too large to open (limit 500 MB)");
 });
+
+it("keeps saving positions after a restore that throws", async () => {
+  const { positions, view, activate, setTop } = setup(["/a.md", "/b.md"]);
+  await activate(0, true);
+  positions.remember("1", { cursor: 2, topLine: 2 });
+  vi.mocked(view.editor.scrollLineToTop).mockImplementationOnce(() => { throw new Error("layout gone"); });
+  await expect(activate(1, true)).rejects.toThrow("layout gone");
+  view.editor.setCursor("1", 4); setTop(3); view.captureReadingPosition();
+  expect(positions.get("1")).toEqual({ cursor: 4, topLine: 3 });
+});

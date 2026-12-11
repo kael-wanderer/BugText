@@ -85,12 +85,12 @@ export function createConversationSwitcher(host: HTMLElement, deps: {
   async function select(group: string | null, id: string): Promise<void> {
     if (streaming || deps.busy?.()) return;
     const version = ++generation;
-    try { const value = await store.read(group, id); if (version !== generation) return; folder = group; active = value; open = false; deps.load(value); await refresh(); await notify("probe"); }
+    try { const value = await store.read(group, id); if (version !== generation) return; pendingReload = false; folder = group; active = value; open = false; deps.load(value); await refresh(); await notify("probe"); }
     catch { deps.error("Could not load conversation."); }
   }
   async function newChat(): Promise<void> {
     if (streaming || deps.busy?.()) return;
-    generation++; folder = deps.folder(); active = null; open = false; deps.load(null); await refresh();
+    generation++; pendingReload = false; folder = deps.folder(); active = null; open = false; deps.load(null); await refresh();
   }
   async function remove(group: string | null, id: string, title: string): Promise<void> {
     if (streaming || deps.busy?.() || locked(id, group)) return;
@@ -114,7 +114,8 @@ export function createConversationSwitcher(host: HTMLElement, deps: {
     const key = `${JSON.stringify(change.folder)}:${change.from}:${change.id}`;
     if (change.kind === "stream") { const known = locks.has(key); locks.set(key, Date.now() + 15000); if (known) return; }
     if (change.kind === "idle" || change.kind === "delete") locks.delete(key);
-    if (folder === change.folder && active?.id === change.id && change.kind === "delete") { active = null; deps.load(null); }
+    // While this window streams into it, the chat stays on screen; finishing saves it again.
+    if (folder === change.folder && active?.id === change.id && change.kind === "delete" && !streaming) { active = null; deps.load(null); }
     if (folder === change.folder && active?.id === change.id && change.kind !== "stream") {
       if (streaming || locked()) pendingReload = true;
       else { pendingReload = false; await reload(); }
@@ -129,7 +130,7 @@ export function createConversationSwitcher(host: HTMLElement, deps: {
     async init(migrated: Conversation | null) { await listening; if (migrated) await notify("write", migrated.id, null); if (migrated && !folder) { active = migrated; deps.load(active); } await refresh(); if (!active && entries[0]) await select(workspaceFolder, entries[0].id); else deps.load(active); draw(); await notify("probe"); },
     newChat,
     refreshState: draw,
-    async folderChanged() { if (deps.folder() === workspaceFolder) return; workspaceFolder = deps.folder(); const version = ++generation; folder = workspaceFolder; active = null; locks.clear(); deps.load(null); await refresh(); if (version !== generation) return; if (entries[0]) await select(workspaceFolder, entries[0].id); },
+    async folderChanged() { if (deps.folder() === workspaceFolder) return; workspaceFolder = deps.folder(); const version = ++generation; pendingReload = false; folder = workspaceFolder; active = null; locks.clear(); deps.load(null); await refresh(); if (version !== generation) return; if (entries[0]) await select(workspaceFolder, entries[0].id); },
     async begin(prompt: string, contextChips?: ContextChipsState) {
       if (streaming || locked()) return null;
       active ??= { version: 1, id: crypto.randomUUID(), title: conversationTitle(prompt), updatedAt: Date.now(), messages: [] };

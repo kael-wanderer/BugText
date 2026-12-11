@@ -477,7 +477,8 @@ Explicit (one value):
 - Lazily loaded panels and modules: `lazyLoad` in `lazy-load.ts` (not started, loading, loaded; a failed load goes back to not started). Used for the Filter panel and the Replace flow.
 - AI request: `activeRequest` in `ai/panel.ts`, changed only through `setActiveRequest`, which also sets the Send/Cancel button. Chat and quick actions share it.
 - Source Control availability: `GitAvailability` in `git/availability.ts` (`off | checking | none | error | repo`), changed only by `setGitAvailability` in `main.ts`. A known repository stays offered while rechecked and after one failed check; `error` is retried on window focus.
-- Presentation: `phase` in `present/controller.ts` (`idle | starting | active | leaving`). Leave pressed while starting is kept and run when the start ends; a failed start drops its presenter listeners.
+- Presentation: `phase` in `present/controller.ts` (`idle | starting | active | leaving`). Leave pressed while starting (Escape included, caught by the controller until the stage takes the keyboard) is kept and run when the start ends; a failed start drops its presenter listeners.
+- Sidebar panel beside the explorer: `SidebarPanel` in `main.ts` (`none | git | search | review`), changed only by `setSidebarPanel`; `setGitActive`, `setSearchActive` and `setReviewActive` are shorthands for it.
 - Folder file list: `createFileListLoader` in `file-list.ts`. The newest listing wins; a failed listing keeps the last good list of the same folder.
 - External file change on an open tab: `changeDecision` in `recovery-policy.ts` (`unchanged | reload | conflict | deleted`); `checkExternalChange` records a disk version as seen only when the tab accepted the reload (`mayReloadTab`).
 
@@ -486,16 +487,13 @@ Hand-rolled but guarded (one owner each; keep the guard when changing them):
 - Tab dirty state: `TabMeta.dirty` plus `cleanText`, `cleanReloads` and recovery's `diskStats`/`keptStats`. Saving, save failed and missing exist only as dialogs.
 - Link index (`links/index.ts`): `ready`, `building`, `refreshing`, guarded by `generation`. Workspace index (`ai/workspace-index.ts`): same pattern.
 - Git panel (`git/panel.ts`): action `busy`/`request` and the refresh `running`/`queued` loop share `generation`; `setFolder` with the same folder only refreshes.
-- Conversation switcher (`ai/conversation-switcher.ts`): `streaming`, `pendingReload`, other windows' locks with a 15 s expiry.
+- Conversation switcher (`ai/conversation-switcher.ts`): `streaming`, `pendingReload` (cleared when another chat opens), other windows' locks with a 15 s expiry. A delete from another window does not clear a chat this window is streaming into. The panel's Cancel stays enabled for its own request while another window holds the lock.
 - Quick Note panel (`quick-note-panel/panel.ts`): each opening is a session (`openSeq`); the post-add close timer belongs to the session that added.
-- Reading position (`windowview.ts`): `restoringPosition` with `positionGeneration`. Preview render: `previewRenderToken`.
+- Reading position (`windowview.ts`): `restoringPosition` with `positionGeneration`; the latest restore always clears it, also when it throws. Preview render: `previewRenderToken`.
 - PDF view (`pdfview.ts`): save (`saveBusy` around the dialogs, `saving` while writing, set only by `setSaving`, which makes the pages and inspector inert and blocks edits), OCR (`ocrBusy`, set before the first await), OCR reads a copy of the page canvas (`copyCanvas` in `pdf-ocr.ts`), organizer (`organizerOpening`, then `organizer`), disk notice (`diskNotice` non-null only while shown, inside the sticky toolbar), tool and pending-* values. A render that another document replaces mid-way frees its listeners through `disposeSetup`, which `destroy()` also runs.
 - Explorer pointer drag (`explorer.ts` `startPointerDrag`): ends once, on pointerup (drop) or on pointercancel, Escape or blur (no drop).
-- Rust: MCP server (`mcp_server.rs`): `McpCore.enabled` plus the listener thread; a lasting accept error turns `enabled` off. Coding CLI runs (`ai.rs`) and Git runs (`git_run.rs`): request-id maps of child pids. Quick Note from any app (`quick_note_anywhere.rs`): `front_pid` and `adding`. Presenter owner (`presenter.rs`): set only after the window is built.
+- Rust: MCP server (`mcp_server.rs`): `McpCore.enabled` plus the listener thread; a lasting accept error turns `enabled` off. Coding CLI runs (`ai.rs`) and Git runs (`git_run.rs`): request-id maps of child pids. Quick Note from any app (`quick_note_anywhere.rs`): `front_pid` and an `adding` count (an `Adding` guard per add). MCP connections: a `Connected` guard per connection keeps `connected` right through panics. Coding CLI cancel: the frontend awaits `ai_run` (pid registered) before `ai_cancel`, so the Rust map needs no starting state. Presenter owner (`presenter.rs`): set only after the window is built.
 
 Known gaps not fixed yet, in order of value, are in the 2026-12-11 state-machine
 review (BugMind `BugText/Reviews/2026-12-11-state-machines.html`; `docs/reviews/` is
-local only). What is left is small: the conversation switcher's
-`pendingReload`, two windows on one conversation, reading-position restore, closing a
-tab during dialogs, the Rust run registries, Live Preview load failure, and the
-sidebar panel as one value.
+local only). All items in it are fixed or checked as not reachable.

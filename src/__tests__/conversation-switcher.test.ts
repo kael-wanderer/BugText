@@ -54,3 +54,13 @@ it("keeps this folder in the menu while a No folder conversation is open", async
   await vi.waitFor(() => expect(x.load).toHaveBeenLastCalledWith(expect.objectContaining({ id: "global" })));
   x.open(); expect(x.host.textContent).toContain("First"); expect(x.host.textContent).toContain("No folder");
 });
+
+it("keeps a chat on screen that another window deletes while this one streams into it", async () => {
+  const x = setup(); await x.ui.init(null); const run = await x.ui.begin("Local"); x.load.mockClear();
+  x.receive({ kind: "delete" }); await Promise.resolve(); await Promise.resolve();
+  expect(x.load).not.toHaveBeenCalledWith(null);
+  await x.ui.finish(run!, [{ role: "assistant", text: "Done", time: 4 }]);
+  expect(x.values.has("/notes:a")).toBe(true);
+  expect(x.ui.getActive()?.id).toBe("a");
+});
+

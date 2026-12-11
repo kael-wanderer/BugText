@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -30,8 +30,9 @@ pub struct QuickNoteState {
     front_pid: Mutex<Option<i32>>,
     pending: Mutex<HashMap<String, Sender<Result<Value, String>>>>,
     /// An add is on its way. A pinned folder may open a window, which takes focus from
-    /// the panel; that blur must not forget the app to give focus back to.
-    adding: AtomicBool,
+    /// the panel; that blur must not forget the app to give focus back to. A count, so
+    /// the first of two overlapping adds to finish does not end the second one's.
+    adding: AtomicUsize,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -180,7 +181,7 @@ fn panel_position(app: &AppHandle) -> Option<(f64, f64)> {
 /// Hides the panel. With `restore`, the app that was in front gets focus back.
 pub fn close_panel(app: &AppHandle, restore: bool) {
     let state = app.state::<QuickNoteState>();
-    if !restore && state.adding.load(Ordering::SeqCst) {
+    if !restore && state.adding.load(Ordering::SeqCst) > 0 {
         if let Some(panel) = app.get_webview_window(PANEL) {
             let _ = panel.hide();
         }
@@ -253,14 +254,20 @@ pub async fn quick_note_relay(app: AppHandle, kind: String, request_id: String, 
         .map_err(|e| e.to_string())?
 }
 
-struct Adding<'a>(&'a AtomicBool);
+struct Adding<'a>(&'a AtomicUsize);
+impl<'a> Adding<'a> {
+    fn start(count: &'a AtomicUsize) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Adding(count)
+    }
+}
 impl Drop for Adding<'_> {
-    fn drop(&mut self) { self.0.store(false, Ordering::SeqCst); }
+    fn drop(&mut self) { self.0.fetch_sub(1, Ordering::SeqCst); }
 }
 
 fn relay_blocking(app: &AppHandle, kind: &str, request_id: &str, text: Option<String>) -> Result<Value, String> {
     let state = app.state::<QuickNoteState>();
-    let _adding = (kind == "add").then(|| { state.adding.store(true, Ordering::SeqCst); Adding(&state.adding) });
+    let _adding = (kind == "add").then(|| Adding::start(&state.adding));
     let target = current_target(app)?;
     let label = match target.label {
         Some(label) => label,
@@ -322,6 +329,17 @@ pub fn quick_note_open_bugtext(app: AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overlapping_adds_stay_counted_until_the_last_one_ends() {
+        let count = AtomicUsize::new(0);
+        let first = Adding::start(&count);
+        let second = Adding::start(&count);
+        drop(first);
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        drop(second);
+        assert_eq!(count.load(Ordering::SeqCst), 0);
+    }
 
     fn windows() -> Vec<(String, Option<PathBuf>)> {
         vec![

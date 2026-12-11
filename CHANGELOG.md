@@ -115,6 +115,14 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - AI panel: an error while filing a finished reply no longer leaves the button stuck on Cancel.
 - Quick Note from any app: opening the panel again right after adding a line no longer closes it after a moment, and text typed after reopening is not cleared when the earlier line finishes adding.
 - PDF: after **Keep Editing** on "This PDF changed on disk", later changes to the file are noticed again (before, the view stopped watching the file).
+- Presentation: Escape pressed in the first moment after starting, before the slides appear, now leaves too.
+- AI chat: **Cancel** works on your own request even after another window starts answering in the same chat.
+- AI chat: a chat that another window deletes while this one is answering stays on screen and is saved again, instead of the answer disappearing mid-stream.
+- Switching tabs no longer stops reading positions from being saved after a restore fails part-way.
+- Closing a tab after a dialog no longer undoes tabs that opened, closed or moved while the dialog was open.
+- Quick Note from any app: with two notes added at once, focus still returns to the app you came from.
+- MCP: a request that fails badly no longer leaves the connected-clients count too high.
+- Live Preview that fails to load turns itself off and loads again on the next try, instead of staying on with nothing drawn.
 - PDF: OCR on a page you scroll away from while it runs now reads the page and places its text correctly (before, it could read an emptied page image).
 - PDF: opening another document while a PDF is still loading no longer leaves the old one listening to every scroll and resize.
 - OCR that finishes while the PDF is being saved now says its text was not added, instead of claiming it was.

@@ -567,21 +567,25 @@ export function createWindowView(
       }
       return;
     }
-    // Wait for the tab's layout before scrolling; caret reveal must finish first.
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    if (generation !== positionGeneration || !tabId) return;
-    applyTextPosition(position ?? {}, {
-      cursor: () => editor.cursorOffset(tabId), topLine: () => editor.visibleTopLine(),
-      text: () => editor.getText(tabId), setCursor: offset => editor.setCursor(tabId, offset),
-      scrollLineToTop: line => {
-        editor.scrollLineToTop(line, false);
-        if (getWindow(windowId)?.mode !== "editor") previewPane.scrollTop = lineToOffset(line, anchors());
-      },
-    });
-    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-    if (generation !== positionGeneration) return;
-    restoringPosition = false;
-    captureReadingPosition();
+    // Whatever happens below, the latest restore turns saving positions back on;
+    // left on, no tab's position would be saved again.
+    try {
+      // Wait for the tab's layout before scrolling; caret reveal must finish first.
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      if (generation !== positionGeneration || !tabId) return;
+      applyTextPosition(position ?? {}, {
+        cursor: () => editor.cursorOffset(tabId), topLine: () => editor.visibleTopLine(),
+        text: () => editor.getText(tabId), setCursor: offset => editor.setCursor(tabId, offset),
+        scrollLineToTop: line => {
+          editor.scrollLineToTop(line, false);
+          if (getWindow(windowId)?.mode !== "editor") previewPane.scrollTop = lineToOffset(line, anchors());
+        },
+      });
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    } finally {
+      if (generation === positionGeneration) restoringPosition = false;
+    }
+    if (generation === positionGeneration) captureReadingPosition();
   }
   const unbindLinks = bindPreviewLinks(previewPane, () => {
     const w = getWindow(windowId);

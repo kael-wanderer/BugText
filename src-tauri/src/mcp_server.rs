@@ -364,13 +364,26 @@ fn start_listener(app: tauri::AppHandle, state: &McpState) -> Result<(), String>
     Ok(())
 }
 
+/// Counts one open connection while alive. Dropped on every exit, a panic in a
+/// request included, so the count of connected clients cannot drift upward.
+struct Connected<'a>(&'a Mutex<McpCore>);
+impl<'a> Connected<'a> {
+    fn open(core: &'a Mutex<McpCore>) -> Self {
+        core.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).connected += 1;
+        Connected(core)
+    }
+}
+impl Drop for Connected<'_> {
+    fn drop(&mut self) {
+        let mut core = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        core.connected = core.connected.saturating_sub(1);
+    }
+}
+
 #[cfg(unix)]
 fn serve_connection(app: tauri::AppHandle, stream: UnixStream) {
     let state = app.state::<McpState>();
-    {
-        let mut core = state.core.lock().expect("MCP state poisoned");
-        core.connected += 1;
-    }
+    let connected = Connected::open(&state.core);
     emit_status(&app, &state);
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
@@ -383,9 +396,7 @@ fn serve_connection(app: tauri::AppHandle, stream: UnixStream) {
         if writeln!(stream, "{}", serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_string())).is_err() { break; }
         line.clear();
     }
-    let mut core = state.core.lock().expect("MCP state poisoned");
-    core.connected = core.connected.saturating_sub(1);
-    drop(core);
+    drop(connected);
     emit_status(&app, &state);
 }
 
@@ -481,10 +492,22 @@ fn emit_activity(app: &tauri::AppHandle, client: &str, tool: &str, args: &Value,
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{accept_blocking, accept_error_is_transient, accept_peer, activity_text, checked_note_path, empty_selection, list_files_from_registry, owner, reported_tab_path, Access, McpCore, Roots, TabReport, WindowReport};
+    use super::{accept_blocking, accept_error_is_transient, accept_peer, Connected, activity_text, checked_note_path, empty_selection, list_files_from_registry, owner, reported_tab_path, Access, McpCore, Roots, TabReport, WindowReport};
     use serde_json::json;
     use std::fs;
     use std::path::PathBuf;
+
+    #[test]
+    fn a_panicking_connection_still_leaves_the_count() {
+        let core = std::sync::Mutex::new(McpCore::default());
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _connected = Connected::open(&core);
+            assert_eq!(core.lock().unwrap().connected, 1);
+            panic!("request handler failed");
+        }));
+        assert!(result.is_err());
+        assert_eq!(core.lock().unwrap().connected, 0);
+    }
     use std::io::{BufRead, BufReader, Read, Write};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::thread;

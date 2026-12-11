@@ -1384,8 +1384,11 @@ async function closeTabs(windowId: string, tabIds: string[]): Promise<void> {
     liveStatus.forget(id);
   }
 
-  const remaining = w.tabs.filter((x) => !toClose.has(x.id));
-  let nextActive = w.activeTabId;
+  // Tabs may have opened, closed or moved during the dialogs: work from the window now.
+  const now = getWindow(windowId);
+  if (!now) return;
+  const remaining = now.tabs.filter((x) => !toClose.has(x.id));
+  let nextActive = now.activeTabId;
   if (!nextActive || toClose.has(nextActive)) {
     nextActive = remaining.length ? remaining[remaining.length - 1].id : null;
   }
@@ -1957,14 +1960,18 @@ async function closeTab(windowId: string, tabId: string): Promise<boolean> {
   }
 
   if (!(await discardTabDraft(windowId, t))) return false;
+  // Tabs may have opened, closed or moved during the dialogs: work from the window now.
+  const now = getWindow(windowId);
+  if (!now?.tabs.some((x) => x.id === tabId)) return true;
   if (t.path && isPdfFile(t.path)) void clearPdfEditDraft(t.path);
   if (t.path) forgetStat(t.path);
-  const next = nextActiveAfterClose(w.tabs, tabId, w.activeTabId);
+  const next = nextActiveAfterClose(now.tabs, tabId, now.activeTabId);
   views.get(windowId)!.editor.closeState(tabId);
   cleanText.forget(tabId);
   forgetPropertiesExpansion(tabId);
+  liveStatus.forget(tabId);
   patchWindow(windowId, {
-    tabs: w.tabs.filter((x) => x.id !== tabId),
+    tabs: now.tabs.filter((x) => x.id !== tabId),
     activeTabId: next,
   });
 
@@ -3941,32 +3948,16 @@ async function refreshGitAvailability(): Promise<void> {
   }
 }
 function setGitActive(on: boolean): void {
-  on = on && gitAvailable && currentSettings.git.showSourceControl;
-  if (on && document.body.classList.contains("search-active")) setSearchActive(false);
-  if (on && document.body.classList.contains("review-active")) setReviewActive(false);
-  document.body.classList.toggle("git-active", on); gitHost.hidden = !on;
-  gitButton.classList.toggle("active", on); gitButton.setAttribute("aria-pressed", String(on));
-  if (on) { showExplorerColumn(); void gitPanel.refresh(); }
-  requestWindowMeasure();
+  if (on) setSidebarPanel("git");
+  else if (sidebarPanel === "git") setSidebarPanel("none");
 }
 function openGitControl(control: GitPanelControl): void {
   if (!gitAvailable) return;
   settingsScreen.close(); setGitActive(true); gitPanel.focus(control);
 }
 function setSearchActive(on: boolean): void {
-  if (on && document.body.classList.contains("git-active")) setGitActive(false);
-  if (on && document.body.classList.contains("review-active")) setReviewActive(false);
-  document.body.classList.toggle("search-active", on);
-  const button = document.getElementById("ab-search")!;
-  button.classList.toggle("active", on);
-  button.setAttribute("aria-pressed", String(on));
-  if (on) showExplorerColumn();
-  requestWindowMeasure();
-  if (!on) searchPanel.cancel();
-  if (on) {
-    searchPanel.focus();
-    searchPanel.refresh();
-  }
+  if (on) setSidebarPanel("search");
+  else if (sidebarPanel === "search") setSidebarPanel("none");
 }
 
 // Review sidebar: one sidebar panel is visible at a time, like Source Control.
@@ -3994,16 +3985,35 @@ async function openReviewed(relative: string): Promise<void> {
   if (activeWindow().mode !== "preview") setMode(wid, "preview");
 }
 function setReviewActive(on: boolean): void {
-  if (on && document.body.classList.contains("git-active")) setGitActive(false);
-  if (on && document.body.classList.contains("search-active")) setSearchActive(false);
-  document.body.classList.toggle("review-active", on); reviewHost.hidden = !on;
-  const button = document.getElementById("ab-review")!;
-  button.classList.toggle("active", on); button.setAttribute("aria-pressed", String(on));
-  if (on) {
-    showExplorerColumn();
+  if (on) setSidebarPanel("review");
+  else if (sidebarPanel === "review") setSidebarPanel("none");
+}
+// The panel beside the explorer: Source Control, Search or Review, at most one.
+// Changed only here; the set*Active functions above are shorthands for it.
+type SidebarPanel = "none" | "git" | "search" | "review";
+let sidebarPanel: SidebarPanel = "none";
+function setSidebarPanel(next: SidebarPanel): void {
+  // Source Control opens only for a repository with the setting on.
+  if (next === "git" && !(gitAvailable && currentSettings.git.showSourceControl)) next = sidebarPanel === "git" ? "none" : sidebarPanel;
+  const previous = sidebarPanel;
+  sidebarPanel = next;
+  const show = (panel: Exclude<SidebarPanel, "none">, button: HTMLElement, host?: HTMLElement): void => {
+    const on = next === panel;
+    document.body.classList.toggle(`${panel}-active`, on);
+    if (host) host.hidden = !on;
+    button.classList.toggle("active", on); button.setAttribute("aria-pressed", String(on));
+  };
+  show("git", gitButton, gitHost);
+  show("search", document.getElementById("ab-search")!);
+  show("review", document.getElementById("ab-review")!, reviewHost);
+  if (previous === "search" && next !== "search") searchPanel.cancel();
+  if (next !== "none") showExplorerColumn();
+  if (next === "git") void gitPanel.refresh();
+  if (next === "search") { searchPanel.focus(); searchPanel.refresh(); }
+  if (next === "review") {
     void loadReviewPanel().then(panel => {
       panel.render(reviewLast.snapshot, reviewLast.error);
-      if (document.body.classList.contains("review-active")) panel.focus();
+      if (sidebarPanel === "review") panel.focus();
     });
   }
   requestWindowMeasure();

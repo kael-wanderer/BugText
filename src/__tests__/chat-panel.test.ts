@@ -401,3 +401,25 @@ it("opens a note link in a reply inside BugText instead of navigating the window
   expect(event.defaultPrevented).toBe(true);
   expect(deps.onOpenNote).toHaveBeenCalledWith("/notes/meetings/Kickoff.md");
 });
+
+it("can cancel its own request after another window starts streaming into the same chat", async () => {
+  const { emit, listen } = await import("@tauri-apps/api/event");
+  let deliver!: (change: unknown) => void;
+  vi.mocked(listen).mockImplementationOnce(async (_name, handler) => { deliver = (payload) => (handler as (e: { payload: unknown }) => void)({ payload }); return () => {}; });
+  let aborted = false;
+  vi.mocked(streamChat).mockImplementationOnce(async (_row, _settings, _messages, _onChunk, options) => {
+    const signal = (options as { signal?: AbortSignal } | undefined)?.signal;
+    await new Promise<void>((resolve) => { signal?.addEventListener("abort", () => { aborted = true; resolve(); }); });
+  });
+  const panel = createAIPanel(root, deps); panel.render();
+  await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>(".ai-context-chips button")!.disabled).toBe(false));
+  const sendButton = root.querySelector<HTMLButtonElement>(".ai-send")!;
+  send();
+  await vi.waitFor(() => expect(sendButton.textContent, root.textContent ?? "").toBe("Cancel"));
+  const mine = vi.mocked(emit).mock.calls.map(([, change]) => change as { kind: string; id: string; folder: string | null }).find((change) => change.kind === "stream")!;
+  deliver({ from: "other-window", folder: mine.folder, id: mine.id, kind: "stream" });
+  await vi.waitFor(() => expect(root.querySelector(".ai-note")?.textContent).toBe("Updated in another window"));
+  expect(sendButton.disabled).toBe(false);
+  sendButton.click();
+  await vi.waitFor(() => expect(aborted).toBe(true));
+});

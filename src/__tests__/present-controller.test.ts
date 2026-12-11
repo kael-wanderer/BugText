@@ -65,3 +65,15 @@ it('starts again after a stage that failed to load', async () => {
   expect(c.active()).toBe(true);
   await c.leave();
 });
+
+it('leaves when Escape is pressed before the stage has loaded', async () => {
+  let fullscreen!: (value: boolean) => void;
+  const d = deps({ isFullscreen: () => new Promise<boolean>((resolve) => { fullscreen = resolve; }) });
+  const c = createPresentController(d);
+  const starting = c.start(false);
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  fullscreen(false);
+  await starting;
+  expect(c.active()).toBe(false);
+  expect(d.restore).toHaveBeenCalledWith('place');
+});

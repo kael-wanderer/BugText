@@ -233,7 +233,8 @@ export function createAIPanel(
       remotelyLocked = value;
       readOnlyNotice.textContent = "Updated in another window";
       readOnlyNotice.hidden = !value;
-      input.disabled = value; sendButton.disabled = value;
+      // A window may always cancel its own request, even once another window streams too.
+      input.disabled = value; sendButton.disabled = value && !activeRequest;
       actionBar.querySelectorAll("button").forEach(button => { button.disabled = value; });
       renderAttachments();
     },
@@ -470,15 +471,16 @@ export function createAIPanel(
     activeRequest = request;
     sendButton.textContent = request ? "Cancel" : "Send";
     sendButton.classList.toggle("cancel", !!request);
+    sendButton.disabled = remotelyLocked && !request;
     render();
   }
   async function send(): Promise<void> {
     await historyReady;
-    if (remotelyLocked) return;
     if (activeRequest) {
       activeRequest.abort();
       return;
     }
+    if (remotelyLocked) return;
     const prompt = input.value.trim();
     if (!prompt) return;
     const settings = deps.getSettings();

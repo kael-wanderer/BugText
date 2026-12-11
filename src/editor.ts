@@ -39,6 +39,10 @@ import { insideInlineCode, linkForPaste } from "./editor-paste-link";
 import { runTableCommand, tableContextAt, tableKeymap } from "./table-keys";
 import type { TableCommand, TableContext } from "./table";
 import { taskToggleEdits, toggleTaskChanges } from "./tasks";
+import { lazyLoad } from "./lazy-load";
+
+// Shared by every editor; a failed load is retried on the next use.
+const loadLivePreview = lazyLoad(() => import("./editor-live-preview/extension"));
 
 export type EditorDocumentKind =
   | "markdown"
@@ -603,7 +607,14 @@ export function createEditor(
       if (livePreview === on) return;
       livePreview = on; reapplyToggles();
       if (on && !livePreviewModule) {
-        void import("./editor-live-preview/extension").then((mod) => { livePreviewModule = mod; reapplyToggles(); });
+        void loadLivePreview().then(
+          (mod) => { livePreviewModule = mod; reapplyToggles(); },
+          (error: unknown) => {
+            // Off again, so the next render (which sets it from the setting) retries the load.
+            console.error("Live Preview failed to load", error);
+            livePreview = false; reapplyToggles();
+          },
+        );
       }
     },
     setLineNumbers(on) {
