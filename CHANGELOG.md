@@ -115,6 +115,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - AI panel: an error while filing a finished reply no longer leaves the button stuck on Cancel.
 - Quick Note from any app: opening the panel again right after adding a line no longer closes it after a moment, and text typed after reopening is not cleared when the earlier line finishes adding.
 - PDF: after **Keep Editing** on "This PDF changed on disk", later changes to the file are noticed again (before, the view stopped watching the file).
+- PDF: an edit made while a save is writing the file is no longer lost. The pages and the Properties panel take no input until the save ends (before, the edit was wiped along with the saved ones without being written).
 - PDF: the "This PDF changed on disk" bar now stays in view under the toolbar. It used to sit above the pages and slide out of sight under the toolbar once the PDF was scrolled, so an outside change to a PDF with unsaved edits went unnoticed until the view reloaded.
 - PDF: pressing Organize Pages twice quickly opens one organizer, not two stacked ones.
 - PDF: pressing Recognize Text twice while the page is still drawing runs OCR once instead of adding the text twice.

@@ -1078,6 +1078,15 @@ export async function renderPdf(
       openPanel: openPanel(),
     });
   };
+  // A save writes the edits it read at its start and then clears them, so the
+  // pages and inspector take no input until it ends: an edit made meanwhile
+  // would be wiped without being written.
+  const setSaving = (value: boolean): void => {
+    saving = value;
+    container.inert = value;
+    inspector.element.inert = value;
+    updateToolbarState();
+  };
   const updateToolbarState = (): void => {
     syncToolbar();
     options?.onEditDirtyChange?.(hasPdfEdits(editDocument));
@@ -1097,6 +1106,7 @@ export async function renderPdf(
     nextDocument: PdfEditDocument,
     options: { history?: boolean } = {},
   ): void => {
+    if (saving) return;
     const changed =
       serializePdfEditDocument(nextDocument) !== serializePdfEditDocument(editDocument);
     if (!changed) return;
@@ -1110,6 +1120,7 @@ export async function renderPdf(
     keepDraft();
   };
   const restoreEditDocument = (nextDocument: PdfEditDocument): void => {
+    if (saving) return;
     editDocument = clonePdfEditDocument(nextDocument);
     selectedOperationId = null;
     updateStyleBar();
@@ -2468,8 +2479,7 @@ export async function renderPdf(
       }
       return;
     }
-    saving = true;
-    updateToolbarState();
+    setSaving(true);
     try {
       setStatus("Preparing edited PDF...");
       const { writeEditedPdfWithReport } = await import("./pdf-edit-writer");
@@ -2501,8 +2511,7 @@ export async function renderPdf(
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), { sticky: true });
     } finally {
-      saving = false;
-      updateToolbarState();
+      setSaving(false);
     }
   };
   // Writes a separate copy; the open file, its pending edits and history stay put.
@@ -2516,8 +2525,7 @@ export async function renderPdf(
       else setStatus("That is the open PDF, which has no unsaved changes.", { sticky: true });
       return;
     }
-    saving = true;
-    updateToolbarState();
+    setSaving(true);
     try {
       const edited = hasPdfEdits(editDocument);
       let output: Uint8Array = new Uint8Array(bytes);
@@ -2536,8 +2544,7 @@ export async function renderPdf(
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), { sticky: true });
     } finally {
-      saving = false;
-      updateToolbarState();
+      setSaving(false);
     }
   };
   const saveEditedPdf = (): Promise<void> => withSaveLock(saveToSource);
@@ -2578,7 +2585,7 @@ export async function renderPdf(
           const pruned = await writer.countPruned(source, plan);
           const mapped = remap.remapAnnotations(annotationStore.document.annotations, plan, pages.map(p => ({ width: p.box.width, height: p.box.height })));
           if (!await sheets.confirmOrganizedSave({ fileName: path.split(/[/\\]/).pop() ?? path, summary: planModel.changeSummary(plan, pages.length), pages: plan.pages.length, removedHighlights: mapped.removed.length, pruned, signed: facts.signed, changedOnDisk })) return;
-          saving = true; updateToolbarState();
+          setSaving(true);
           await manualBinarySnapshot(path, onDisk, "Before organizing pages");
           const backupPath = await invoke<string>("backup_file", { path });
           const output = await writer.buildOrganizedPdf(source, plan);
@@ -2591,7 +2598,7 @@ export async function renderPdf(
           if (annotationsSaved) showToast(`Saved. Backup: ${backupPath.split(/[/\\]/).pop() ?? backupPath}`, 6000);
           options?.onReloadRequest?.();
         } catch (error) { setStatus(error instanceof Error ? error.message : String(error), { sticky: true }); }
-        finally { saving = false; updateToolbarState(); }
+        finally { setSaving(false); }
       });
       return saved;
     };

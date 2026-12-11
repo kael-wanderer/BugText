@@ -486,12 +486,12 @@ Hand-rolled but guarded (one owner each; keep the guard when changing them):
 - Conversation switcher (`ai/conversation-switcher.ts`): `streaming`, `pendingReload`, other windows' locks with a 15 s expiry.
 - Quick Note panel (`quick-note-panel/panel.ts`): each opening is a session (`openSeq`); the post-add close timer belongs to the session that added.
 - Reading position (`windowview.ts`): `restoringPosition` with `positionGeneration`. Preview render: `previewRenderToken`.
-- PDF view (`pdfview.ts`): save (`saveBusy` around the dialogs, `saving` while writing), OCR (`ocrBusy`, set before the first await), organizer (`organizerOpening`, then `organizer`), disk notice (`diskNotice` non-null only while shown, inside the sticky toolbar), tool and pending-* values.
+- PDF view (`pdfview.ts`): save (`saveBusy` around the dialogs, `saving` while writing, set only by `setSaving`, which makes the pages and inspector inert and blocks edits), OCR (`ocrBusy`, set before the first await), organizer (`organizerOpening`, then `organizer`), disk notice (`diskNotice` non-null only while shown, inside the sticky toolbar), tool and pending-* values.
 - Explorer pointer drag (`explorer.ts` `startPointerDrag`): ends once, on pointerup (drop) or on pointercancel, Escape or blur (no drop).
 - Presentation (`present/controller.ts`): one `busy` flag covers starting and leaving.
 - Rust: MCP server (`mcp_server.rs`): `McpCore.enabled` plus the listener thread; a lasting accept error turns `enabled` off. Coding CLI runs (`ai.rs`) and Git runs (`git_run.rs`): request-id maps of child pids. Quick Note from any app (`quick_note_anywhere.rs`): `front_pid` and `adding`. Presenter owner (`presenter.rs`): set only after the window is built.
 
 Known gaps not fixed yet, in order of value, are in the 2026-12-11 state-machine
 review (BugMind `BugText/Reviews/2026-12-11-state-machines.html`; `docs/reviews/` is
-local only). The largest: PDF edits made while a save writes are dropped; OCR
+local only). The largest: OCR
 can read a released canvas; one failed Git check hides Source Control.
