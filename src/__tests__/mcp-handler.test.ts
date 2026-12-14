@@ -15,7 +15,7 @@ function fixture(options: {
   let currentText = options.text ?? "before";
   const tab = options.open === false ? null : { id: "tab-1", dirty: options.dirty ?? true, kind: "text" as const };
   const calls: string[] = [];
-  const notice = vi.fn((_client, _name, _undo, _stillAgentResult) => {});
+  const notice = vi.fn((_client, _path, _undo, _stillAgentResult) => {});
   const deps: HandlerDeps = {
     findOpenTab: vi.fn(() => tab),
     getText: vi.fn(() => currentText),
@@ -173,9 +173,50 @@ describe("MCP webview handler", () => {
   it("searches with default and clamped limits", async () => {
     const f = fixture();
     expect(await f.handler.handle(request("search", { query: "q" }))).toMatchObject({ ok: true, result: [{ path }, { path: "/notes/b.md" }] });
-    expect(f.deps.searchIndex).toHaveBeenLastCalledWith("q", 8);
+    expect(f.deps.searchIndex).toHaveBeenLastCalledWith("q", 8, undefined);
     await f.handler.handle(request("search", { query: "q", limit: 99 }));
-    expect(f.deps.searchIndex).toHaveBeenLastCalledWith("q", 20);
+    expect(f.deps.searchIndex).toHaveBeenLastCalledWith("q", 20, undefined);
+  });
+
+  it("passes the requested folder to the search so results stay inside it", async () => {
+    const f = fixture();
+    await f.handler.handle(request("search", { query: "q", folder: "/notes/sub" }));
+    expect(f.deps.searchIndex).toHaveBeenLastCalledWith("q", 8, "/notes/sub");
+  });
+
+  it("refuses a closed-note update when the recovery copy cannot be saved", async () => {
+    const f = fixture({ open: false, disk: "old" });
+    vi.mocked(f.deps.snapshot).mockRejectedValueOnce(new Error("disk full"));
+    expect(await f.handler.handle(request("update_note", { path, edits: [{ old: "old", new: "new" }] }))).toEqual({
+      ok: false,
+      error: "Could not save a recovery copy, so the note was not changed. Try again.",
+    });
+    expect(f.deps.writeDiskAtomic).not.toHaveBeenCalled();
+  });
+
+  it("refuses an open-tab update when the recovery copy cannot be saved", async () => {
+    const f = fixture({ text: "before" });
+    vi.mocked(f.deps.snapshot).mockRejectedValueOnce(new Error("disk full"));
+    expect(await f.handler.handle(request("update_note", { path, edits: [{ old: "before", new: "after" }] }))).toMatchObject({ ok: false });
+    expect(f.deps.applyChanges).not.toHaveBeenCalled();
+    expect(f.deps.saveTab).not.toHaveBeenCalled();
+    expect(f.notice).not.toHaveBeenCalled();
+  });
+
+  it("snapshots again on retry after a failed recovery copy", async () => {
+    const f = fixture({ open: false, disk: "old" });
+    vi.mocked(f.deps.snapshot).mockRejectedValueOnce(new Error("disk full"));
+    await f.handler.handle(request("update_note", { path, edits: [{ old: "old", new: "new" }] }));
+    expect(await f.handler.handle(request("update_note", { path, edits: [{ old: "old", new: "new" }] }))).toMatchObject({
+      ok: true, result: { snapshot: true },
+    });
+    expect(f.deps.snapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it("passes the full note path to the notice so same-named notes stay apart", async () => {
+    const f = fixture({ text: "before" });
+    await f.handler.handle(request("update_note", { path, edits: [{ old: "before", new: "after" }] }));
+    expect(vi.mocked(f.notice).mock.calls[0][1]).toBe(path);
   });
 
   it("refuses to report a saved update when the owning pane is missing", async () => {

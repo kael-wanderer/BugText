@@ -10,10 +10,10 @@ pub struct Session {
 
 pub const TOOLS: &[(&str, &str)] = &[
     ("list_files", "Lists reachable text notes and open tabs in BugText."),
-    ("search", "Searches notes in open folders, using live text from open tabs."),
+    ("search", "Searches notes in open folders, using live text from open tabs. Pass folder to search only inside it."),
     ("get_selection", "Returns the focused tab's current selection and live text."),
-    ("read_note", "Returns the note's live text from BugText, including unsaved typing in an open tab."),
-    ("update_note", "Updates a note using its live text when open, including unsaved typing."),
+    ("read_note", "Returns a note's live text from BugText, including unsaved typing. Reaches notes in open folders and notes open in a tab."),
+    ("update_note", "Updates a note in an open folder or an open tab, using its live text when open. Refused if BugText cannot save a recovery copy first."),
     ("create_note", "Creates a new text note inside an open folder in BugText."),
 ];
 

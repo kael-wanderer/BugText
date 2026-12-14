@@ -154,7 +154,7 @@ BugText detects Claude Code, Codex CLI and Pi installed on your Mac. It can also
 
 **11. Can terminal agents read my notes?** (34/120)
 
-Yes, if you turn it on. BugText includes an MCP server that lets Claude Code and Codex list, search, read, update and create notes in the folders open in the app. It is off by default, is limited to open folders, and takes a snapshot before every edit so you can undo it. (271/600)
+Yes, if you turn it on. BugText includes an MCP server that lets Claude Code and Codex list, search, read, update and create notes in the folders open in the app. It is off by default, is limited to open folders and open tabs, and takes a snapshot before every edit so you can undo it. (271/600)
 
 **12. How do I report a bug or ask for a feature?** (43/120)
 

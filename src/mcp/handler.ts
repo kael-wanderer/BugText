@@ -6,6 +6,7 @@ const MAX_BYTES = 1_000_000;
 const OUTSIDE = "That path is outside the folders open in BugText.";
 const EXTENSION = "Only .md, .markdown and .txt notes are supported.";
 const TOO_LARGE = "The note is larger than 1 MB.";
+const SNAPSHOT_FAILED = "Could not save a recovery copy, so the note was not changed. Try again.";
 
 export type McpRequest = {
   requestId: string;
@@ -25,14 +26,15 @@ export type HandlerDeps = {
   snapshot(path: string, text: string, label: string): Promise<void>;
   diskChanged(path: string): Promise<boolean>;
   refreshExplorer(): void;
-  searchIndex(q: string, k: number): Promise<{ path: string; snippet: string; score: number }[]>;
+  /** `folder` limits results to notes inside it, before the top `k` are taken. */
+  searchIndex(q: string, k: number, folder?: string): Promise<{ path: string; snippet: string; score: number }[]>;
   activeSelection(): {
     path: string | null;
     kind: "text" | "other";
     text: string;
     selections: { text: string; fromLine: number; toLine: number }[];
   } | null;
-  notice(client: string, name: string, undo: () => Promise<void>, stillAgentResult: () => boolean): void;
+  notice(client: string, path: string, undo: () => Promise<void>, stillAgentResult: () => boolean): void;
 };
 
 export type McpResult = { ok: true; result: unknown } | { ok: false; error: string };
@@ -53,6 +55,16 @@ export function createMcpHandler(deps: HandlerDeps): {
 } {
   const throttle = createSnapshotThrottle(() => Date.now());
   const queues = new Map<string, Promise<unknown>>();
+
+  /** Saves the copy an agent edit can be undone from; refuses the edit if it fails. */
+  async function requireSnapshot(path: string, text: string, label: string): Promise<McpResult | null> {
+    try {
+      await deps.snapshot(path, text, label);
+      return null;
+    } catch {
+      return failure(SNAPSHOT_FAILED);
+    }
+  }
 
   function enqueue(path: string, operation: () => Promise<McpResult>): Promise<McpResult> {
     const previous = queues.get(path) ?? Promise.resolve();
@@ -104,8 +116,10 @@ export function createMcpHandler(deps: HandlerDeps): {
 
     let snapshot = false;
     if (!tab) {
-      if (throttle.shouldSnapshot(operationPath, req.client, false)) {
-        await deps.snapshot(operationPath, before, `Before ${req.client} edit`);
+      if (throttle.due(operationPath, req.client, false)) {
+        const refused = await requireSnapshot(operationPath, before, `Before ${req.client} edit`);
+        if (refused) return refused;
+        throttle.record(operationPath, req.client);
         snapshot = true;
       }
       await deps.writeDiskAtomic(path, next);
@@ -114,11 +128,14 @@ export function createMcpHandler(deps: HandlerDeps): {
 
     if (await deps.diskChanged(operationPath)) {
       const diskText = await deps.readDisk(operationPath);
-      await deps.snapshot(operationPath, diskText, `Before ${req.client} edit (disk version)`);
+      const refused = await requireSnapshot(operationPath, diskText, `Before ${req.client} edit (disk version)`);
+      if (refused) return refused;
       snapshot = true;
     }
-    if (throttle.shouldSnapshot(operationPath, req.client, tab.dirty)) {
-      await deps.snapshot(operationPath, before, `Before ${req.client} edit`);
+    if (throttle.due(operationPath, req.client, tab.dirty)) {
+      const refused = await requireSnapshot(operationPath, before, `Before ${req.client} edit`);
+      if (refused) return refused;
+      throttle.record(operationPath, req.client);
       snapshot = true;
     }
     deps.applyChanges(tab.id, changes);
@@ -126,7 +143,7 @@ export function createMcpHandler(deps: HandlerDeps): {
     const finalText = next;
     deps.notice(
       req.client,
-      path.split(/[\\/]/).pop() || path,
+      operationPath,
       async () => {
         deps.applyChanges(tab.id, [{ from: 0, to: deps.getText(tab.id).length, insert: before }]);
         await deps.saveTab(tab.id);
@@ -169,7 +186,8 @@ export function createMcpHandler(deps: HandlerDeps): {
         case "search": {
           const query = typeof req.args?.query === "string" ? req.args.query : "";
           const limit = Math.max(1, Math.min(20, Number.isInteger(req.args?.limit) ? req.args.limit : 8));
-          return success((await deps.searchIndex(query, limit)).slice(0, limit));
+          const folder = typeof req.args?.folder === "string" ? req.args.folder : undefined;
+          return success((await deps.searchIndex(query, limit, folder)).slice(0, limit));
         }
         default:
           return failure("Unknown tool.");

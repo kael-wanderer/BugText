@@ -183,6 +183,24 @@ Status key: 🔜 pending · 🐞 bug to fix · ✅ done.
 - ✅ Settings ▸ AI ▸ API providers: Edit… brings the form into view and focuses it (build 264).
 - ✅ Settings ▸ AI ▸ API providers: Test Connection and Test text model show "Testing…" while running (build 264). A time on the result was not added.
 
+### From the UX/AX/DX review (2026-12-12)
+
+Codex Astra's review (`docs/reviews/2026-12-12-ux-ax-dx-roadmap-review.html`, gitignored; copy in
+BugMind `BugText/Reviews/`). Checked against the code on 2026-12-12; open tabs stay reachable by
+MCP agents (owner decision 2026-12-12, now documented).
+
+- ✅ Agent writes need a saved recovery copy (BUG-058).
+- ✅ MCP search honors `folder` (BUG-059).
+- ✅ Agent Undo notices keyed by full path (BUG-060).
+- ✅ Docs say MCP reaches open tabs as well as open folders.
+- 🔜 Check local tools before tests (`vitest`, project `tsc`, not `npx tsc` from the registry) and print the next feed value from version + build number.
+- 🔜 MCP write conflicts: recheck the tab revision right before applying, create notes with a Rust create-if-absent, honor a supplied `revision` on patch edits.
+- 🔜 Run coverage: after a Local CLI run, say when the folder scan was incomplete, list deletions, and mark `.txt` edits that the review queue does not track.
+- 🔜 MCP schema and errors: encode "edits or text" in the schema, stable error codes, say a timeout means "read again before retrying".
+- 🔜 UX: name the Search field and announce the final count; annotation export shows "First 20 of N lines" and returns focus; "Open review queue" wording on the AI run link; guide starts with "Write one note".
+- 🔜 Later: MCP paging for `list_files` and line-range reads; checks for menu id parity and startup chunk size; archive finished Codex prompts in `docs/plans/`.
+- Not now: merge actions and recipes; MCP backlink and property tools.
+
 ### Tier 2 features
 
 - ✅ Git backup and sync (Source Control sidebar).

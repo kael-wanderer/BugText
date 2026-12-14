@@ -284,7 +284,7 @@ faq = [
         "answer": (
             "Yes, if you turn it on. BugText includes an MCP server that lets Claude "
             "Code and Codex list, search, read, update and create notes in the folders "
-            "open in the app. It is off by default, is limited to open folders, and "
+            "open in the app. It is off by default, is limited to open folders and open tabs, and "
             "takes a snapshot before every edit so you can undo it."
         ),
     },

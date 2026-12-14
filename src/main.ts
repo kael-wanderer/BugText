@@ -680,15 +680,15 @@ const mcpHandler = createMcpHandler({
   exists: async (path) => {
     try { await invoke("file_stat", { path }); return true; } catch { return false; }
   },
-  snapshot: (path, text, label) => manualSnapshot(path, text, label),
+  snapshot: (path, text, label) => manualSnapshot(path, text, label, true),
   diskChanged: (path) => hasDiskChanged(path),
   refreshExplorer() {
     void refreshExpandedDirs().then(refreshFileList).catch(() => {});
   },
-  searchIndex: async (q, k) => {
+  searchIndex: async (q, k, within) => {
     const folder = getState().folder;
     if (!folder) return [];
-    return (await workspaceIndex.queryScored(folder, q, k)).map(({ chunk, score }) => ({
+    return (await workspaceIndex.queryScored(folder, q, k, undefined, within)).map(({ chunk, score }) => ({
       path: chunk.path,
       snippet: chunk.text.slice(0, 240),
       score,
@@ -711,9 +711,9 @@ const mcpHandler = createMcpHandler({
     }] : [];
     return { path: tab.path, kind, text, selections: selected };
   },
-  notice(client, name, undo, stillAgentResult) {
+  notice(client, path, undo, stillAgentResult) {
     const host = document.getElementById("agent-notices");
-    if (host) showAgentNotice(host, { client, name, onUndo: () => { void undo(); }, undoAvailable: stillAgentResult });
+    if (host) showAgentNotice(host, { client, path, name: basename(path), onUndo: () => { void undo(); }, undoAvailable: stillAgentResult });
   },
 });
 
@@ -3411,7 +3411,7 @@ const gitGuard: GuardDeps = {
           });
         });
       },
-      snapshot: (path, text, label) => manualSnapshot(path, text, label),
+      snapshot: (path, text, label) => manualSnapshot(path, text, label, true),
       checkTab: async (path) => {
         for (const windowState of getState().windows) {
           for (const tab of windowState.tabs) {

@@ -37,7 +37,7 @@ export function renderMcpPage(host: HTMLElement, deps: McpPageDeps): void {
   const page = document.createElement("div");
   page.className = "st-mcp-page";
   page.append(caption("MCP SERVER"));
-  page.append(text("p", "Lets Claude Code or Codex in your own terminal read, edit and create notes through BugText. They see unsaved text, and their edits appear in open tabs at once and save to disk. They can only reach folders open in BugText.", "st-note"));
+  page.append(text("p", "Lets Claude Code or Codex in your own terminal read, edit and create notes through BugText. They see unsaved text, and their edits appear in open tabs at once and save to disk. They can reach folders open in BugText and notes open in a tab.", "st-note"));
 
   const serverCard = document.createElement("section");
   serverCard.className = "st-mcp-card";

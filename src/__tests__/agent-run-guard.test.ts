@@ -28,3 +28,13 @@ it("checks only changed open tabs", async () => {
   await afterAgentRun(["a.md", "closed.md"], deps);
   expect(deps.checkTab).toHaveBeenCalledExactlyOnceWith("a.md");
 });
+it("stops the run and names the note when a recovery copy cannot be saved", async () => {
+  const deps = {
+    tabsInFolder: vi.fn(() => [{ path: "/notes/a.md", dirty: true, text: "unsaved" }]),
+    snapshot: vi.fn(async () => { throw new Error("disk full"); }),
+    checkTab: vi.fn(),
+  };
+  await expect(beforeAgentRun("/notes", "claude", deps)).rejects.toThrow(
+    "Could not save a recovery copy of a.md, so the run did not start.",
+  );
+});

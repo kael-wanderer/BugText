@@ -114,3 +114,16 @@ it.each(["thiết", "café"])("scores each distinct query term once for %s", (qu
   ]);
   expect(retrieveScored(index, `${query} ${query}`, 2)).toEqual(retrieveScored(index, query, 2));
 });
+
+describe("retrieveScored within a folder", () => {
+  it("ranks only chunks inside the folder, before taking the top k", async () => {
+    const { buildIndex, chunkDocument, retrieveScored } = await import("../ai/retrieval");
+    const index = buildIndex([
+      ...chunkDocument("/notes/other/a.md", "apple apple apple apple"),
+      ...chunkDocument("/notes/sub/b.md", "apple and pears"),
+      ...chunkDocument("/notes/subway/c.md", "apple apple apple"),
+    ]);
+    const hits = retrieveScored(index, "apple", 1, undefined, "/notes/sub");
+    expect(hits.map((hit) => hit.chunk.path)).toEqual(["/notes/sub/b.md"]);
+  });
+});

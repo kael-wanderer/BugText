@@ -74,8 +74,8 @@ export function createWorkspaceIndex(getExclusions: () => readonly string[] = ()
     async query(folder: string, q: string, k: number, excludePath?: string): Promise<Chunk[]> {
       return await ensure(folder) ? retrieve(currentIndex(), q, k, excludePath) : [];
     },
-    async queryScored(folder: string, q: string, k: number, excludePath?: string): Promise<{ chunk: Chunk; score: number }[]> {
-      return await ensure(folder) ? retrieveScored(currentIndex(), q, k, excludePath) : [];
+    async queryScored(folder: string, q: string, k: number, excludePath?: string, withinFolder?: string): Promise<{ chunk: Chunk; score: number }[]> {
+      return await ensure(folder) ? retrieveScored(currentIndex(), q, k, excludePath, withinFolder) : [];
     },
     onFileChanged(path: string, text: string): void {
       if (excluded(path, builtFolder ?? building?.folder ?? "")) { if (building) pending.set(path, null); apply(path, null); return; }

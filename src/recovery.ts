@@ -269,6 +269,17 @@ async function writeSnapshot(
       });
     }
     lastSnapshotHashes.set(fileId, hashText(contents));
+  } catch (error) {
+    if (required) throw error;
+    // Version history is best-effort and must never block a real save.
+    return;
+  }
+  await pruneSnapshots(fileId);
+}
+
+/** Pruning old copies never fails a snapshot: the new copy is already saved. */
+async function pruneSnapshots(fileId: string): Promise<void> {
+  try {
     const entries = await invoke<SnapshotEntry[]>("recovery_list_snapshots", {
       fileId,
     });
@@ -276,9 +287,8 @@ async function writeSnapshot(
     if (timestamps.length > 0) {
       await invoke("recovery_delete_snapshots", { fileId, timestamps });
     }
-  } catch (error) {
-    if (required) throw error;
-    // Version history is best-effort and must never block a real save.
+  } catch {
+    // Old copies stay until the next snapshot prunes them.
   }
 }
 

@@ -22,16 +22,16 @@ The agent can then:
 | Tool | Does |
 |---|---|
 | `list_files` | List the notes in open folders and the open tabs |
-| `search` | Search notes in open folders |
+| `search` | Search notes in open folders, or in one folder inside them |
 | `get_selection` | Read what you have selected in the focused tab |
-| `read_note` | Read a note, including unsaved typing in an open tab |
-| `update_note` | Change a note |
+| `read_note` | Read a note in an open folder or an open tab, including unsaved typing |
+| `update_note` | Change a note in an open folder or an open tab |
 | `create_note` | Create a new note in an open folder |
 
 ## What it will not do
 
-- Agents can reach only folders open in BugText.
-- An agent never writes underneath an open tab. It edits through the tab, as one undo step, then saves, and BugText shows a notice. Before an agent's edit, open or closed, BugText takes a snapshot you can restore from version history.
+- Agents reach notes in the folders open in BugText, plus any note open in a tab, even one outside those folders (for example a file you opened from Finder). Close the tab to take that access away. `list_files` and `search` cover the open folders; `get_selection` reads the focused tab.
+- An agent never writes underneath an open tab. It edits through the tab, as one undo step, then saves, and BugText shows a notice. Before an agent's edit, open or closed, BugText takes a snapshot you can restore from version history. If that snapshot cannot be saved, the edit is refused and the note stays as it was.
 - Changes made by an agent are listed in the [Review queue](../reading/review-queue.md).
 - **Remove** unregisters a client; turning off **Allow agents to connect** stops all of them.
 

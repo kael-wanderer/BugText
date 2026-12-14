@@ -16,7 +16,14 @@ export async function beforeAgentRun(
     .tabsInFolder(folder)
     .filter((tab) => tab.dirty)
     .map((tab) => ({ ...tab }));
-  for (const tab of dirty) await deps.snapshot(tab.path, tab.text, label);
+  for (const tab of dirty) {
+    try {
+      await deps.snapshot(tab.path, tab.text, label);
+    } catch {
+      const name = tab.path.split(/[\\/]/).pop() || tab.path;
+      throw new Error(`Could not save a recovery copy of ${name}, so the run did not start.`);
+    }
+  }
 }
 export async function afterAgentRun(
   changed: string[],

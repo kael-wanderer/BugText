@@ -130,13 +130,16 @@ export function retrieveScored(
   query: string,
   k: number,
   excludePath?: string,
+  withinFolder?: string,
 ): { chunk: Chunk; score: number }[] {
   if (index.n === 0) return [];
+  const within = withinFolder ? withinFolder.replace(/\\/g, "/").replace(/\/+$/, "") + "/" : null;
   const terms = queryTerms(query);
   const scored: { i: number; score: number }[] = [];
 
   for (let i = 0; i < index.n; i += 1) {
     if (excludePath && index.chunks[i].path === excludePath) continue;
+    if (within && !index.chunks[i].path.replace(/\\/g, "/").startsWith(within)) continue;
     const counts = index.tf[i];
     const len = index.lengths[i];
     let score = 0;

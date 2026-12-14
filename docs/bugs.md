@@ -63,6 +63,9 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-055 | 2026-11-29 | Open file / folders | Minor | In-app test of build 262 | `open -a BugText <folder>` shows "Open file: Is a directory (os error 21)" instead of opening the folder | fixed (unreleased) |
 | BUG-057 | 2026-12-06 | Build / code signing | Minor | Signing audit | Identity checks in the build scripts piped into `grep -q` under `pipefail` (SIGPIPE can fail them) and matched the identity name as a substring; the DMG did not say it is self-signed and not notarized | fixed (unreleased) |
 | BUG-056 | 2026-11-29 | Search | Major | In-app test of build 265 | Clicking a search result opens the note at the top (Ln 1) instead of on the matching line, whether the note was closed or already open | fixed (unreleased) |
+| BUG-058 | 2026-12-12 | MCP / Local CLI / Recovery | Major | UX/AX/DX review 2026-12-12 | An agent edit or CLI run went ahead when the "Before … edit" snapshot could not be saved; MCP still answered `snapshot: true` and the throttle skipped the next try | fixed (unreleased) |
+| BUG-059 | 2026-12-12 | MCP / search | Minor | UX/AX/DX review 2026-12-12 | MCP `search` with `folder` ignored the folder and returned notes from sibling folders | fixed (unreleased) |
+| BUG-060 | 2026-12-12 | MCP / agent notices | Minor | UX/AX/DX review 2026-12-12 | Two same-named notes edited by one agent shared one notice; Undo could revert the first note while its button followed the second | fixed (unreleased) |
 
 > Delete the example row once real bugs are logged.
 
@@ -572,3 +575,38 @@ Copy this template for each new bug:
 - **Actual:** When grep exits at the first match while `security` is still writing, `security` dies of SIGPIPE and pipefail makes the whole check false. In the cert script that would try to create a second identity; in the build it stops the build. The name was also matched as a substring, so "BugText Local Dev 2" would count. The DMG gave no note that the app is self-signed and not notarized. Not seen to fail in practice (the identity list is short and fits the pipe buffer).
 - **Notes:** The post-build Authority check already read `codesign -dvv` into a variable first, so it was not affected.
 - **Status:** fixed (unreleased). New `scripts/signing-identity.sh` reads the list into a variable and matches `"<name>"` exactly; all three scripts use it. The build checks nested code and `--verify --strict --deep`, and adds `Read Me First.txt` to the DMG.
+
+### BUG-058 — Agent writes went ahead without a recovery copy
+
+- **Feature / test case:** MCP `update_note`, Local CLI write runs, Recovery snapshots
+- **Severity:** Major
+- **Environment:** build 279, found by reading the code (Codex Astra review, 2026-12-12)
+- **Steps to reproduce:**
+  1. Make the Recovery snapshot fail (for example, a full disk).
+  2. Have an MCP agent update a note, or start a Claude Code / Codex run with a folder.
+- **Expected:** The write does not happen without a copy to restore from.
+- **Actual:** `manualSnapshot` was called without `required`, so the failure was swallowed; the write went ahead and MCP answered `snapshot: true`. The 10-minute throttle for clean notes recorded the time before the snapshot, so the next edit skipped it too. A required snapshot also failed when only pruning old copies failed.
+- **Status:** fixed (unreleased). The MCP adapter and CLI guard pass `required`; the handler refuses the edit ("Could not save a recovery copy, so the note was not changed. Try again."), the CLI run does not start and names the note. The throttle has `due`/`record`, recorded only after a saved copy. Pruning runs after the save and never fails it. Tests: `mcp-handler`, `mcp-snapshot-throttle`, `agent-run-guard`, `recovery-required-snapshot`.
+
+### BUG-059 — MCP search ignored the requested folder
+
+- **Feature / test case:** MCP `search` with `folder`
+- **Severity:** Minor
+- **Environment:** build 279, found by reading the code
+- **Steps to reproduce:**
+  1. Open a folder with subfolders `a/` and `b/`, both holding a matching note.
+  2. Call `search` with `folder` set to `a/`.
+- **Expected:** Only notes in `a/`.
+- **Actual:** Rust checked and forwarded `folder`, but the webview handler dropped it and searched the whole window folder.
+- **Status:** fixed (unreleased). The handler passes `folder` to `searchIndex`; `retrieveScored` skips chunks outside it before taking the top k. Tests: `mcp-handler`, `retrieval-rank`.
+
+### BUG-060 — Same-named notes shared one agent notice
+
+- **Feature / test case:** Agent edit notice and Undo
+- **Severity:** Minor
+- **Environment:** build 279, found by reading the code
+- **Steps to reproduce:**
+  1. Have one agent edit `work/Plan.md` and then `home/Plan.md` within six seconds.
+- **Expected:** Two notices, each undoing its own note.
+- **Actual:** Notices were keyed by client and file name, so the second merged into the first: Undo reverted `work/Plan.md` while its availability followed `home/Plan.md`.
+- **Status:** fixed (unreleased). Notices are keyed by client and full path; while names clash the notice shows the parent folder, and the full path is its tooltip. Test: `mcp-notice`.
