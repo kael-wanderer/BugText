@@ -33,6 +33,18 @@ export class SearchRun {
     const left = this.pdfTotal - this.pdfDone;
     return this.phase === "stopped" ? `Stopped · ${count} · ${left} PDF${left === 1 ? "" : "s"} not searched` : count;
   }
+  /** One-time spoken summary of a finished search; empty while it is still running. */
+  announcementFor(hits: SearchHit[]): string {
+    if (this.phase !== "done" && this.phase !== "stopped") return "";
+    const files = new Set(hits.map((h) => h.relative)).size;
+    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : word === "match" ? "es" : "s"}`;
+    const left = this.pdfTotal - this.pdfDone;
+    let text = hits.length ? `${plural(hits.length, "match")} in ${plural(files, "file")}` : "No matches";
+    if (this.hitLimit) text = "Stopped at 500 matches — refine the search";
+    if (this.phase === "stopped") text = `Search stopped. ${text}; ${plural(left, "PDF")} not searched`;
+    if (this.pdfFailures > 0) text += `. Incomplete: PDF search failed for ${plural(this.pdfFailures, "file")}`;
+    return text;
+  }
   get notes(): string[] {
     const notes: string[] = [];
     if (this.hitLimit) notes.push("Showing the first 500 results. Refine the search to see the rest.");

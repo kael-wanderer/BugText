@@ -42,6 +42,27 @@ describe("search panel", () => {
     expect(host.textContent).toContain("Invalid regular expression"); expect(input.getAttribute("aria-invalid")).toBe("true");
   });
 });
+describe("search accessibility", () => {
+  beforeEach(() => { mocks.invoke.mockReset(); mocks.pdf.mockReset(); });
+  it("names the field and announces only the final result politely", async () => {
+    mocks.invoke.mockImplementation((command: string) => command === "search_in_folder" ? Promise.resolve(result("a.md")) : Promise.resolve());
+    mocks.pdf.mockImplementation(() => new Promise(() => {}));
+    const host = document.createElement("div"); createSearchPanel(host, { getFolder: () => "/a", getFiles: () => ["a.pdf"], onOpenHit: () => {} });
+    const input = host.querySelector<HTMLInputElement>(".search-input")!; expect(input.getAttribute("aria-label")).toBe("Find in Folder");
+    const live = host.querySelector<HTMLElement>('[role=status][aria-live=polite]')!;
+    input.value = "hello"; input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); await flush();
+    expect(live.textContent).toBe("");
+    [...host.querySelectorAll("button")].find((b) => b.textContent === "Stop")!.click();
+    expect(live.textContent).toContain("1 match in 1 file");
+  });
+  it("says an incomplete search is not zero matches", async () => {
+    mocks.invoke.mockImplementation((command: string) => command === "search_in_folder" ? Promise.resolve({ ...result("a.md"), hits: [] }) : Promise.resolve());
+    mocks.pdf.mockRejectedValue(new Error("bad"));
+    const host = document.createElement("div"); createSearchPanel(host, { getFolder: () => "/a", getFiles: () => ["a.pdf"], onOpenHit: () => {} });
+    const input = host.querySelector<HTMLInputElement>(".search-input")!; input.value = "hello"; input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); await flush(); await flush();
+    expect(host.querySelector('[role=status]')!.textContent).toBe("No matches. Incomplete: PDF search failed for 1 file");
+  });
+});
 describe("replace in search", () => {
   beforeEach(() => { mocks.invoke.mockReset(); mocks.pdf.mockReset(); });
   it("opens replace, shows literal previews and filters results without PDF search", async () => {
