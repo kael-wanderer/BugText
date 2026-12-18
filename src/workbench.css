@@ -89,6 +89,11 @@ body.overlay-titlebar #titlebar {
   min-width: 8px;
 }
 
+#ab-settings.active {
+  color: var(--accent);
+  background: var(--tint);
+}
+
 .tb-recovery {
   color: var(--accent);
   background: var(--tint);
@@ -307,14 +312,154 @@ body.focus-active #sidebar {
   border-top: 1px solid var(--line);
 }
 
-/* ---------- Settings overlays now start at the window edge ---------- */
+/* ---------- Settings: a category row above a centred page ---------- */
 
+/* The rail becomes a full-width header under the title row: Back and the
+   title, then the page categories and the search across every page. */
 body #settings-rail {
   left: 0;
+  right: 0;
+  bottom: auto;
+  z-index: 42; /* above the pane, so the AI sub-page list beside it shows */
+  overflow: visible;
+  width: auto;
+  display: none;
+  grid-template-areas:
+    "back title ."
+    "nav nav search";
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px max(24px, calc((100% - 1150px) / 2)) 0;
+  background: var(--bg);
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+body.settings-active #settings-rail {
+  display: grid;
+}
+
+#settings-rail .st-back {
+  grid-area: back;
+  justify-self: start;
+  max-width: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-weight: 500;
+  border: 0;
+}
+
+#settings-rail .st-back:hover {
+  color: var(--accent);
+  background: var(--tint);
+}
+
+#settings-rail .st-rail-title {
+  grid-area: title;
+  padding: 0;
+  font-size: 14px;
+}
+
+#settings-rail .st-nav {
+  grid-area: nav;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-width: 0;
+  padding-bottom: 12px;
+}
+
+#settings-rail .st-nav button {
+  padding: 7px 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+#settings-rail .st-nav button svg {
+  display: none;
+}
+
+#settings-rail .st-nav button:hover,
+#settings-rail .st-nav button[aria-current="page"],
+#settings-rail .st-subnav button:hover,
+#settings-rail .st-subnav button[aria-current="page"] {
+  color: var(--accent);
+  background: var(--tint);
+}
+
+#settings-rail .st-search {
+  grid-area: search;
+  justify-self: end;
+  width: min(260px, 100%);
+  margin: 0 0 12px;
+  background: var(--bg-elev);
+  border-color: var(--line);
+}
+
+/* AI sub-pages: a list to the left of the AI page, under the header. */
+#settings-rail .st-subnav {
+  position: fixed;
+  top: calc(var(--titlebar-h) + var(--st-head-h, 104px));
+  left: max(24px, calc((100% - 1150px) / 2));
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 190px;
+  padding-top: 24px;
+}
+
+#settings-rail .st-subnav[hidden] {
+  display: none;
+}
+
+#settings-rail .st-subnav button {
+  padding: 7px 12px;
+  color: var(--muted);
+  font-size: var(--st-t-md, 13px);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+}
+
+#settings-rail .st-subnav .st-nav-caption {
+  padding: 12px 12px 4px;
 }
 
 body #settings-pane {
-  left: var(--explorer-w, 240px);
+  top: calc(var(--titlebar-h) + var(--st-head-h, 104px));
+  left: 0;
+  padding: 26px max(24px, calc((100% - 1150px) / 2)) 50px;
+  background: var(--bg);
+}
+
+body.settings-ai-sub #settings-pane {
+  padding-left: calc(max(24px, calc((100% - 1150px) / 2)) + 222px);
+}
+
+#settings-pane .st-page > * {
+  max-width: 1150px;
+}
+
+@media (max-width: 850px) {
+  body #settings-rail {
+    grid-template-areas: "back title" "nav nav" "search search";
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #settings-rail .st-search { justify-self: stretch; width: auto; }
+  /* AI sub-pages stack above the page instead of beside it. */
+  #settings-rail .st-subnav {
+    position: static;
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    width: auto;
+    padding: 0 0 10px;
+  }
+  #settings-rail .st-subnav .st-nav-caption { display: none; }
+  body.settings-ai-sub #settings-pane { padding-left: 24px; }
 }
 
 /* ---------- Narrow windows ---------- */
@@ -673,4 +818,54 @@ body:not([data-wrap="guide"]) .window .pane-preview .doc {
   .window-toolbar .wt-notes,
   .window-toolbar .wt-sync { display: none; }
   .window-status .ws-theme { display: none; }
+}
+
+/* General ▸ Typography: one matrix of part, font and size. */
+.st-font-matrix {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 34%) auto;
+  margin: 8px 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-elev);
+}
+
+.st-font-line {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: 16px;
+  align-items: center;
+  padding: 13px 16px;
+}
+
+.st-font-line + .st-font-line {
+  border-top: 1px solid var(--line);
+}
+
+.st-font-head {
+  padding-block: 9px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.st-font-cell {
+  min-width: 0;
+}
+
+.st-font-cell .st-font-picker {
+  width: 100%;
+}
+
+.st-font-cell .st-font-picker select {
+  width: 100%;
+}
+
+@media (max-width: 850px) {
+  .st-font-matrix { grid-template-columns: minmax(0, 1fr); }
+  .st-font-head { display: none; }
+  .st-font-line { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }

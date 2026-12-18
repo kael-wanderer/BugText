@@ -183,3 +183,14 @@ it("General shows a failed check as Retry with the reason", async () => {
   expect(row.querySelector('[role="status"]')!.textContent).toBe("The update server did not answer in time.");
   host.remove();
 });
+
+it("aligns the four text surfaces in one font matrix with separate setting ids", () => {
+  const host = document.createElement("div");
+  generalPage.render(host, deps);
+  const matrix = host.querySelector(".st-font-matrix")!;
+  expect([...matrix.querySelectorAll(".st-font-line")].filter((line) => !line.classList.contains("st-font-head"))).toHaveLength(4);
+  for (const id of ["interface-font", "interface-size", "explorer-font", "explorer-size", "main-font", "main-text-size", "sub-font", "sub-text-size"]) {
+    expect(matrix.querySelector(`[data-setting="${id}"]`)).not.toBeNull();
+  }
+  expect(matrix.querySelector('[data-setting="sub-font"]')!.querySelector("select")!.getAttribute("aria-label")).toBe("Sub Editor Font");
+});

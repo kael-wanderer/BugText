@@ -63,8 +63,52 @@ export const generalPage: SettingsPage = {
         resetTo: key === "interface" ? DEFAULT_SETTINGS.interface.size : defaultZoneSize(key),
         onChange: (size) => zone(key, { size }),
       }));
-    const fontRow = (key: "interface" | "explorer" | "main" | "sub", id: string, label: string): HTMLElement =>
-      row(id, label, null, fontPicker(label, settings[key].font, (font) => zone(key, { font })));
+    // One matrix for the four text surfaces: family and size side by side. Each cell
+    // keeps its own setting id, so search, focus restore and reveal still find it.
+    const fontMatrix = (): HTMLElement => {
+      const matrix = document.createElement("div");
+      matrix.className = "st-font-matrix";
+      matrix.setAttribute("role", "group");
+      matrix.setAttribute("aria-label", "Fonts");
+      const head = document.createElement("div");
+      head.className = "st-font-line st-font-head";
+      head.setAttribute("aria-hidden", "true");
+      for (const text of ["Part", "Font", "Size"]) {
+        const cell = document.createElement("span");
+        cell.textContent = text;
+        head.append(cell);
+      }
+      matrix.append(head);
+      const surfaces = [
+        ["interface", "App", "Settings, toolbars, tabs, status bar, search, menus and the AI panel.", "interface-font", "App Font", "interface-size", "App Font Size"],
+        ["explorer", "File Explorer", "Sidebar file and folder labels.", "explorer-font", "File Explorer Font", "explorer-size", "File Explorer Font Size"],
+        ["main", "Editor", "Main editor and its reading view.", "main-font", "Editor Font", "main-text-size", "Editor Font Size"],
+        ["sub", "Sub Editor", "Second panel editor and reading view when split is open.", "sub-font", "Sub Editor Font", "sub-text-size", "Sub Editor Font Size"],
+      ] as const;
+      for (const [key, part, note, fontId, fontLabel, sizeId, sizeLabel] of surfaces) {
+        const line = document.createElement("div");
+        line.className = "st-font-line";
+        const name = document.createElement("div");
+        name.className = "st-row-text";
+        const strong = document.createElement("strong");
+        strong.className = "st-row-label";
+        strong.textContent = part;
+        const small = document.createElement("p");
+        small.className = "st-note";
+        small.textContent = note;
+        name.append(strong, small);
+        const font = document.createElement("div");
+        font.className = "st-font-cell";
+        font.dataset.setting = fontId;
+        font.append(fontPicker(fontLabel, settings[key].font, (value) => zone(key, { font: value })));
+        const size = sizeRow(key, sizeId, sizeLabel, note);
+        size.className = "st-font-cell";
+        size.querySelector(".st-row-text")?.remove();
+        line.append(name, font, size);
+        matrix.append(line);
+      }
+      return matrix;
+    };
     const scope = document.createElement("p");
     scope.className = "st-note st-scope";
     scope.textContent = "PDF pages use zoom. App Font Size changes PDF toolbars and panels, not the page contents.";
@@ -72,10 +116,7 @@ export const generalPage: SettingsPage = {
     host.append(
       caption("Typography"),
       scope,
-      sizeRow("interface", "interface-size", "App Font Size", "Settings, toolbars, tabs, status bar, search, menus and the AI panel."),
-      fontRow("interface", "interface-font", "App Font"),
-      sizeRow("explorer", "explorer-size", "File Explorer Font Size", "Sidebar file and folder labels."),
-      fontRow("explorer", "explorer-font", "File Explorer Font"),
+      fontMatrix(),
       row(
         "explorer-hidden",
         "Show Hidden Files",
@@ -84,10 +125,6 @@ export const generalPage: SettingsPage = {
           deps.onSettingsChange({ ...deps.getSettings(), showHiddenFiles: checked }),
         ),
       ),
-      sizeRow("main", "main-text-size", "Editor Font Size", "Main editor and its reading view."),
-      fontRow("main", "main-font", "Editor Font"),
-      sizeRow("sub", "sub-text-size", "Sub Editor Font Size", "Second panel editor and reading view when split is open."),
-      fontRow("sub", "sub-font", "Sub Editor Font"),
       caption("Performance"),
       row("large-folders", "Large folders", "In folders with 2,000 or more notes, check the folder every 10 seconds instead of 3. Open files are still checked every 3 seconds.", segmented("Large folders", [{ value: "auto", label: "Automatic" }, { value: "off", label: "Off" }], settings.performance.largeFolders, value => deps.onSettingsChange({ ...deps.getSettings(), performance: { largeFolders: value } }))),
       row("review-track", "Review queue", "List notes that an AI tool or another app changed, until you mark them reviewed. BugText keeps a copy of each reviewed version in its settings folder.",

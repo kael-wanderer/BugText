@@ -112,6 +112,26 @@ it("shows rail subitems in order", () => {
   ]);
 });
 
+it("lists AI sub-pages in their own navigation, shown only on the AI page", () => {
+  document.body.replaceChildren();
+  for (const id of ["settings-rail", "settings-pane", "ab-settings"]) {
+    const el = document.createElement("div");
+    el.id = id;
+    document.body.append(el);
+  }
+  const screen = createSettingsScreen(deps, [aiPage]);
+  screen.open("ai");
+  const rail = document.getElementById("settings-rail")!;
+  const subNav = rail.querySelector<HTMLElement>(".st-subnav")!;
+  expect(rail.querySelector(".st-nav .st-sub-nav")).toBeNull();
+  expect(subNav.hidden).toBe(false);
+  expect(document.body.classList.contains("settings-ai-sub")).toBe(true);
+  screen.open("general");
+  expect(subNav.hidden).toBe(true);
+  screen.close();
+  expect(document.body.classList.contains("settings-ai-sub")).toBe(false);
+});
+
 it("puts every feature control on the shared control grid", () => {
   const host = document.createElement("div");
   renderUseFor(host, deps);

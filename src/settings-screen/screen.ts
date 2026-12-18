@@ -158,7 +158,7 @@ export function createSettingsScreen(
   searchBox.innerHTML = SEARCH_ICON;
   const searchInput = document.createElement("input");
   searchInput.type = "search";
-  searchInput.placeholder = "Search";
+  searchInput.placeholder = "Search all settings";
   searchInput.spellcheck = false;
   searchInput.setAttribute("aria-label", "Search settings");
   searchBox.append(searchInput);
@@ -166,6 +166,12 @@ export function createSettingsScreen(
   const nav = document.createElement("nav");
   nav.className = "st-nav";
   nav.setAttribute("aria-label", "Settings pages");
+  // AI's sub-pages get their own list, shown beside the AI page, so the page
+  // categories can run in one horizontal row.
+  const subNav = document.createElement("nav");
+  subNav.className = "st-subnav";
+  subNav.setAttribute("aria-label", "AI settings pages");
+  subNav.hidden = true;
   const navButtons = new Map<SettingsPageId, HTMLButtonElement>();
   const subButtons = new Map<AiSubPage, HTMLButtonElement>();
   for (const page of SETTINGS_PAGES) {
@@ -189,7 +195,7 @@ export function createSettingsScreen(
           const heading = document.createElement("div");
           heading.className = "st-nav-caption";
           heading.textContent = section;
-          nav.append(heading);
+          subNav.append(heading);
         }
         const item = document.createElement("button");
         item.type = "button";
@@ -197,7 +203,7 @@ export function createSettingsScreen(
         item.textContent = label;
         item.addEventListener("click", () => showPage("ai", sub));
         subButtons.set(sub, item);
-        nav.append(item);
+        subNav.append(item);
       }
     }
   }
@@ -212,7 +218,13 @@ export function createSettingsScreen(
   back.append(backLabel, backHint);
   back.addEventListener("click", () => close());
 
-  rail.append(title, searchBox, nav, back);
+  rail.append(back, title, nav, searchBox, subNav);
+  // The page starts under the header, whose height changes as categories wrap.
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => {
+      if (rail.offsetHeight) document.documentElement.style.setProperty("--st-head-h", `${rail.offsetHeight}px`);
+    }).observe(rail);
+  }
 
   searchInput.addEventListener("input", () => {
     query = searchInput.value;
@@ -322,6 +334,8 @@ export function createSettingsScreen(
       if (!searching && id === lastPage) b.setAttribute("aria-current", "page");
       else b.removeAttribute("aria-current");
     }
+    subNav.hidden = searching || lastPage !== "ai";
+    document.body.classList.toggle("settings-ai-sub", !subNav.hidden);
     for (const [sub, b] of subButtons) {
       if (!searching && lastPage === "ai" && lastSub === sub)
         b.setAttribute("aria-current", "page");
@@ -353,6 +367,7 @@ export function createSettingsScreen(
   function setOpen(next: boolean): void {
     open = next;
     document.body.classList.toggle("settings-active", next);
+    if (!next) document.body.classList.remove("settings-ai-sub");
     rail.hidden = !next;
     pane.hidden = !next;
     gear?.classList.toggle("active", next);
