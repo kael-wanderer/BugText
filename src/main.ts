@@ -1209,8 +1209,9 @@ const handlers = {
     const target = lastMarkdownFocus;
     const note = target && tabIn(target.windowId, target.tabId);
     const noteDir = note?.path && folder && (note.path.startsWith(`${folder}/`)) ? parentPath(note.path) : null;
+    const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     void import("./pdf-annotations/export-sheet").then(({ showAnnotationExport }) => showAnnotationExport({
-      items, title, path, folder: inFolder ? folder : null, newDir: pdfDir, noteDir,
+      returnFocus, items, title, path, folder: inFolder ? folder : null, newDir: pdfDir, noteDir,
       initialName: `${basename(path).replace(/\.pdf$/i, "")} — notes.md`,
       run: async (destination, name, content) => {
         if (destination === "copy") { await writeClipboardText(content); return; }

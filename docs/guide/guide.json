@@ -8,7 +8,7 @@
       "pages": [
         { "slug": "start-here/what-is-bugtext", "title": "What is BugText?", "summary": "A one-minute tour: a fast Mac editor for Markdown notes, PDFs and code, with AI that stays under your control." },
         { "slug": "start-here/install", "title": "Install BugText", "summary": "Drag BugText to Applications, open it past the Not Opened warning, and keep it updated." },
-        { "slug": "start-here/first-five-minutes", "title": "Your first five minutes", "summary": "Open a folder, write a first note with a preview beside it, and find anything with the command palette." }
+        { "slug": "start-here/first-five-minutes", "title": "Your first five minutes", "summary": "Write and save one note, open a folder to search it, and find anything with the command palette." }
       ]
     },
     {

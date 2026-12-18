@@ -41,6 +41,6 @@ export function createAnnotationsPanel(doc: Document, options: { list(): Annotat
   }
   filter.addEventListener("input", refresh);
   all.addEventListener("click", () => { for (const a of filterAnnotations(options.list(), [...selectedColors], filter.value)) { selected.add(a.id); if (a.group) options.list().filter((part) => part.group === a.group).forEach((part) => selected.add(part.id)); } refresh(); });
-  exportButton.addEventListener("click", () => { const items = options.list(); const checked = items.filter((a) => selected.has(a.id)); options.export(checked.length ? checked : items); });
+  exportButton.addEventListener("click", () => { exportButton.focus(); const items = options.list(); const checked = items.filter((a) => selected.has(a.id)); options.export(checked.length ? checked : items); });
   refresh(); return { element, refresh };
 }

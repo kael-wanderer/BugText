@@ -49,7 +49,7 @@ export function createSearchPanel(
     <div class="search-title"><span>SEARCH</span></div>
     <div class="search-input-row">
       <button type="button" class="search-replace-toggle" aria-label="Toggle Replace" aria-expanded="false">▸</button>
-      <input class="search-input" type="text" placeholder="Search in folder…" spellcheck="false" />
+      <input class="search-input" type="text" placeholder="Search in folder…" aria-label="Find in Folder" spellcheck="false" />
       <button type="button" class="search-option" data-option="caseSensitive" title="Match case" aria-label="Match case" aria-pressed="false">Aa</button>
       <button type="button" class="search-option" data-option="wholeWord" title="Match whole word" aria-label="Match whole word" aria-pressed="false">ab</button>
       <button type="button" class="search-option" data-option="regex" title="Use regular expression" aria-label="Use regular expression" aria-pressed="false">.*</button>
@@ -63,6 +63,7 @@ export function createSearchPanel(
     </div>
     <div class="search-progress" hidden></div>
     <div class="search-status"></div>
+    <div class="search-announce" role="status" aria-live="polite" aria-atomic="true"></div>
     <div class="search-notes"></div>
     <div class="search-results"></div>`;
   const input = host.querySelector<HTMLInputElement>(".search-input")!;
@@ -80,6 +81,7 @@ export function createSearchPanel(
   const results = host.querySelector<HTMLElement>(".search-results")!;
   const progress = host.querySelector<HTMLElement>(".search-progress")!;
   const notes = host.querySelector<HTMLElement>(".search-notes")!;
+  const announce = host.querySelector<HTMLElement>(".search-announce")!;
   const previewHost = document.createElement("section"); previewHost.className = "search-preview"; previewHost.hidden = true; host.append(previewHost);
   const preview = createSearchPreview(previewHost, { read: deps.readPreview, open: deps.onOpenHit, openBeside: deps.onOpenBeside });
   let selectedKey = ""; const hitKey = (hit: SearchHit) => `${hit.path}:${hit.page ?? ""}:${hit.line}`;
@@ -150,6 +152,7 @@ export function createSearchPanel(
     const allowed = new Set(filterByGlobs(state.hits.map(hit => hit.relative), include.value, exclude.value));
     for (const hit of state.hits) { if (replaceOpen && !allowed.has(hit.relative)) continue; const list = groups.get(hit.relative); if (list) list.push(hit); else groups.set(hit.relative, [hit]); }
     status.textContent = state.statusFor([...groups.values()].flat());
+    announce.textContent = state.announcementFor([...groups.values()].flat());
     if (!replaceOpen && groups.size) {
       const heading = document.createElement("div"); heading.className = "search-section";
       heading.textContent = "In files"; results.append(heading);
@@ -337,7 +340,7 @@ export function createSearchPanel(
     const current = token;
     const folder = deps.getFolder();
     const query = input.value.trim();
-    state = new SearchRun(); progress.hidden = true; results.replaceChildren(); notes.replaceChildren(); input.removeAttribute("aria-invalid");
+    state = new SearchRun(); announce.textContent = ""; progress.hidden = true; results.replaceChildren(); notes.replaceChildren(); input.removeAttribute("aria-invalid");
     if (query !== lastQuery) { selectedKey = ""; lastOpenedKey = ""; lastQuery = query; collapsed.clear(); }
     fileMatches = { query: "", rows: [], total: 0 };
     if (!folder) { groupValid = false; updateButton(); status.textContent = "Open a folder to search its files."; return; }
