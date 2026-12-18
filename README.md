@@ -108,6 +108,16 @@ npm approve-scripts esbuild fsevents   # one-time: allow native postinstalls
 npm run tauri dev                      # run the desktop app (hot reload)
 ```
 
+Developer checks (all use the tools in `node_modules`; they stop with "Run npm install
+first." when those are missing and never fetch packages through `npx`):
+
+```bash
+npm run test           # vitest, including the menu id parity check
+npm run typecheck      # tsc --noEmit
+npm run build && npm run check:bundle   # startup (entry) chunk must be under 800,000 bytes; lists lazy chunks
+npm run feed-preview [-- <last handed-out build>]   # prints the proposed latest.json; no network, no writes
+```
+
 ### Build a release bundle
 
 ```bash
@@ -127,9 +137,11 @@ notarized, and how to open it with Open Anyway or `xattr -dr com.apple.quarantin
 future Developer ID); Apple Development identities are refused, because their name
 puts the account's email into the signature. The debug runner
 (`scripts/sign-and-run.sh`) uses the same lookup (`scripts/signing-identity.sh`). The macOS
-Keychain ties "Always Allow" on saved API keys to the app's signing certificate; with
-the same certificate on every build, an update keeps access to the keys. An ad-hoc
-signed build is a new app to the Keychain and asks for the login password again.
+Keychain ties "Always Allow" on saved API keys to the exact build: the local certificate
+has no Team ID, so every new build asks once for the login password before reading a
+saved key, even with the same identity. The owner accepted one prompt per update
+(2026-11-23); the identity keeps the signature stable and verifiable, it does not
+remove the prompt. An ad-hoc signed build is a new app to the Keychain as well.
 `BUGTEXT_ALLOW_ADHOC=1 npm run build:app` makes a local ad-hoc build that is not
 handed out.
 
