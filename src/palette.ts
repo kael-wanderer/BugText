@@ -37,6 +37,10 @@ export type PaletteOptions = {
   findInFolder?: (query: string) => void;
   /** Debounce before the content lookup starts, in ms. */
   textDelay?: number;
+  /** A picker (one kind of row) hides the filter row; Tab then stays in the field. */
+  filters?: boolean;
+  label?: string;
+  placeholder?: string;
 };
 
 export type PaletteProvider = () => PaletteItem[];
@@ -98,6 +102,15 @@ export function createPalette(
       <div class="palette-announce" role="status" aria-live="polite"></div>
     </div>`;
   document.body.appendChild(overlay);
+  if (options.label) {
+    overlay.querySelector(".palette-box")!.setAttribute("aria-label", options.label);
+    overlay.querySelector(".palette-input")!.setAttribute("aria-label", options.label);
+  }
+  if (options.placeholder) overlay.querySelector<HTMLInputElement>(".palette-input")!.placeholder = options.placeholder;
+  if (options.filters === false) {
+    overlay.querySelector<HTMLElement>(".palette-filters")!.hidden = true;
+    overlay.querySelector<HTMLElement>(".palette-hint")!.textContent = "↑↓ to move · Enter to choose · Esc to cancel";
+  }
 
   const input = overlay.querySelector<HTMLInputElement>(".palette-input")!;
   const list = overlay.querySelector<HTMLElement>(".palette-list")!;
@@ -443,6 +456,7 @@ export function createPalette(
       run(rows.find((row) => row.key === activeKey));
     } else if (event.key === "Tab") {
       event.preventDefault();
+      if (options.filters === false) return;
       const index = FILTERS.findIndex((entry) => entry.id === filter);
       setFilter(FILTERS[(index + (event.shiftKey ? FILTERS.length - 1 : 1)) % FILTERS.length].id);
     }

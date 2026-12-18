@@ -187,3 +187,21 @@ describe("palette filters and content lookup", () => {
     expect(document.querySelectorAll(".palette-filter[role=radio]")).toHaveLength(4);
   });
 });
+
+describe("palette as a picker", () => {
+  beforeEach(() => { document.body.innerHTML = ""; });
+
+  it("hides the filters, keeps Tab in the field and cancels without running anything", () => {
+    const run = vi.fn();
+    const picker = createPalette(() => [{ id: "a", label: "wiki/Menu.md", kind: "file", run }], { filters: false, label: "Choose a second file" });
+    picker.open();
+    const field = document.querySelector<HTMLInputElement>(".palette-input")!;
+    expect(document.querySelector<HTMLElement>(".palette-filters")!.hidden).toBe(true);
+    expect(document.querySelector(".palette-box")!.getAttribute("aria-label")).toBe("Choose a second file");
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", cancelable: true }));
+    expect(document.querySelectorAll(".palette-row")).toHaveLength(1);
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+    expect(run).not.toHaveBeenCalled();
+    expect(picker.isOpen()).toBe(false);
+  });
+});

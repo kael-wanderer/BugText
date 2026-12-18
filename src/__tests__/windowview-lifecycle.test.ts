@@ -39,3 +39,27 @@ it("puts a status chip after the tab name", () => {
   expect(tabs[1].querySelector(".lifecycle-chip")).toBeNull();
   expect(view.lifecycleHost.classList.contains("lifecycle-bar")).toBe(true);
 });
+
+it("keeps the tab strip, group header and panes as siblings, with labeled view controls", () => {
+  setState({ windows: [{ id: "main", tabs: [{ id: "0", path: "/a.md", name: "a.md", dirty: false }], activeTabId: "0", mode: "split" }], activeWindowId: "main" });
+  const host = document.createElement("div"); document.body.append(host);
+  const onSecondFile = vi.fn(); const onToggleSyncScroll = vi.fn();
+  const handlers = new Proxy({ getTheme: () => "nord", syncScrollEnabled: () => true, onSecondFile, onToggleSyncScroll },
+    { get: (target, key) => (target as any)[key] ?? (() => {}) }) as unknown as WindowHandlers;
+  const view = createWindowView(host, "main", true, handlers);
+  cleanups.push(view.destroy);
+  view.render();
+  const root = host.querySelector(".window")!;
+  const children = [...root.children].map(child => child.className.split(" ")[0]);
+  expect(children.slice(0, 2)).toEqual(["editor-header", "window-status"]);
+  expect(root.querySelector(":scope > .window-panes > .seam")).not.toBeNull();
+  const seam = root.querySelector<HTMLElement>(".seam")!;
+  expect(seam.getAttribute("role")).toBe("separator");
+  expect(seam.tabIndex).toBe(0);
+  const sync = root.querySelector<HTMLButtonElement>(".wt-sync")!;
+  expect(sync.hidden).toBe(false);
+  expect(sync.textContent).toBe("Synced");
+  sync.click(); expect(onToggleSyncScroll).toHaveBeenCalled();
+  root.querySelector<HTMLButtonElement>(".wt-second")!.click(); expect(onSecondFile).toHaveBeenCalled();
+  expect(root.querySelector('[data-mode="split"]')!.getAttribute("aria-pressed")).toBe("true");
+});

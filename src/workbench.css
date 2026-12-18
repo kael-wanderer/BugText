@@ -487,3 +487,190 @@ body #settings-pane {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* ---------- Group header and controls ---------- */
+
+/* The per-group header sits under the tab strip: language and path on the left,
+   quick theme on the right. Cursor and words live in the global status line. */
+.window-status {
+  order: 0;
+  height: var(--pane-head-h);
+  min-height: var(--pane-head-h);
+  padding: 0 16px;
+  gap: 8px;
+  font-size: 13px;
+  background: var(--bg-elev);
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.window-status .ws-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  order: 1;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.window-status .ws-right {
+  order: 2;
+}
+
+.window-status .ws-language {
+  order: 0;
+  color: var(--text);
+}
+
+.window-status > .ws-right .ws-language {
+  order: -1;
+}
+
+.window-toolbar {
+  gap: 4px;
+}
+
+.window-toolbar .wt-group {
+  padding: 2px;
+  gap: 2px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  border: 0;
+  border-radius: 9px;
+}
+
+.window-toolbar .wt-group .wt-btn + .wt-btn {
+  border-left: 0;
+}
+
+.window-toolbar .wt-btn {
+  gap: 6px;
+  width: auto;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 9px;
+  font: 13px var(--font-ui);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.window-toolbar .wt-group .wt-btn {
+  border-radius: 7px;
+}
+
+.window-toolbar .wt-btn:hover:not(:disabled),
+.window-toolbar .wt-btn.active {
+  color: var(--accent);
+  background: var(--tint);
+}
+
+.window-toolbar .wt-icon {
+  border: 0;
+}
+
+.wt-label {
+  white-space: nowrap;
+}
+
+/* Visible 7 px grips for editor/preview and Main/Sub. */
+.window .seam,
+#window-splitter {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 7px;
+  flex: 0 0 7px;
+  margin: 0;
+  background: var(--line);
+  cursor: col-resize;
+}
+
+.window .seam::after,
+#window-splitter::after {
+  position: static;
+  inset: auto;
+  width: 3px;
+  height: 42px;
+  content: "";
+  background: var(--muted);
+  border-radius: 4px;
+  opacity: 0.7;
+}
+
+.window .seam:hover::after,
+.window .seam:focus-visible::after,
+#window-splitter:hover::after,
+#window-splitter:focus-visible::after,
+body.resizing-panes .window .seam::after {
+  background: var(--accent);
+  opacity: 1;
+}
+
+#window-splitter:hover {
+  background: var(--line);
+}
+
+.window-mode-editor .seam,
+.window-mode-preview .seam,
+body.focus-active .seam {
+  display: none;
+}
+
+.window .seam:focus-visible,
+#window-splitter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 0;
+}
+
+.window + .window {
+  border-left: 0;
+}
+
+/* Readable prose: the preview column stays near 800 px, centred. */
+body:not([data-wrap="guide"]) .window .pane-preview .doc {
+  max-width: 800px;
+  margin-inline: auto;
+}
+
+.window .pane-preview .doc pre {
+  overflow-x: auto;
+}
+
+/* A single editor pane centres its writing column. */
+.window-mode-editor .pane-editor .cm-scroller {
+  padding-inline: max(0px, calc((100% - 960px) / 2));
+}
+
+@media (max-width: 1100px) {
+  .window-toolbar .wt-label,
+  .preview-zoom-group { display: none; }
+  .window-toolbar .wt-btn { padding: 0 6px; }
+}
+
+.palette-filters[hidden] {
+  display: none;
+}
+
+/* Each group sizes its own controls: two groups side by side get the compact set,
+   and the tabs always keep room to scroll. */
+.window {
+  container-type: inline-size;
+  container-name: group;
+}
+
+.editor-header .tabbar {
+  min-width: 140px;
+}
+
+@container group (max-width: 900px) {
+  .window-toolbar .wt-label,
+  .window-toolbar .preview-zoom-group { display: none; }
+  .window-toolbar .wt-btn { padding: 0 6px; }
+}
+
+@container group (max-width: 620px) {
+  .window-toolbar .wt-second,
+  .window-toolbar .wt-notes,
+  .window-toolbar .wt-sync { display: none; }
+  .window-status .ws-theme { display: none; }
+}

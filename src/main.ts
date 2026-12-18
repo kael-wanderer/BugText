@@ -76,6 +76,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { confirm, message } from "@tauri-apps/plugin-dialog";
 import { initActivityBar, setReviewBadge, setSearchKeyHint, syncSidebarToggle } from "./activitybar";
 import { glyphs } from "./glyphs";
+import { clampRatio, makeDividerAccessible } from "./divider-keys";
 import {
   DEFAULT_AI_SETTINGS_JSON,
   BUILTIN_V1_IDS,
@@ -1184,6 +1185,55 @@ const palette = createPalette(() => [
   },
 });
 
+// "Second file": choose another document to show beside the active one. It goes to the
+// Sub group through the existing openInSub / moveTabToWindow paths, so an open tab is
+// moved or focused, never duplicated. Cancel leaves the layout as it was.
+const secondFilePicker = createPalette(secondFileItems, {
+  filters: false,
+  label: "Choose a second file",
+  placeholder: "Choose a file to show beside this one…",
+});
+function secondFileItems(): PaletteItem[] {
+  const folder = getState().folder;
+  const current = activeMeta();
+  const label = (path: string): string => folder && path.startsWith(`${folder}/`) ? relativePath(folder, path) : path;
+  const items: PaletteItem[] = [];
+  const seen = new Set<string>();
+  if (current?.path) seen.add(current.path);
+  for (const pane of getState().windows) {
+    for (const tab of pane.tabs) {
+      if (tab.id === current?.id || (tab.path && seen.has(tab.path))) continue;
+      if (tab.path) seen.add(tab.path);
+      items.push({ id: `tab:${tab.id}`, label: tab.path ? label(tab.path) : tab.name, kind: "file", run: () => void showSecondTab(pane.id, tab.id) });
+    }
+  }
+  if (folder) {
+    for (const relative of fileList) {
+      const path = joinPath(folder, relative);
+      if (seen.has(path)) continue;
+      items.push({ id: `file:${relative}`, label: relative, kind: "file", run: () => void showSecondFile(() => openInSub(path)) });
+    }
+  }
+  return items;
+}
+async function showSecondTab(windowId: string, tabId: string): Promise<void> {
+  if (windowId === "sub") { activateTab("sub", tabId); return; }
+  await showSecondFile(async () => { ensureSubWindow(); await moveTabToWindow(windowId, tabId, "sub"); });
+}
+async function showSecondFile(open: () => Promise<void>): Promise<void> {
+  const before = getState().windows.find(w => w.id === "main")?.mode;
+  const hadSub = Boolean(getWindow("sub"));
+  try { await open(); }
+  catch {
+    showToast("Could not open that file");
+    // A failed open leaves no empty Sub group behind.
+    if (!hadSub && getWindow("sub")?.tabs.length === 0) toggleSub();
+    return;
+  }
+  // The second file takes the place of the preview beside the main document.
+  if (before === "split" && getWindow("sub")) setMode("main", "editor");
+}
+
 // The palette's quick content lookup runs on its own search channel, so it never stops
 // or replaces the Search panel's run, query or replace preview. Read-only, case-insensitive,
 // literal text; regex, PDF pages and replace stay in Find in Folder.
@@ -1261,6 +1311,12 @@ const handlers = {
   onSetMode: (wid: string, m: ViewMode) => setMode(wid, m),
   onToggleLineNumbers: () => toggleLineNumbers(),
   onToggleSub: () => toggleSub(),
+  onSecondFile: () => secondFilePicker.open(),
+  onToggleSyncScroll: () => {
+    currentSettings = { ...currentSettings, syncScroll: !currentSettings.syncScroll };
+    persistCurrentSettings();
+    renderAll();
+  },
   onFocusWindow: (wid: string) => {
     if (getState().activeWindowId !== wid) {
       const tab = getWindow(wid)?.tabs.find(tab => tab.id === getWindow(wid)?.activeTabId);
@@ -3431,6 +3487,22 @@ function addSplitter(): void {
   };
   const onUp = () => { dragging = false; document.removeEventListener("mousemove", onMove); document.removeEventListener("mouseup", onUp); };
   splitter.addEventListener("mousedown", (e) => { e.preventDefault(); dragging = true; document.addEventListener("mousemove", onMove); document.addEventListener("mouseup", onUp); });
+  const setRatio = (ratio: number): void => {
+    ui.splitRatio = clampRatio(ratio);
+    persistUiState();
+    windowsHost.querySelector<HTMLElement>('.window[data-window-id="main"]')!.style.flex = `${ui.splitRatio} 1 0`;
+    windowsHost.querySelector<HTMLElement>('.window[data-window-id="sub"]')!.style.flex = `${1 - ui.splitRatio} 1 0`;
+    requestWindowMeasure();
+  };
+  makeDividerAccessible(splitter, {
+    label: "Resize Main and Sub",
+    get: () => {
+      const total = windowsHost.getBoundingClientRect().width;
+      const main = windowsHost.querySelector<HTMLElement>('.window[data-window-id="main"]')!.getBoundingClientRect().width;
+      return total > 0 ? main / total : 0.5;
+    },
+    set: setRatio,
+  });
 }
 
 function removeSplitter(): void {

@@ -3,6 +3,7 @@ import { isVirtualTab, type TabMeta } from "./tabops";
 import type { LifecycleStatus } from "./lifecycle/model";
 import { lifecycleChip } from "./lifecycle/chip";
 import { revealScroll } from "./tab-reveal";
+import { clampRatio, makeDividerAccessible } from "./divider-keys";
 import { createGraphView } from "./graph/view";
 import { createGraphTab } from "./graph/tab";
 import type { LinkIndex } from "./links/index";
@@ -93,6 +94,9 @@ export type WindowHandlers = WindowViewHooks & {
   onSetMode: (windowId: string, mode: ViewMode) => void;
   onToggleLineNumbers: () => void;
   onToggleSub: () => void;
+  /** Main only: pick another document to show beside this one (the Sub group). */
+  onSecondFile?: () => void;
+  onToggleSyncScroll?: () => void;
   onFocusWindow: (windowId: string) => void;
   onNavigation: (windowId: string) => void;
   onMarkdownFocus?: (windowId: string, tabId: string) => void;
@@ -213,10 +217,12 @@ export function createWindowView(
       <div class="tabbar"></div>
       <div class="window-toolbar">
         <div class="wt-group wt-modes">
-          <button class="wt-btn" data-mode="editor" type="button" title="Editor (⌘E)">${glyphs.editor}</button>
-          <button class="wt-btn" data-mode="preview" type="button" title="Read">${glyphs.read}</button>
-          <button class="wt-btn" data-mode="split" type="button" title="Editor + Preview">${glyphs.split}</button>
+          <button class="wt-btn" data-mode="editor" type="button" title="Editor only (⌘E)" aria-label="Editor only">${glyphs.editor}<span class="wt-label">Single</span></button>
+          <button class="wt-btn" data-mode="preview" type="button" title="Read" aria-label="Read">${glyphs.read}<span class="wt-label">Read</span></button>
+          <button class="wt-btn" data-mode="split" type="button" title="Editor + Preview" aria-label="Editor + Preview">${glyphs.split}<span class="wt-label">Preview</span></button>
         </div>
+        ${isMain ? `<button class="wt-btn wt-second" type="button" title="Show a second file beside this one">Second file</button>` : ""}
+        <button class="wt-btn wt-sync" type="button" title="Scroll the editor and preview together" aria-pressed="false" hidden>Sync off</button>
         <div class="wt-group preview-zoom-group">
           <button class="wt-btn wt-preview-zoom" data-preview-zoom="out" type="button" title="Zoom preview out (⌘−)">−</button>
           <button class="wt-btn wt-preview-reset" data-preview-zoom="reset" type="button" title="Reset preview zoom (⌘0)">100%</button>
@@ -230,6 +236,18 @@ export function createWindowView(
             ? `<button class="wt-btn wt-icon wt-sub" type="button" title="Toggle Sub window">${glyphs.subToggle}</button>`
             : `<button class="wt-btn wt-icon wt-subclose" type="button" title="Close Sub window">${glyphs.subClose}</button>`
         }
+      </div>
+    </div>
+    <div class="window-status">
+      <span class="ws-name"></span>
+      <div class="ws-right">
+        <select class="ws-theme" aria-label="Theme" title="Quick theme"></select>
+        <span class="ws-words">0 words</span>
+        <span class="ws-cursor">Ln 1, Col 1</span>
+        <span class="ws-language">
+          <span class="ws-file-icon"></span>
+          <span class="ws-language-label">Plain text</span>
+        </span>
       </div>
     </div>
     <div class="review-bar" role="region" aria-label="Review" hidden></div>
@@ -259,18 +277,6 @@ export function createWindowView(
         <button type="button" data-find="previous" title="Previous match">↑</button>
         <button type="button" data-find="next" title="Next match">↓</button>
         <button type="button" data-find="close" title="Close">×</button>
-      </div>
-    </div>
-    <div class="window-status">
-      <span class="ws-name"></span>
-      <div class="ws-right">
-        <select class="ws-theme" aria-label="Theme" title="Quick theme"></select>
-        <span class="ws-words">0 words</span>
-        <span class="ws-cursor">Ln 1, Col 1</span>
-        <span class="ws-language">
-          <span class="ws-file-icon"></span>
-          <span class="ws-language-label">Plain text</span>
-        </span>
       </div>
     </div>`;
   host.appendChild(root);
@@ -464,9 +470,25 @@ export function createWindowView(
   }
   root.querySelector(".wt-lines")!.addEventListener("click", () => h.onToggleLineNumbers());
   root.querySelector(".wt-sub")?.addEventListener("click", () => h.onToggleSub());
+  root.querySelector(".wt-second")?.addEventListener("click", () => h.onSecondFile?.());
+  root.querySelector(".wt-sync")?.addEventListener("click", () => h.onToggleSyncScroll?.());
   root.querySelector(".wt-subclose")?.addEventListener("click", () => h.onToggleSub());
 
   const seam = root.querySelector<HTMLElement>(".seam")!;
+  const setSeamRatio = (ratio: number): void => {
+    editorPane.style.flex = `0 0 ${clampRatio(ratio) * 100}%`;
+    previewPane.style.flex = "1 1 0";
+    editor.requestMeasure();
+  };
+  makeDividerAccessible(seam, {
+    label: "Resize editor and preview",
+    get: () => {
+      const width = root.querySelector<HTMLElement>(".window-panes")!.getBoundingClientRect().width;
+      return width > 0 ? editorPane.getBoundingClientRect().width / width : 0.5;
+    },
+    set: setSeamRatio,
+    reset: () => { editorPane.style.flex = ""; previewPane.style.flex = ""; editor.requestMeasure(); },
+  });
   seam.addEventListener("mousedown", (event) => {
     event.preventDefault();
     const panes = root.querySelector<HTMLElement>(".window-panes")!;
@@ -716,7 +738,17 @@ export function createWindowView(
       const mode = btn.dataset.mode as "editor" | "preview" | "split";
       btn.hidden = !modes.includes(mode);
       btn.classList.toggle("active", mode === effectiveMode);
+      btn.setAttribute("aria-pressed", String(mode === effectiveMode));
     });
+    // Sync scroll only means something while the editor and preview sit side by side.
+    const sync = root.querySelector<HTMLButtonElement>(".wt-sync")!;
+    const synced = h.syncScrollEnabled();
+    sync.hidden = effectiveMode !== "split" || !h.onToggleSyncScroll;
+    sync.textContent = synced ? "Synced" : "Sync off";
+    sync.setAttribute("aria-pressed", String(synced));
+    sync.classList.toggle("active", synced);
+    const second = root.querySelector<HTMLButtonElement>(".wt-second");
+    if (second) second.hidden = !active || !h.onSecondFile;
     // A single available mode (PDF) needs no switcher.
     root.querySelector<HTMLElement>(".wt-modes")!.hidden = modes.length < 2;
     // PDFs carry their own zoom controls in the PDF toolbar.
