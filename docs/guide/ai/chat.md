@@ -15,7 +15,7 @@ The AI panel is a chat that already knows what you are looking at. It can read t
 
 ### Start a chat
 
-1. Click the agent button in the activity bar to open the panel. **AI: New chat** (<kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>J</kbd>) starts a fresh conversation.
+1. Click **AI assistant** in the sidebar to open the panel. **AI: New chat** (<kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>J</kbd>) starts a fresh conversation.
 2. The picker at the top chooses the engine and model. It is the same choice as Settings ▸ AI ▸ Use for ▸ Chat.
 3. Type and press <kbd>Return</kbd> to send; <kbd>⇧</kbd> <kbd>Return</kbd> starts a new line. **Cancel** stops a reply.
 

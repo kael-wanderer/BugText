@@ -7,6 +7,10 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 ## [Unreleased]
 
 ### Added
+- Workbench layout: a 48 px title row with a Files button that shows or hides the sidebar, the folder name, **Search files or commands** (⌘K), a "N drafts · Review" chip while recovery drafts wait, and Settings. The sidebar lists its places with names and shortcut hints (Search, Find in Folder, Files, Outline, Source Control, Review, AI assistant, Export). A new sidebar is 17 % of the window, between 212 and 290 px. Under 1100 px labels shorten; under 850 px the sidebar opens over the notes.
+- ⌘K palette: All, Files, Commands and Text filters (<kbd>Tab</kbd> switches). Text lists up to 20 matching lines from the folder; picking one opens the note there with the match selected, and refuses a line that changed since. The last row, Find in Folder, runs the full search. Palette lookups no longer stop a search running in the Search panel.
+- Window toolbar: labeled Single, Read and Preview modes, **Second file** (open another note in Sub, moving it if it is already open), and **Synced** for scroll sync while split. The bars between editor and preview and between Main and Sub are 7 px grips you can focus and move with the arrow keys, Home and End; <kbd>Return</kbd> or a double-click puts them back in the middle.
+- Workbench theme (dark): navy editor and panels with a blue accent.
 - MCP: errors carry a stable code next to the message (for example `conflict`, `stale_revision`, `not_found`, `exists`, `timeout`, `unknown_outcome`). `list_files` pages through large folders with `cursor` / `next_cursor`, `read_note` can read part of a long note with `from_line` and `line_count` (with `total_lines` and the whole note's revision), and `create_note` returns the new note's revision. Tool descriptions state absolute paths, the allowed extensions and the 1 MB limit. The MCP guide page has a section for agent authors.
 - Coding CLI run summary: deleted files are listed, and changed files the review queue does not track (such as `.txt`) are marked "not in review queue" so you can check them by hand.
 - Accessibility: the Search field is named "Find in Folder", and a screen reader hears the final result once ("12 matches in 4 files", "No matches", "Stopped at 500 matches — refine the search") instead of every progress update. A search where some PDFs could not be read says so instead of reporting zero matches.
@@ -90,6 +94,8 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
   and Later; discarded drafts can be brought back for seven days or undone from a toast.
 
 ### Changed
+- Settings: the pages are a row at the top with Back, the title and a search across every page; pages are centred up to 1150 px. AI's own pages are listed on the left of the AI page. General shows App, File Explorer, Editor and Sub Editor fonts in one table of font and size. Settings opens from the title row instead of the activity bar.
+- Each pane's path and file-type line now sits under its tab strip, and the preview text is set in a column about 800 px wide.
 - The coding CLI run summary's link to the review queue reads "Open review queue", because it opens the whole queue.
 - User guide: "Your first five minutes" starts with writing and saving one note, then searching a folder.
 - The review bar above a queued note is one row: what changed, a change stepper (‹ · "2 of 5" · Next change ›), Show diff, More (Explain changes, Later) and Mark reviewed. Mark reviewed is a fixed blue in every theme, so it reads as the main action in grey-accent themes too. Show diff is hidden when there is no reviewed version, and moves into More when the bar is narrower than 700 px. The More menu works with the arrow keys; Esc closes it and returns focus to the button.

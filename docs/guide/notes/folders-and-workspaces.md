@@ -27,6 +27,12 @@ When you rename or move a note that other notes link to, BugText offers to updat
 
 The **Toggle Sub window** button in the window toolbar adds a second pane, called Sub, beside the Main one. Each pane has its own tabs and view mode. Right-click a tab to split it to the right or move it between panes, pin it, or close others.
 
+To read two notes side by side, click **Second file** in Main's toolbar and pick a note: open tabs come first, then the folder's files. It opens in Sub (moved there if it was already open in Main), and Main switches to the editor if it showed a preview.
+
+Each pane's toolbar switches between **Single** (editor), **Read** and **Preview** (editor and preview side by side). While split, **Synced** scrolls the preview with the editor; click it to turn that off. The bar between two panes can be dragged, or focused with <kbd>Tab</kbd> and moved with the arrow keys; double-click it or press <kbd>Return</kbd> to put it back in the middle.
+
+The **Files** button at the top left shows or hides the sidebar. In a narrow window the sidebar opens over the notes instead of beside them.
+
 ### More windows
 
 **File** ▸ **New Window** (<kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>N</kbd>), or right-click BugText in the Dock, opens another window with its own folder and tabs. **Window** ▸ **Move to Left Half** and **Move to Right Half** tile it on the current screen.

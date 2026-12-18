@@ -38,9 +38,11 @@ BugText remembers the folder, your tabs and where you were in each one for next 
 
 ### Find anything with ⌘K
 
-Press <kbd>⌘</kbd> <kbd>K</kbd>, or click **Go to file or command** in the middle of the title bar, and start typing:
+Press <kbd>⌘</kbd> <kbd>K</kbd>, or click **Search files or commands** in the middle of the title bar, and start typing:
 
 - Part of a file name opens that file. You can also paste a path; add `:42` to open it at line 42.
+- A word inside your notes lists matching lines under **Text**; pick one to open the note there. The last row, **Find in Folder**, runs the full search instead.
+- <kbd>Tab</kbd> switches between All, Files, Commands and Text.
 - Part of a command name runs it, for example `daily` for **Open Daily Note** or `graph` for **Graph: Open Local Graph**.
 
 > [!TIP]

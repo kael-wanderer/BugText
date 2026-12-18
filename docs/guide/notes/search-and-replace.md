@@ -19,7 +19,7 @@ BugText can search one note, every file in the folder (PDFs included), or just t
 
 ### Find in Folder
 
-1. Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>F</kbd> or click Search in the activity bar.
+1. Press <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>F</kbd> or click **Find in Folder** in the sidebar. (**Search** at the top of the sidebar opens the ⌘K palette, which also finds text in notes.)
 2. Type what you are looking for. Use **Aa** for matching case, the whole-word button, and **.\*** for a regular expression.
 3. Files whose name matches come first, under **Files**. Pasting a path, such as `docs/plans/launch.md`, lists that file at the top; press <kbd>Return</kbd> to open it.
 4. Matches inside files follow, grouped by file. Click a line to open the file there with the match selected, or a PDF at that page. Click a file name to open it at its first match, or its arrow to hide its matches.

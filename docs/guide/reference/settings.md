@@ -3,7 +3,7 @@ title: Settings
 summary: What each Settings page controls: General, Editing, Export, Git, Themes, Shortcuts and AI.
 ---
 
-Settings fills the window with seven pages. Open it with <kbd>⌘</kbd> <kbd>,</kbd>, **BugText** ▸ **Settings…** or the gear in the activity bar. The search box at the top jumps to any setting. Changes apply at once, in every window.
+Settings fills the window with seven pages. Open it with <kbd>⌘</kbd> <kbd>,</kbd>, **BugText** ▸ **Settings…** or **Settings** at the right of the title bar. The pages are in a row at the top; the search box beside them searches every page, including the AI pages, and jumps to the setting you pick. On the AI page its own pages (Use for, Actions, Context, Local CLI, API providers, MCP server) are listed on the left. Changes apply at once, in every window.
 
 Leave with <kbd>Esc</kbd>, <kbd>⌘</kbd> <kbd>[</kbd>, the Back button or <kbd>⌘</kbd> <kbd>,</kbd> again. Your tabs, unsaved text and split are exactly as you left them.
 
