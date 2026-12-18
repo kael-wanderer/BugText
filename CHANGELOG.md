@@ -114,6 +114,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Opening a folder with BugText when the app was not running (`open -a BugText <folder>`) opens one window on that folder. Before, an empty window stayed in front of the folder's window.
 - MCP: an agent's edit is refused, and nothing changes, if you type in the note or open it while BugText saves the recovery copy, or if the note changed on disk since the agent read it. An edit with `edits` and a `revision` is refused when the note changed since that revision.
 - MCP: two agents creating the same note at once can no longer both succeed; the second is told the note already exists. This also works on disks without hard links.
 - MCP: when the connection to BugText breaks after an agent sent a change, the change is not sent a second time; the agent is told the outcome is unknown and to read the note again.

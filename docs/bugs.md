@@ -68,7 +68,7 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-060 | 2026-12-12 | MCP / agent notices | Minor | UX/AX/DX review 2026-12-12 | Two same-named notes edited by one agent shared one notice; Undo could revert the first note while its button followed the second | fixed (unreleased) |
 | BUG-061 | 2026-12-18 | Presentation | Minor | VM test of build 280 | Escape pressed within about half a second of starting a presentation was lost while the window animated into full screen | fixed (unreleased) |
 | BUG-062 | 2026-12-18 | Presentation | Minor | VM test of build 280 | After leaving a presentation the editor took no keys (⌘K, Escape) until the window was clicked | fixed (unreleased) |
-| BUG-063 | 2026-12-18 | Open file / folders | Minor | VM test of build 280 | On the very first launch (fresh profile), `open -a BugText <folder>` showed an empty window with "No folder"; the same command with the app running opened the folder | open |
+| BUG-063 | 2026-12-18 | Open file / folders | Minor | VM test of build 280 | On the very first launch (fresh profile), `open -a BugText <folder>` showed an empty window with "No folder"; the same command with the app running opened the folder | fixed (build 283) |
 
 > Delete the example row once real bugs are logged.
 
@@ -648,4 +648,6 @@ Copy this template for each new bug:
   1. With BugText not running and never run before, run `open -a BugText ~/somefolder`.
 - **Expected:** A window on the folder.
 - **Actual:** One window with "No folder". Running the same command again opened the folder in a second window. Seen once; not retried with a launch that is not the first.
-- **Status:** open. Suspect the `Opened` event at cold start arrives before the window registry or the pending-folder handoff is ready (`recent_folders::open_folder_window`).
+- **Cause:** not a lost folder. At a cold launch the folder did open, in a second window (`window-1`) created by the `Opened` event, but the first window from `tauri.conf.json` was created empty and ended up in front of it, 28 points lower. Reproduced on build 282 in a fresh VM: minimizing the empty window showed the folder's window behind it.
+- **Fix:** `recent_folders::FolderHandoff`. The `Opened` event comes before any window exists (logged in the VM: `windows=[]`, then `window-1` and `main` asked 2.7 s later). When a folder arrives before `main` exists or before it has asked for its folder, `main` takes it and no second window is made. A folder that arrives later still opens in its own window. A second folder at launch gets its own window.
+- **Status:** fixed (build 283).

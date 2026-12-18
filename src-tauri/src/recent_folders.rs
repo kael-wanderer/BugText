@@ -1,5 +1,5 @@
 //! Recent folders for the Dock menu, and the folder a new window opens with.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
@@ -9,8 +9,41 @@ pub const DOCK_RECENT_LIMIT: usize = 5;
 #[derive(Default)]
 pub struct RecentFoldersState {
     pub folders: Mutex<Vec<String>>,
-    /// Window label → folder it should open once its webview asks.
-    pub pending: Mutex<HashMap<String, String>>,
+    /// Folders waiting for a window's webview to ask for them.
+    pub pending: Mutex<FolderHandoff>,
+}
+
+/// The folder each window opens with, handed over when its webview asks once at startup.
+#[derive(Default)]
+pub struct FolderHandoff {
+    folders: HashMap<String, String>,
+    asked: HashSet<String>,
+}
+
+impl FolderHandoff {
+    /// Called once by a window's webview at startup.
+    pub fn take(&mut self, label: &str) -> Option<String> {
+        self.asked.insert(label.to_string());
+        self.folders.remove(label)
+    }
+
+    /// Gives `folder` to a window that has not asked yet and has no folder waiting.
+    /// Hands the folder back when that window has already started.
+    pub fn give_to_starting(&mut self, label: &str, folder: String) -> Result<(), String> {
+        if self.asked.contains(label) || self.folders.contains_key(label) {
+            return Err(folder);
+        }
+        self.folders.insert(label.to_string(), folder);
+        Ok(())
+    }
+
+    pub fn reserve(&mut self, label: String, folder: String) {
+        self.folders.insert(label, folder);
+    }
+
+    pub fn cancel(&mut self, label: &str) {
+        self.folders.remove(label);
+    }
 }
 
 /// Keeps the first `DOCK_RECENT_LIMIT` absolute folders that still exist, without repeats.
@@ -83,7 +116,7 @@ pub fn set_recent_folders(state: tauri::State<'_, RecentFoldersState>, folders: 
 
 #[tauri::command]
 pub fn take_window_folder(window: tauri::WebviewWindow, state: tauri::State<'_, RecentFoldersState>) -> Option<String> {
-    state.pending.lock().ok()?.remove(window.label())
+    state.pending.lock().ok()?.take(window.label())
 }
 
 fn same_folder(a: &Path, b: &str) -> bool {
@@ -110,13 +143,25 @@ pub fn open_folder_window(app: &AppHandle, folder: String) {
             return;
         }
     }
+    let state = app.state::<RecentFoldersState>();
+    let Ok(mut pending) = state.pending.lock() else { return };
+    // On a cold launch macOS hands over the folder before the first window (`main`) exists or
+    // while it is still loading: that window opens it, instead of a second window hidden
+    // behind an empty one (BUG-063). Once `main` has asked, a folder gets its own window.
+    let folder = if app.get_webview_window("main").is_some() || app.webview_windows().is_empty() {
+        match pending.give_to_starting("main", folder) {
+            Ok(()) => return,
+            Err(folder) => folder,
+        }
+    } else {
+        folder
+    };
     let label = crate::native_windows::next_window_label(app);
-    if let Ok(mut pending) = app.state::<RecentFoldersState>().pending.lock() {
-        pending.insert(label.clone(), folder);
-    }
+    pending.reserve(label.clone(), folder);
+    drop(pending);
     if crate::native_windows::create(app, Some(&label)).is_err() {
-        if let Ok(mut pending) = app.state::<RecentFoldersState>().pending.lock() {
-            pending.remove(&label);
+        if let Ok(mut pending) = state.pending.lock() {
+            pending.cancel(&label);
         }
     }
 }
@@ -124,6 +169,37 @@ pub fn open_folder_window(app: &AppHandle, folder: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_starting_window_takes_the_opened_folder() {
+        let mut handoff = FolderHandoff::default();
+        assert_eq!(handoff.give_to_starting("main", "/notes".into()), Ok(()));
+        assert_eq!(handoff.take("main"), Some("/notes".into()));
+    }
+
+    #[test]
+    fn a_started_window_hands_the_folder_back() {
+        let mut handoff = FolderHandoff::default();
+        assert_eq!(handoff.take("main"), None);
+        assert_eq!(handoff.give_to_starting("main", "/notes".into()), Err("/notes".into()));
+        assert_eq!(handoff.take("main"), None);
+    }
+
+    #[test]
+    fn a_second_folder_at_launch_does_not_replace_the_first() {
+        let mut handoff = FolderHandoff::default();
+        assert_eq!(handoff.give_to_starting("main", "/a".into()), Ok(()));
+        assert_eq!(handoff.give_to_starting("main", "/b".into()), Err("/b".into()));
+        assert_eq!(handoff.take("main"), Some("/a".into()));
+    }
+
+    #[test]
+    fn a_cancelled_window_leaves_nothing_waiting() {
+        let mut handoff = FolderHandoff::default();
+        handoff.reserve("window-1".into(), "/a".into());
+        handoff.cancel("window-1");
+        assert_eq!(handoff.take("window-1"), None);
+    }
 
     #[test]
     fn opened_folder_takes_directories_only() {
