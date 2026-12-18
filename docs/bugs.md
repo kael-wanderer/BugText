@@ -68,6 +68,7 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-060 | 2026-12-12 | MCP / agent notices | Minor | UX/AX/DX review 2026-12-12 | Two same-named notes edited by one agent shared one notice; Undo could revert the first note while its button followed the second | fixed (unreleased) |
 | BUG-061 | 2026-12-18 | Presentation | Minor | VM test of build 280 | Escape pressed within about half a second of starting a presentation was lost while the window animated into full screen | fixed (unreleased) |
 | BUG-062 | 2026-12-18 | Presentation | Minor | VM test of build 280 | After leaving a presentation the editor took no keys (⌘K, Escape) until the window was clicked | fixed (unreleased) |
+| BUG-063 | 2026-12-18 | Open file / folders | Minor | VM test of build 280 | On the very first launch (fresh profile), `open -a BugText <folder>` showed an empty window with "No folder"; the same command with the app running opened the folder | open |
 
 > Delete the example row once real bugs are logged.
 
@@ -637,3 +638,14 @@ Copy this template for each new bug:
 - **Expected:** The palette opens.
 - **Actual:** Nothing until the window was clicked; menu shortcuts still worked. Leaving full screen takes the keyboard from the web view.
 - **Status:** fixed (unreleased). Leaving calls `present_refocus`, which focuses the web view during and after the exit animation (not the app, so nothing is brought forward). Checked in the VM.
+
+### BUG-063 — Folder ignored on the very first launch
+
+- **Feature / test case:** `open -a BugText <folder>` (BUG-055 fix)
+- **Severity:** Minor
+- **Environment:** build 280, fresh macOS 27.2.1 VM clone, no BugText settings except `{"mcp":{"enabled":true}}`
+- **Steps to reproduce:**
+  1. With BugText not running and never run before, run `open -a BugText ~/somefolder`.
+- **Expected:** A window on the folder.
+- **Actual:** One window with "No folder". Running the same command again opened the folder in a second window. Seen once; not retried with a launch that is not the first.
+- **Status:** open. Suspect the `Opened` event at cold start arrives before the window registry or the pending-folder handoff is ready (`recent_folders::open_folder_window`).

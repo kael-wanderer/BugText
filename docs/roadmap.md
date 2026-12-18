@@ -193,12 +193,12 @@ MCP agents (owner decision 2026-12-12, now documented).
 - ✅ MCP search honors `folder` (BUG-059).
 - ✅ Agent Undo notices keyed by full path (BUG-060).
 - ✅ Docs say MCP reaches open tabs as well as open folders.
-- 🔜 Check local tools before tests (`vitest`, project `tsc`, not `npx tsc` from the registry) and print the next feed value from version + build number.
-- 🔜 MCP write conflicts: recheck the tab revision right before applying, create notes with a Rust create-if-absent, honor a supplied `revision` on patch edits.
-- 🔜 Run coverage: after a Local CLI run, say when the folder scan was incomplete, list deletions, and mark `.txt` edits that the review queue does not track.
-- 🔜 MCP schema and errors: encode "edits or text" in the schema, stable error codes, say a timeout means "read again before retrying".
-- 🔜 UX: name the Search field and announce the final count; annotation export shows "First 20 of N lines" and returns focus; "Open review queue" wording on the AI run link; guide starts with "Write one note".
-- 🔜 Later: MCP paging for `list_files` and line-range reads; checks for menu id parity and startup chunk size; archive finished Codex prompts in `docs/plans/`.
+- ✅ Check local tools before tests and typecheck; `npm run feed-preview` prints the next feed value (2026-12-18).
+- ✅ MCP write conflicts: tab text rechecked right before applying, closed notes written only over the expected text, create-if-absent in Rust, `revision` honored on patch edits, no replay of writes (2026-12-18).
+- ✅ Run coverage: incomplete scans, deletions and files outside the review queue shown on the run card (2026-12-18).
+- ✅ MCP schema and errors: stable error codes, "edits or text" in the schema and descriptions (no top-level `oneOf`, which some clients refuse), timeout says read again first (2026-12-18).
+- ✅ UX: Search field named and final count announced; annotation export line count and focus return; "Open review queue"; guide starts with "Write one note" (2026-12-18).
+- ✅ MCP paging for `list_files` and line-range reads; menu id parity test and `npm run check:bundle`; finished prompts moved to `docs/archive/plans/` (2026-12-18).
 - Not now: merge actions and recipes; MCP backlink and property tools.
 
 ### Tier 2 features

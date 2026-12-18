@@ -55,12 +55,24 @@ except loopback HTTP. Changing an address clears its key and cached models.
 Named workspaces are stored in the fixed `<app config dir>/workspaces.json` managed by Rust; every change uses `updateWorkspaces`, which re-reads the file before writing. A native window registry tracks claims, owners and pending workspace windows. Last-session and workspace restores share `restoreLayout`; the `reopen` list tracks secondary workspace windows. On quit, `bugtext://before-quit` requests pending saves and the native shell holds exit for 400 ms.
 
 The MCP bridge runs as `--mcp` on stdio and forwards tool calls over a private
-Unix socket to the running app. Rust confines every path to reported open folders and
-reported open tabs (a tab outside the folders stays reachable while it is open),
-routes requests to the owning native window, and answers file listings; webviews
-read live tabs, snapshot and save edits, and report recent activity. The socket is
-available only while `settings.json` has `mcp.enabled: true`; Settings ▸ AI ▸ MCP
-server also manages terminal client registration.
+Unix socket to the running app. It sends a request again only if it never reached the
+app, or if the tool only reads (`replay_safe`); a broken connection after an
+`update_note` or `create_note` was sent returns `unknown_outcome`. Rust confines every
+path to reported open folders and reported open tabs (a tab outside the folders stays
+reachable while it is open), routes requests to the owning native window, and answers
+file listings one page at a time (`mcp_list.rs`, opaque `cursor` / `next_cursor`).
+Webviews read live tabs (`read_note` can return a line range, `line-range.ts`),
+snapshot and save edits, and report recent activity. An edit to an open tab is applied
+only if the tab's text still matches what the edit was computed from after the
+snapshots are saved. A closed note is written only if the disk still holds that text
+(`mcp_write_note`), and `create_note` creates only if nothing is at the path, by
+hard-linking a full temporary file into place (`mcp_create_note`,
+`files::create_atomic_at`; on disks without hard links an exclusive create claims the
+name first). Every refusal carries a stable code next to its message (`mcp_error.rs`,
+`src/mcp/errors.ts`); `not_found` is given only where a create would be allowed, so a
+refusal never tells whether a path outside the folders exists. The socket is available
+only while `settings.json` has `mcp.enabled: true`; Settings ▸ AI ▸ MCP server also
+manages terminal client registration.
 `codex exec` requires per-tool approval before using MCP tools.
 
 Review queue (`src-tauri/src/review_model.rs`, `review_store.rs`, `src/review/`): Rust alone
@@ -78,7 +90,12 @@ note creation) call a hook before and after the write, so a write BugText makes 
 counts as the owner's: the reviewed version moves only if the note was Reviewed before
 the save, and a change on disk that no scan has seen yet is recorded first. The hook
 swallows every error and never blocks a save; the store writes its own files with
-`write_atomic_raw` so it never re-enters the hook. MCP saves and coding CLI runs leave a
+`write_atomic_raw` so it never re-enters the hook. A coding CLI run's summary card compares
+before/after `FolderScan` values (`ai/run-summary.ts`: `state`, `failed`, `listed`,
+`complete`); `diffScans` leaves out files either scan could not check and returns nothing
+when a listing failed, and the card then says the list may be incomplete. Deleted files are
+listed; changed files `isReviewTracked` rejects (such as `.txt`) are marked "not in review
+queue". Its link to the unfiltered queue says "Open review queue". MCP saves and coding CLI runs leave a
 route hint (`review_expect`, kept 60 s) so their writes are labelled MCP or AI panel
 run instead of owner; scans pause while a CLI run is active (at most 15 minutes). Line
 counts are computed outside the lock with a 50 ms diff deadline; the hook stays idle
@@ -204,7 +221,8 @@ untouched. The General page's app-icon carousel sets the macOS Dock icon at runt
 regenerates the icon assets from the local-only `docs/design/logo-concepts/`.
 
 Keyboard shortcuts are fully customizable. `keymap.ts` is the command registry
-(ids match the native menu item ids in `menu.rs`); overrides persist in
+(ids match the native menu item ids in `menu.rs`; `menu-parity.test.ts` fails on a
+difference outside its short allow-list); overrides persist in
 `settings.json` under `keymap`. The Settings **Shortcuts** page (also View ▸
 Keyboard Shortcuts) lists every command grouped by category with record / reset /
 Restore Defaults. Menu-scoped accelerators are pushed to the native menu at
@@ -295,7 +313,7 @@ Empty-state builders live in `src/empty-states/`. `FRESH_SETTINGS_JSON` sets `on
 
 Workspace refreshes use a single-flight runner. Open tabs are checked every 3 seconds; automatic large-folder mode starts at 2,000 Markdown notes or the walk cap, ends below 1,800, and checks the folder every 10 seconds while focused. Unfocused large windows skip folder walks until focus. Link scans return deltas, `read_file_bytes` transfers raw bytes, and performance diagnostics remain in memory only.
 
-Outside Replace, the Search panel is a list to act on (`search.ts`). A Files group (`search-files.ts`, ranked by `file-rank.ts` like the ⌘K palette, at most 5) comes from the in-memory file list as soon as a query runs, before the content search answers. One click or Enter opens a row: a file through `read_file` confined to the folder (so a pasted path the scan left out still opens only inside it), a content hit at its line as it is now (`resolveHitLine`, refusing a hit that moved) with the match selected (`line-match.ts`). Arrow keys move a selection that survives later results; the last opened row is marked. Binary files skipped by the content search are not reported. Right-click offers Open, Open to the Side, reveal and copy-path actions; a file's ▸ (or ←/→) collapses its hits. Search and the palette's file list walk the folder with `walk_search_files` (the `ignore` crate): `.gitignore`, `.git/info/exclude` and `.ignore` count only inside a git repository, and `node_modules`, `__pycache__` and dot-entries are always left out. The link index and MCP file list keep the plain walk.
+Outside Replace, the Search panel is a list to act on (`search.ts`). A Files group (`search-files.ts`, ranked by `file-rank.ts` like the ⌘K palette, at most 5) comes from the in-memory file list as soon as a query runs, before the content search answers. One click or Enter opens a row: a file through `read_file` confined to the folder (so a pasted path the scan left out still opens only inside it), a content hit at its line as it is now (`resolveHitLine`, refusing a hit that moved) with the match selected (`line-match.ts`). Arrow keys move a selection that survives later results; the last opened row is marked. Binary files skipped by the content search are not reported. Right-click offers Open, Open to the Side, reveal and copy-path actions; a file's ▸ (or ←/→) collapses its hits. Search and the palette's file list walk the folder with `walk_search_files` (the `ignore` crate): `.gitignore`, `.git/info/exclude` and `.ignore` count only inside a git repository, and `node_modules`, `__pycache__` and dot-entries are always left out. The link index and MCP file list keep the plain walk. A visually hidden polite live region (`.search-announce`) carries one summary per finished or stopped search (`SearchRun.announcementFor`): match and file counts, the 500-match cap, and an "Incomplete" note when PDF searches failed. The visible status line keeps updating during the run; errors stay on the assertive alert. The query field is named "Find in Folder".
 
 The Search panel’s Replace row previews folder-wide text changes with include/exclude globs and regex groups. Rust `replace_preview` confines paths and limits previews to 5,000 matches in 1,000 files. Open tabs change as unsaved edits; closed files receive Recovery snapshots and `write_file_atomic` checks. Undo replace checks current contents and applies inverse edits or Recovery-protected atomic writes.
 
@@ -404,7 +422,9 @@ Rebuild steps: see the `vendored-assets` skill.
 PDF annotations are stored in the config directory with revision checks and digest
 re-matching after external moves. Highlights draw beneath the text layer. Copy Quote
 rewrites links when pasted into a Markdown note, `#page` links return to the PDF, and
-the annotations panel exports Markdown to a note or the clipboard.
+the annotations panel exports Markdown to a note or the clipboard. The export sheet
+previews the first 20 lines ("First 20 of N lines" when longer) and returns focus to the
+control that opened it on close.
 
 PDF page organization keeps an undoable page plan in memory and loads its grid,
 PDF inspection and writer on demand. In-place saves check the source digest and
