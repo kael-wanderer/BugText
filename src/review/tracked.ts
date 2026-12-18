@@ -20,3 +20,8 @@ export function relativeTo(folder: string, path: string): string | null {
   if (!clean.startsWith("/") && !/^[A-Za-z]:\//.test(clean)) return clean;
   return clean.startsWith(root + "/") ? clean.slice(root.length + 1) : null;
 }
+
+/** True when the review queue tracks this file's type (and it is not in a hidden folder). */
+export function isReviewTracked(path: string): boolean {
+  return TRACKED.test(path) && !path.replace(/\\/g, "/").split("/").some(part => part.startsWith("."));
+}

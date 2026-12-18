@@ -33,13 +33,42 @@ export function diffFolderState(
   };
 }
 
+export type FolderScan = {
+  state: FolderState;
+  /** Files that were listed but could not be checked. */
+  failed: Set<string>;
+  /** False when the folder listing itself failed (nothing is known). */
+  listed: boolean;
+  /** False when the listing failed or any file could not be checked. */
+  complete: boolean;
+};
+
 /**
- * Snapshot the file mtimes/sizes under `dir` (relative paths → stats), so a
- * later capture can be diffed to find what a CLI agent changed. Best-effort:
- * a failure yields an empty map (no summary).
+ * Compare two scans. Files that could not be checked in either scan are left
+ * out (they would look added or deleted), and `complete` says whether the
+ * list can be trusted to cover every file.
  */
-export async function captureFolderState(dir: string): Promise<FolderState> {
+export function diffScans(
+  before: FolderScan,
+  after: FolderScan,
+): FolderDiff & { complete: boolean } {
+  const skip = new Set([...before.failed, ...after.failed]);
+  const keep = (state: FolderState): FolderState =>
+    new Map([...state].filter(([path]) => !skip.has(path)));
+  const complete = before.complete && after.complete;
+  if (!before.listed || !after.listed)
+    return { added: [], modified: [], deleted: [], complete };
+  return {
+    ...diffFolderState(keep(before.state), keep(after.state)),
+    complete,
+  };
+}
+
+/** Snapshot the file mtimes/sizes under `dir` so a later scan can be diffed. */
+export async function captureFolderState(dir: string): Promise<FolderScan> {
   const state: FolderState = new Map();
+  const failed = new Set<string>();
+  let listed = true;
   try {
     const files = await invoke<string[]>("list_files_recursive", {
       folder: dir,
@@ -51,13 +80,14 @@ export async function captureFolderState(dir: string): Promise<FolderState> {
             path: `${dir}/${rel}`,
           });
           if (stat) state.set(rel, stat);
+          else failed.add(rel);
         } catch {
-          // Skip files that vanish or can't be stat'd.
+          failed.add(rel);
         }
       }),
     );
   } catch {
-    // Best-effort: an empty map yields no summary.
+    listed = false;
   }
-  return state;
+  return { state, failed, listed, complete: listed && failed.size === 0 };
 }
