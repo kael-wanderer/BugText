@@ -4159,3 +4159,7 @@ body.settings-active #review-panel, body.focus-active #review-panel { visibility
 .cm-gutters:hover .cm-foldGutter .cm-gutterElement span,
 .cm-foldGutter .cm-gutterElement span[title="Unfold line"] { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .cm-foldGutter .cm-gutterElement span { transition: none; } }
+
+.ai-run-note { margin: 4px 0 0; color: var(--text-muted, var(--text)); opacity: 0.85; }
+.ai-run-note.warn { opacity: 1; color: color-mix(in srgb, #b26a00 60%, var(--text)); }
+.ai-run-untracked { font-family: inherit; opacity: 0.7; font-size: 11px; }

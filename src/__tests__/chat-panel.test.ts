@@ -4,7 +4,7 @@ import { DEFAULT_AI_SETTINGS } from "../ai/aisettings";
 import { createAIPanel as buildPanel, type AIPanelDeps, type AIPanel } from "../ai/panel";
 import { listConversations, readConversation, writeConversation } from "../ai/conversations";
 import { streamChat } from "../ai/client";
-import { captureFolderState } from "../ai/run-summary";
+import { captureFolderState, type FolderScan } from "../ai/run-summary";
 vi.mock("../ai/client", () => ({
   streamChat: vi.fn(async (_row, _settings, _messages, onChunk) =>
     onChunk("reply"),
@@ -24,7 +24,7 @@ vi.mock("../ai/workspace-index", () => ({
 vi.mock("../ai/edit-review", () => ({ showDiff: vi.fn() }));
 vi.mock("../ai/run-summary", async () => ({
   ...(await vi.importActual("../ai/run-summary")),
-  captureFolderState: vi.fn().mockResolvedValue(new Map()),
+  captureFolderState: vi.fn().mockResolvedValue(scan({})),
 }));
 vi.mock("../ai/conversations", async () => ({
   ...(await vi.importActual("../ai/conversations")),
@@ -33,6 +33,12 @@ vi.mock("../ai/conversations", async () => ({
   writeConversation: vi.fn(async () => {}),
 }));
 vi.mock("@tauri-apps/api/event", () => ({ emit: vi.fn(async () => {}), listen: vi.fn(async () => () => {}) }));
+function scan(files: Record<string, number>, over: Partial<FolderScan> = {}): FolderScan {
+  return {
+    state: new Map(Object.entries(files).map(([path, mtimeMs]) => [path, { mtimeMs, size: 1 }])),
+    failed: new Set(), listed: true, complete: true, ...over,
+  };
+}
 const panels: AIPanel[] = [];
 function createAIPanel(...args: Parameters<typeof buildPanel>) { const panel = buildPanel(...args); panels.push(panel); return panel; }
 afterEach(() => { panels.splice(0).forEach(panel => panel.destroy()); });
@@ -43,7 +49,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(listConversations).mockResolvedValue([]);
   vi.mocked(readConversation).mockReset();
-  vi.mocked(captureFolderState).mockReset().mockResolvedValue(new Map());
+  vi.mocked(captureFolderState).mockReset().mockResolvedValue(scan({}));
   const settings = structuredClone(DEFAULT_AI_SETTINGS);
   settings.uses.chat = {
     engine: { kind: "cli", tool: "claude" },
@@ -164,18 +170,59 @@ it("runs without write permission when no folder is open", async () => {
 });
 it("renders changed file names as text", async () => {
   vi.mocked(captureFolderState)
-    .mockResolvedValueOnce(new Map())
-    .mockResolvedValueOnce(
-      new Map([
-        ["<img onerror>.md", { mtimeMs: 1, size: 1 }],
-        ["b.md", { mtimeMs: 1, size: 1 }],
-      ]),
-    );
+    .mockResolvedValueOnce(scan({}))
+    .mockResolvedValueOnce(scan({ "<img onerror>.md": 1, "b.md": 1 }));
   createAIPanel(root, deps);
   send();
   await vi.waitFor(() => expect(root.textContent).toContain("Changed 2 files"));
   expect(root.textContent).toContain("<img onerror>.md");
   expect(root.querySelector("img")).toBeNull();
+});
+function cardText(): string { return root.querySelector(".ai-run-summary")?.textContent ?? ""; }
+it("says the list may be incomplete when the scan was incomplete, instead of 'nothing changed'", async () => {
+  vi.mocked(captureFolderState)
+    .mockResolvedValueOnce(scan({ "a.md": 1 }))
+    .mockResolvedValueOnce(scan({}, { listed: false, complete: false }));
+  createAIPanel(root, deps);
+  send();
+  await vi.waitFor(() => expect(root.querySelector(".ai-run-summary")).not.toBeNull());
+  expect(cardText()).toContain("Couldn't check every file in the folder, so this list may be incomplete");
+  expect(cardText()).not.toContain("Changed");
+  expect(root.querySelector(".ai-run-file")).toBeNull();
+});
+it("keeps the incomplete notice next to the files it did find", async () => {
+  vi.mocked(captureFolderState)
+    .mockResolvedValueOnce(scan({}))
+    .mockResolvedValueOnce(scan({ "b.md": 1 }, { failed: new Set(["x"]), complete: false }));
+  createAIPanel(root, deps);
+  send();
+  await vi.waitFor(() => expect(cardText()).toContain("Changed 1 file"));
+  expect(cardText()).toContain("may be incomplete");
+});
+it("lists deleted files and marks files the review queue does not track", async () => {
+  vi.mocked(captureFolderState)
+    .mockResolvedValueOnce(scan({ "gone.md": 1, "x.txt": 1 }))
+    .mockResolvedValueOnce(scan({ "x.txt": 2, "new.md": 1, "new.csv": 1 }));
+  createAIPanel(root, deps);
+  send();
+  await vi.waitFor(() => expect(cardText()).toContain("Changed 4 files"));
+  const rows = [...root.querySelectorAll(".ai-run-file")].map(r => r.textContent);
+  expect(rows).toContain("− gone.md");
+  expect(rows.find(r => r?.includes("x.txt"))).toContain("not in review queue");
+  expect(rows.find(r => r?.includes("new.csv"))).toContain("not in review queue");
+  expect(rows.find(r => r?.includes("new.md"))).not.toContain("not in review queue");
+  expect(cardText()).toContain("Check files marked");
+});
+it("labels the run link Open review queue", async () => {
+  deps.onReviewChanges = vi.fn();
+  deps.reviewQueued = () => 1;
+  vi.mocked(captureFolderState)
+    .mockResolvedValueOnce(scan({}))
+    .mockResolvedValueOnce(scan({ "a.md": 1 }));
+  createAIPanel(root, deps);
+  send();
+  await vi.waitFor(() => expect(root.querySelector(".ai-run-review")).not.toBeNull());
+  expect(root.querySelector(".ai-run-review")?.textContent).toBe("Open review queue");
 });
 it("preserves the input when settings render again", () => {
   const panel = createAIPanel(root, deps);
@@ -212,8 +259,8 @@ it("checks changed open files after a cancelled run", async () => {
     checkTab: check,
   };
   vi.mocked(captureFolderState)
-    .mockResolvedValueOnce(new Map())
-    .mockResolvedValueOnce(new Map([["a.md", { mtimeMs: 1, size: 1 }]]));
+    .mockResolvedValueOnce(scan({}))
+    .mockResolvedValueOnce(scan({ "a.md": 1 }));
   vi.mocked(streamChat).mockRejectedValueOnce(
     new DOMException("cancelled", "AbortError"),
   );

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { diffFolderState, type FolderState } from "../ai/run-summary";
+import { diffFolderState, diffScans, type FolderScan, type FolderState } from "../ai/run-summary";
 
 function state(entries: Record<string, [number, number]>): FolderState {
   return new Map(
@@ -32,5 +32,27 @@ describe("diffFolderState", () => {
       modified: [],
       deleted: [],
     });
+  });
+});
+
+function scan(entries: Record<string, [number, number]>, over: Partial<FolderScan> = {}): FolderScan {
+  return { state: state(entries), failed: new Set(), listed: true, complete: true, ...over };
+}
+
+describe("diffScans", () => {
+  it("is complete when both scans are", () => {
+    const d = diffScans(scan({ "a.md": [1, 1] }), scan({ "a.md": [2, 1], "b.md": [1, 1] }));
+    expect(d).toEqual({ added: ["b.md"], modified: ["a.md"], deleted: [], complete: true });
+  });
+  it("a failed listing reports nothing and is incomplete, not all deleted or added", () => {
+    const before = scan({ "a.md": [1, 1] });
+    const failed = scan({}, { listed: false, complete: false });
+    expect(diffScans(before, failed)).toEqual({ added: [], modified: [], deleted: [], complete: false });
+    expect(diffScans(failed, before)).toEqual({ added: [], modified: [], deleted: [], complete: false });
+  });
+  it("leaves out files that could not be checked and marks the result incomplete", () => {
+    const before = scan({ "a.md": [1, 1] });
+    const after = scan({}, { failed: new Set(["a.md"]), complete: false });
+    expect(diffScans(before, after)).toEqual({ added: [], modified: [], deleted: [], complete: false });
   });
 });

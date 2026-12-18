@@ -1,3 +1,4 @@
+import { isReviewTracked } from "../review/tracked";
 import { showToast } from "../toast";
 import { pickExcerpts } from "./superseded";
 import { isContextExcluded, exclusionMessage, relativeContextPath } from "./context-exclude";
@@ -22,9 +23,9 @@ import { showDiff } from "./edit-review";
 import type { EditBinding } from "./edit-binding";
 import {
   captureFolderState,
-  diffFolderState,
+  diffScans,
   type FolderDiff,
-  type FolderState,
+  type FolderScan,
 } from "./run-summary";
 import {
   beforeAgentRun,
@@ -432,38 +433,53 @@ export function createAIPanel(
     );
     return actions;
   }
-  function changedCard(folder: string, diff: FolderDiff, scanned?: void | Promise<void>): void {
+  function changedCard(folder: string, diff: FolderDiff, complete: boolean, scanned?: void | Promise<void>): void {
     const total =
       diff.added.length + diff.modified.length + diff.deleted.length;
-    if (!total) return;
+    if (!total && complete) return;
     const card = element("div", "ai-run-summary");
-    card.append(
-      element(
-        "strong",
-        "ai-run-summary-title",
-        `Changed ${total} file${total === 1 ? "" : "s"}`,
-      ),
-    );
+    if (total)
+      card.append(
+        element(
+          "strong",
+          "ai-run-summary-title",
+          `Changed ${total} file${total === 1 ? "" : "s"}`,
+        ),
+      );
+    if (!complete)
+      card.append(
+        element(
+          "p",
+          "ai-run-note warn",
+          "Couldn't check every file in the folder, so this list may be incomplete.",
+        ),
+      );
+    let untracked = false;
     for (const [kind, paths] of [
       ["added", diff.added],
       ["modified", diff.modified],
       ["deleted", diff.deleted],
     ] as const)
       for (const path of paths) {
+        const skipped = !isReviewTracked(path);
+        if (skipped) untracked = true;
         const file = button(
           `${kind === "added" ? "+" : kind === "deleted" ? "−" : "~"} ${path}`,
           () => deps.onOpenChangedFile(folder, path),
           `ai-run-file ${kind}`,
         );
+        if (skipped) file.append(element("span", "ai-run-untracked", " · not in review queue"));
         file.disabled = kind === "deleted";
         card.append(file);
       }
+    if (untracked)
+      card.append(element("p", "ai-run-note", "Check files marked \"not in review queue\" by hand."));
     messagesElement.append(card);
     // Offered only once the run's changes are in the review queue.
     if (deps.onReviewChanges && deps.reviewQueued) {
       void Promise.resolve(scanned).then(() => {
         if (!deps.reviewQueued?.()) return;
-        card.append(button("Review changes", () => deps.onReviewChanges?.(), "ai-run-review"));
+        card.append(button("Open review queue", () => deps.onReviewChanges?.(), "ai-run-review"));
       }).catch(() => {});
     }
   }
@@ -515,7 +531,7 @@ export function createAIPanel(
       row.engine.tool !== "pi" &&
       workingDir !== null;
     const runDir = write ? workingDir : null;
-    let before: FolderState | null = null;
+    let before: FolderScan | null = null;
     let reply = "";
     let retrieved: RetrievedChunk[] = [];
     let contextSent: ContextSent = { excerpts: [], files: [], trimmed: 0 };
@@ -673,11 +689,11 @@ export function createAIPanel(
         if (runDir && before) {
           try {
             const after = await captureFolderState(runDir);
-            const diff = diffFolderState(before, after);
+            const diff = diffScans(before, after);
             workspaceIndex.reset();
             const scanned = deps.onRunChanged?.(runDir, [...diff.added, ...diff.modified]);
             before = null;
-            changedCard(runDir, diff, scanned);
+            changedCard(runDir, diff, diff.complete, scanned);
             await afterAgentRun(
               [...diff.added, ...diff.modified, ...diff.deleted].map(
                 (path) => `${runDir.replace(/\/$/, "")}/${path}`,

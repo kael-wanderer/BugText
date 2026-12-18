@@ -46,7 +46,7 @@ Each reply offers **Copy**, **Insert at cursor**, **Replace selection…** and *
 
 ### Let a coding agent work
 
-With a coding CLI as the engine and a folder open, the agent can change files. BugText sandboxes it to the folder and snapshots unsaved tabs first. When it finishes, a card lists every file it added, changed or deleted, with **Review changes**. See [Check what an AI agent changed](../recipes/check-what-ai-changed.md).
+With a coding CLI as the engine and a folder open, the agent can change files. BugText sandboxes it to the folder and snapshots unsaved tabs first. When it finishes, a card lists every file it added, changed or deleted, with **Open review queue**. Files the review queue does not track (for example `.txt`) are marked "not in review queue", so check them by hand. If BugText could not check every file in the folder, the card says the list may be incomplete. See [Check what an AI agent changed](../recipes/check-what-ai-changed.md).
 
 ### Conversations
 
