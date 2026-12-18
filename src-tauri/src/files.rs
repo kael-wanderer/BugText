@@ -732,18 +732,37 @@ pub(crate) fn write_atomic_raw(target: &Path, bytes: &[u8]) -> Result<(), String
 /// included. The file appears complete or not at all: a full temporary sibling
 /// is hard-linked into place, which fails if the name is taken. Ok(false) then.
 pub(crate) fn create_atomic_at(target: &Path, bytes: &[u8]) -> Result<bool, String> {
+    create_atomic_with(target, bytes, |from, to| fs::hard_link(from, to))
+}
+
+/// `create_atomic_at` with the linking step given, so the fallback can be tested.
+/// A disk without hard links (exFAT, some network volumes) claims the name with an
+/// exclusive create instead, then renames the full temporary file over that claim:
+/// still only one creator wins, though the file is briefly empty.
+fn create_atomic_with(
+    target: &Path,
+    bytes: &[u8],
+    link: impl Fn(&Path, &Path) -> std::io::Result<()>,
+) -> Result<bool, String> {
     let ticket = crate::review_store::before_write(target);
     let temporary = write_temporary_sibling(target, bytes, None)?;
-    let linked = fs::hard_link(&temporary, target);
-    let _ = fs::remove_file(&temporary);
-    match linked {
-        Ok(()) => {
-            crate::review_store::after_write(ticket, bytes);
-            Ok(true)
-        }
+    let created = match link(&temporary, target) {
+        Ok(()) => Ok(true),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-        Err(error) => Err(error.to_string()),
+        Err(_) => match fs::OpenOptions::new().write(true).create_new(true).open(target) {
+            Ok(_claim) => fs::rename(&temporary, target).map(|()| true).map_err(|error| {
+                let _ = fs::remove_file(target);
+                error.to_string()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+            Err(error) => Err(error.to_string()),
+        },
+    };
+    let _ = fs::remove_file(&temporary);
+    if created == Ok(true) {
+        crate::review_store::after_write(ticket, bytes);
     }
+    created
 }
 
 /// Writes and syncs a uniquely named hidden sibling of `target`, returning its path.
@@ -955,6 +974,23 @@ fn copy_into_folder_inner(source: String, destination_dir: String) -> Result<Str
 mod atomic_write_tests {
     use super::{save_bytes, save_file, write_file_atomic};
     use std::fs;
+
+    #[test]
+    fn create_without_hard_links_still_creates_once() {
+        use std::path::Path;
+        let dir = std::env::temp_dir().join(format!("bugtext-nolink-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("note.md");
+        let no_links = |_: &Path, _: &Path| Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "no hard links"));
+        assert_eq!(super::create_atomic_with(&target, b"first", no_links), Ok(true));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "first");
+        assert_eq!(super::create_atomic_with(&target, b"second", no_links), Ok(false));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "first");
+        let leftovers = fs::read_dir(&dir).unwrap().filter(|entry| entry.as_ref().unwrap().file_name() != "note.md").count();
+        assert_eq!(leftovers, 0, "no temporary file left behind");
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn atomic_write_replaces_and_leaves_no_temp() {
