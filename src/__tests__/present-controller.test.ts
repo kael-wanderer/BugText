@@ -10,7 +10,7 @@ function deps(patch: Partial<PresentDeps> = {}): PresentDeps {
     host: document.createElement('div'), text: () => '# A\na\n## B\nb\n## C', notePath: () => null, cursorLine: () => 3,
     capture: () => 'place', restore: vi.fn(), isFullscreen: async () => false, setFullscreen: vi.fn(async () => {}),
     appTone: () => 'dark', themeName: () => 'nord', notesSize: () => 20, saveNotesSize: vi.fn(),
-    presenterBounds: () => null, savePresenterBounds: vi.fn(), toast: vi.fn(), ...patch,
+    presenterBounds: () => null, savePresenterBounds: vi.fn(), toast: vi.fn(), catchEscape: vi.fn(async () => {}), ...patch,
   };
 }
 
@@ -76,4 +76,40 @@ it('leaves when Escape is pressed before the stage has loaded', async () => {
   await starting;
   expect(c.active()).toBe(false);
   expect(d.restore).toHaveBeenCalledWith('place');
+});
+
+it('catches Escape natively from the start until it leaves, also after a failed start', async () => {
+  const d = deps(); const c = createPresentController(d);
+  await c.start(false);
+  expect(d.catchEscape).toHaveBeenCalledWith(true);
+  await c.leave();
+  expect(d.catchEscape).toHaveBeenLastCalledWith(false);
+  const failed = deps({ capture: () => { throw new Error('no editor'); } });
+  await createPresentController(failed).start(false);
+  await vi.waitFor(() => expect(failed.catchEscape).toHaveBeenLastCalledWith(false));
+});
+
+it('leaves on a native Escape that came while the window animated into fullscreen', async () => {
+  let enter!: () => void;
+  const d = deps({ setFullscreen: vi.fn((on: boolean) => on ? new Promise<void>((resolve) => { enter = resolve; }) : Promise.resolve()) });
+  const c = createPresentController(d);
+  const starting = c.start(false);
+  await vi.waitFor(() => expect(d.setFullscreen).toHaveBeenCalledWith(true));
+  c.escape();
+  enter();
+  await starting;
+  await vi.waitFor(() => expect(c.active()).toBe(false));
+  expect(d.restore).toHaveBeenCalledWith('place');
+});
+
+it('treats a native Escape like the key: it closes the notes first, then leaves', async () => {
+  const d = deps(); const c = createPresentController(d);
+  await c.start(false);
+  c.go('notes');
+  c.escape();
+  expect(c.active()).toBe(true);
+  c.escape();
+  await vi.waitFor(() => expect(c.active()).toBe(false));
+  c.escape();
+  expect(c.active()).toBe(false);
 });

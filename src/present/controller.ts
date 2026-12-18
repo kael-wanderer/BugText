@@ -26,6 +26,8 @@ export type PresentDeps = {
   presenterBounds(): Rect | null;
   savePresenterBounds(bounds: Rect): void;
   toast(text: string): void;
+  /** macOS: route Escape for this window through `escape()` while on (see `present_keys.rs`). */
+  catchEscape(on: boolean): Promise<void>;
 };
 
 const isRect = (v: unknown): v is Rect => !!v && typeof v === 'object'
@@ -98,6 +100,9 @@ export function createPresentController(deps: PresentDeps) {
       starting.leave = true;
     };
     window.addEventListener('keydown', escapeWhileStarting, true);
+    // The fullscreen animation drops key presses before the page sees them; AppKit
+    // still has them, so Escape comes back through `escape()` from now on.
+    const catching = deps.catchEscape(true).catch(() => {});
     try {
       const first = fromCursor ? slideAtLine(slides, deps.cursorLine()) : 0;
       snapshot = deps.capture();
@@ -112,6 +117,7 @@ export function createPresentController(deps: PresentDeps) {
       });
       document.body.classList.add('presenting');
       void emit(PRESENTING_STARTED, { owner }).catch(() => {});
+      await catching;
       if (!wasFullscreen) await deps.setFullscreen(true).catch(() => {});
       phase = { kind: 'active' };
     } catch {
@@ -121,6 +127,7 @@ export function createPresentController(deps: PresentDeps) {
       stage = null;
       document.body.classList.remove('presenting');
       phase = { kind: 'idle' };
+      void catching.then(() => deps.catchEscape(false)).catch(() => {});
       deps.toast('Could not start the presentation.');
       return;
     } finally {
@@ -140,13 +147,21 @@ export function createPresentController(deps: PresentDeps) {
       const bounds = await invoke<unknown>('close_presenter_window', { owner }).catch(() => null);
       if (isRect(bounds)) deps.savePresenterBounds(bounds);
       stopListening();
+      await deps.catchEscape(false).catch(() => {});
       if (!wasFullscreen) await deps.setFullscreen(false).catch(() => {});
+      void invoke('present_refocus').catch(() => {});
       deps.restore(snapshot);
     } finally { phase = { kind: 'idle' }; }
   }
 
+  /** Escape from AppKit: Leave while starting, else the stage's own Escape action. */
+  function escape(): void {
+    if (phase.kind === 'starting' && !stage) { phase.leave = true; return; }
+    if (phase.kind === 'starting' || phase.kind === 'active') stage?.go('leave');
+  }
+
   return {
-    start, leave,
+    start, leave, escape,
     active: () => stage !== null,
     owner: () => owner,
     go: (action: PresentAction) => stage?.go(action),

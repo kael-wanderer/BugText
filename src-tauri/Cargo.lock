@@ -351,6 +351,7 @@ dependencies = [
 name = "bugtext"
 version = "0.4.0"
 dependencies = [
+ "block2",
  "core-foundation 0.10.1",
  "ignore",
  "keyring",

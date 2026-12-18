@@ -511,10 +511,13 @@ async function present(fromCursor: boolean): Promise<void> {
       presenterBounds: () => currentSettings.presentation.presenterWindow,
       savePresenterBounds: presenterWindow => savePresentation({ presenterWindow }),
       toast: showToast,
+      catchEscape: on => invoke<void>("present_escape_capture", { on }),
     });
   }
   await presentController.start(fromCursor);
 }
+// macOS hands Escape here while presenting: AppKit sees it even mid-fullscreen-animation.
+void listenScoped("bugtext://present-escape", () => presentController?.escape());
 // One presentation per app: another window starting one makes this one leave.
 void listen<{ owner?: unknown }>("bugtext://presenting-started", ({ payload }) => {
   if (presentController?.active() && payload?.owner !== presentController.owner()) void presentController.leave();

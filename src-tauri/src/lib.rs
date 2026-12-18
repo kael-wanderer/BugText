@@ -33,6 +33,7 @@ mod menu;
 mod spell;
 mod native_windows;
 mod presenter;
+mod present_keys;
 mod pdf_drafts;
 mod pdf_annotations;
 mod preview;
@@ -269,6 +270,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             presenter::open_presenter_window,
             presenter::close_presenter_window,
+            present_keys::present_escape_capture,
+            present_keys::present_refocus,
             spell::spell_check,
             spell::spell_suggest,
             spell::spell_ignore,

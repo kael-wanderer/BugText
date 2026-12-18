@@ -66,6 +66,8 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-058 | 2026-12-12 | MCP / Local CLI / Recovery | Major | UX/AX/DX review 2026-12-12 | An agent edit or CLI run went ahead when the "Before … edit" snapshot could not be saved; MCP still answered `snapshot: true` and the throttle skipped the next try | fixed (unreleased) |
 | BUG-059 | 2026-12-12 | MCP / search | Minor | UX/AX/DX review 2026-12-12 | MCP `search` with `folder` ignored the folder and returned notes from sibling folders | fixed (unreleased) |
 | BUG-060 | 2026-12-12 | MCP / agent notices | Minor | UX/AX/DX review 2026-12-12 | Two same-named notes edited by one agent shared one notice; Undo could revert the first note while its button followed the second | fixed (unreleased) |
+| BUG-061 | 2026-12-18 | Presentation | Minor | VM test of build 280 | Escape pressed within about half a second of starting a presentation was lost while the window animated into full screen | fixed (unreleased) |
+| BUG-062 | 2026-12-18 | Presentation | Minor | VM test of build 280 | After leaving a presentation the editor took no keys (⌘K, Escape) until the window was clicked | fixed (unreleased) |
 
 > Delete the example row once real bugs are logged.
 
@@ -610,3 +612,28 @@ Copy this template for each new bug:
 - **Expected:** Two notices, each undoing its own note.
 - **Actual:** Notices were keyed by client and file name, so the second merged into the first: Undo reverted `work/Plan.md` while its availability followed `home/Plan.md`.
 - **Status:** fixed (unreleased). Notices are keyed by client and full path; while names clash the notice shows the parent folder, and the full path is its tooltip. Test: `mcp-notice`.
+
+### BUG-061 — Escape lost while a presentation enters full screen
+
+- **Feature / test case:** Presentation, Leave with Escape
+- **Severity:** Minor
+- **Environment:** build 280, macOS 27.2.1 VM, key presses posted as CGEvents (each held 80 ms)
+- **Steps to reproduce:**
+  1. Open a Markdown note in a window that is not in full screen.
+  2. Press ⇧⌘P, then Escape 0.1–0.5 s later.
+- **Expected:** The presentation leaves.
+- **Actual:** It stayed. An on-screen key log showed no keydown for that Escape at all: macOS drops key presses meant for the window while it animates into full screen. The same presses with the window already in full screen left every time; 0.7 s and later also left. (The 2026-12-11 note "0.3 s works" timed `osmates vm key` calls, which take about 0.9 s each.)
+- **Status:** fixed (unreleased). `present_keys.rs`: while presenting, an AppKit local event monitor sends Escape to the controller before the page, and for the first 2 s a watcher reads the Escape key state and sends a press the monitor missed. 20 of 20 presses at 0.05–0.6 s left in the VM (before: about 1 in 3 at 0.1–0.5 s). Tests: `present-controller` (frontend), `present_keys` (Rust).
+- **Tried and dropped:** simple full screen (no animation): the borderless window took no keys at all.
+
+### BUG-062 — No keys after leaving a presentation
+
+- **Feature / test case:** Presentation, back to the editor
+- **Severity:** Minor
+- **Environment:** build 280, macOS 27.2.1 VM
+- **Steps to reproduce:**
+  1. Present a note, wait 3 s, press Escape.
+  2. Press ⌘K 2 s later.
+- **Expected:** The palette opens.
+- **Actual:** Nothing until the window was clicked; menu shortcuts still worked. Leaving full screen takes the keyboard from the web view.
+- **Status:** fixed (unreleased). Leaving calls `present_refocus`, which focuses the web view during and after the exit animation (not the app, so nothing is brought forward). Checked in the VM.
