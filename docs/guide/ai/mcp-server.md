@@ -28,6 +28,35 @@ The agent can then:
 | `update_note` | Change a note in an open folder or an open tab |
 | `create_note` | Create a new note in an open folder |
 
+## For agent authors
+
+- Paths are absolute. Notes are `.md`, `.markdown` or `.txt` files of at most 1,000,000 bytes (UTF-8).
+- `list_files` lists up to 2,000 notes per folder. When an entry has `truncated: true`, call it again with that entry's `next_cursor` as `cursor` to get the next page.
+- `read_note` returns the whole note and its `total_lines`. For a long note, pass `from_line` (counting from 1) and `line_count`: the reply holds those lines, `next_from_line` (empty at the end) and the `revision` of the whole note.
+- `update_note` takes either `edits` (exact text found once, replaced in order) or `text` with the `revision` from `read_note`. `edits` can carry a `revision` too, and are then refused if the note changed since it was read. If you type in the note while an agent's edit is being applied, the edit is refused and your typing stays.
+- `create_note` creates a note only if nothing is at that path yet, and returns its `revision`.
+
+Every refusal carries a `code` next to the message, so an agent can act on it:
+
+| Code | Means |
+|---|---|
+| `outside_folder` | The path is not in an open folder or open tab, or is hidden. It does not say whether the file exists. |
+| `not_found` | No note at that path inside an open folder |
+| `extension` | Not a `.md`, `.markdown` or `.txt` note |
+| `too_large` | The note, or the result of the edit, is over 1,000,000 bytes |
+| `invalid_args` | A missing or malformed parameter, or a cursor BugText did not make |
+| `out_of_range` | `from_line` is past the end of the note |
+| `edit_failed` | An `old` text was not found, or was found more than once |
+| `stale_revision` | The note changed since the agent read it |
+| `conflict` | The note changed while the edit was being applied; nothing was written |
+| `exists` | `create_note` found something at that path already |
+| `snapshot_failed` | The recovery copy could not be saved, so nothing was changed |
+| `timeout`, `unknown_outcome` | BugText did not answer, or the connection broke after the request was sent |
+| `not_running`, `disabled` | BugText is not running, or agents are turned off in Settings |
+| `failed`, `invalid_reply` | Anything else went wrong; the message says what |
+
+After `timeout` or `unknown_outcome`, a change may or may not have been made. Read the note again before retrying; BugText never sends `update_note` or `create_note` a second time on its own.
+
 ## What it will not do
 
 - Agents reach notes in the folders open in BugText, plus any note open in a tab, even one outside those folders (for example a file you opened from Finder). Close the tab to take that access away. `list_files` and `search` cover the open folders; `get_selection` reads the focused tab.

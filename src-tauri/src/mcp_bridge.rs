@@ -1,3 +1,4 @@
+use crate::mcp_error::{ToolError, DISABLED, TIMEOUT};
 use crate::mcp_protocol::{Forward, Session};
 use serde_json::{json, Value};
 use std::fs;
@@ -12,53 +13,73 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const NOT_RUNNING: &str = "BugText isn't running. Open it and try again.";
-const TURNED_OFF: &str = "MCP is turned off in BugText Settings ▸ AI ▸ MCP server.";
 const INVALID_REPLY: &str = "BugText sent an invalid reply.";
+const OUTCOME_UNKNOWN: &str = "The connection to BugText broke after the request was sent, so the outcome is unknown: the change may or may not have been made. Read the note again before retrying.";
 static REQUEST_ID: AtomicU64 = AtomicU64::new(1);
+
+/// Tools that only read, so sending one twice cannot change a note.
+pub fn replay_safe(tool: &str) -> bool {
+    matches!(tool, "list_files" | "search" | "get_selection" | "read_note")
+}
+
+fn peer_gone(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::ConnectionReset
+            | io::ErrorKind::ConnectionAborted
+            | io::ErrorKind::BrokenPipe
+            | io::ErrorKind::UnexpectedEof
+            | io::ErrorKind::NotConnected
+    )
+}
 
 enum CallError {
     NotRunning,
+    /// Sending failed because the app had closed the connection: nothing was delivered.
+    SendFailed(io::Error),
+    /// The connection broke after the request went out: it may have been carried out.
+    Lost,
     Io(io::Error),
     InvalidReply,
-    App(String),
+    App(ToolError),
 }
 
 impl CallError {
-    fn display(self) -> String {
+    fn into_tool_error(self, tool: &str) -> ToolError {
         match self {
-            Self::NotRunning => NOT_RUNNING.to_string(),
-            Self::Io(error) if matches!(
-                error.kind(),
-                io::ErrorKind::ConnectionReset
-                    | io::ErrorKind::ConnectionAborted
-                    | io::ErrorKind::BrokenPipe
-                    | io::ErrorKind::UnexpectedEof
-            ) => NOT_RUNNING.to_string(),
-            Self::Io(_) => "BugText couldn't complete the request.".to_string(),
-            Self::InvalidReply => INVALID_REPLY.to_string(),
+            Self::NotRunning => ToolError::new("not_running", NOT_RUNNING),
+            Self::SendFailed(error) if peer_gone(&error) => ToolError::new("not_running", NOT_RUNNING),
+            Self::Lost if !replay_safe(tool) => ToolError::new("unknown_outcome", OUTCOME_UNKNOWN),
+            Self::Lost => ToolError::new("not_running", NOT_RUNNING),
+            Self::SendFailed(error) | Self::Io(error) if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {
+                ToolError::from_message(TIMEOUT)
+            }
+            Self::SendFailed(_) | Self::Io(_) => ToolError::new("failed", "BugText couldn't complete the request."),
+            Self::InvalidReply => ToolError::new("invalid_reply", INVALID_REPLY),
             Self::App(error) => error,
         }
     }
 
-    fn should_retry(&self) -> bool {
-        matches!(self, Self::Io(error) if matches!(
-            error.kind(),
-            io::ErrorKind::ConnectionReset
-                | io::ErrorKind::ConnectionAborted
-                | io::ErrorKind::BrokenPipe
-                | io::ErrorKind::UnexpectedEof
-        ))
+    /// A request that never reached the app may be sent again; one that did only if it reads.
+    fn should_retry(&self, tool: &str) -> bool {
+        match self {
+            Self::SendFailed(error) => peer_gone(error),
+            Self::Lost => replay_safe(tool),
+            _ => false,
+        }
     }
 }
 
-fn read_error(error: io::Error) -> CallError { CallError::Io(error) }
+fn read_error(error: io::Error) -> CallError {
+    if peer_gone(&error) { CallError::Lost } else { CallError::Io(error) }
+}
 
 fn connect_failure(config_dir: &Path) -> CallError {
     let settings = fs::read_to_string(config_dir.join("settings.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok());
     match settings {
-        Some(settings) if settings.get("mcp").and_then(|mcp| mcp.get("enabled")).and_then(Value::as_bool) != Some(true) => CallError::App(TURNED_OFF.to_string()),
+        Some(settings) if settings.get("mcp").and_then(|mcp| mcp.get("enabled")).and_then(Value::as_bool) != Some(true) => CallError::App(ToolError::from_message(DISABLED)),
         _ => CallError::NotRunning,
     }
 }
@@ -125,13 +146,14 @@ impl SocketForward {
         }
         let stream = self.stream.as_mut().expect("connected stream");
         let id = REQUEST_ID.fetch_add(1, Ordering::Relaxed);
-        let request = json!({"id":id,"client":client,"tool":tool,"args":args});
-        writeln!(stream, "{request}").map_err(CallError::Io)?;
-        stream.flush().map_err(CallError::Io)?;
+        let request = format!("{}\n", json!({"id":id,"client":client,"tool":tool,"args":args}));
+        // One write, so a send that fails because the app hung up delivered nothing.
+        stream.write_all(request.as_bytes()).map_err(CallError::SendFailed)?;
+        stream.flush().map_err(CallError::SendFailed)?;
         let mut line = String::new();
         let bytes = BufReader::new(&mut *stream).read_line(&mut line).map_err(read_error)?;
         if bytes == 0 || line.trim().is_empty() {
-            return Err(CallError::NotRunning);
+            return Err(CallError::Lost);
         }
         let response: Value = serde_json::from_str(&line).map_err(|_| CallError::InvalidReply)?;
         if response.get("id").and_then(Value::as_u64) != Some(id) {
@@ -140,21 +162,26 @@ impl SocketForward {
         if response.get("ok").and_then(Value::as_bool) == Some(true) {
             Ok(response.get("result").cloned().unwrap_or(Value::Null))
         } else {
-            Err(CallError::App(response.get("error").and_then(Value::as_str).unwrap_or("MCP request failed.").to_string()))
+            let message = response.get("error").and_then(Value::as_str).unwrap_or("MCP request failed.");
+            Err(CallError::App(ToolError::from_reply(response.get("code").and_then(Value::as_str), message)))
         }
     }
 }
 
 impl Forward for SocketForward {
-    fn call(&mut self, client: &str, tool: &str, args: Value) -> Result<Value, String> {
-        match self.call_once(client, tool, args.clone()) {
-            Err(error) if error.should_retry() => {
+    fn call(&mut self, client: &str, tool: &str, args: Value) -> Result<Value, ToolError> {
+        let result = match self.call_once(client, tool, args.clone()) {
+            Err(error) if error.should_retry(tool) => {
                 self.stream = None;
-                self.call_once(client, tool, args).map_err(CallError::display)
+                self.call_once(client, tool, args)
             }
-            Err(error) => Err(error.display()),
-            Ok(value) => Ok(value),
-        }
+            other => other,
+        };
+        result.map_err(|error| {
+            // A broken connection is not reused for the next call.
+            if !matches!(error, CallError::App(_)) { self.stream = None; }
+            error.into_tool_error(tool)
+        })
     }
 }
 
@@ -183,7 +210,7 @@ pub fn mcp_bridge_main() -> i32 {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{identifier_from, socket_path, Forward, SocketForward};
+    use super::{identifier_from, replay_safe, socket_path, Forward, SocketForward};
     use serde_json::{json, Value};
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::net::UnixListener;
@@ -203,7 +230,7 @@ mod tests {
         let path = temp_socket("missing");
         let _ = std::fs::remove_file(&path);
         let result = SocketForward::new(path).call("Agent", "read_note", json!({}));
-        assert_eq!(result.unwrap_err(), "BugText isn't running. Open it and try again.");
+        assert_eq!(result.unwrap_err().message, "BugText isn't running. Open it and try again.");
     }
 
     #[test]
@@ -213,7 +240,7 @@ mod tests {
         std::fs::write(config.join("settings.json"), r#"{"mcp":{"enabled":false}}"#).unwrap();
         let result = SocketForward::new(config.join("mcp.sock")).call("Agent", "read_note", json!({}));
         let _ = std::fs::remove_dir_all(config);
-        assert_eq!(result.unwrap_err(), "MCP is turned off in BugText Settings ▸ AI ▸ MCP server.");
+        assert_eq!(result.unwrap_err().message, "MCP is turned off in BugText Settings ▸ AI ▸ MCP server.");
     }
 
     #[test]
@@ -227,7 +254,7 @@ mod tests {
             if let Some(settings) = settings { std::fs::write(config.join("settings.json"), settings).unwrap(); }
             let result = SocketForward::new(config.join("mcp.sock")).call("Agent", "read_note", json!({}));
             let _ = std::fs::remove_dir_all(config);
-            assert_eq!(result.unwrap_err(), "BugText isn't running. Open it and try again.");
+            assert_eq!(result.unwrap_err().message, "BugText isn't running. Open it and try again.");
         }
     }
 
@@ -239,7 +266,7 @@ mod tests {
         drop(_listener);
         let result = SocketForward::new(path.clone()).call("Agent", "read_note", json!({}));
         let _ = std::fs::remove_file(path);
-        assert_eq!(result.unwrap_err(), "BugText isn't running. Open it and try again.");
+        assert_eq!(result.unwrap_err().message, "BugText isn't running. Open it and try again.");
     }
 
     #[test]
@@ -281,7 +308,7 @@ mod tests {
         let result = SocketForward::new(path.clone()).call("Agent", "read_note", json!({}));
         thread.join().unwrap();
         let _ = std::fs::remove_file(path);
-        assert_eq!(result.unwrap_err(), "MCP is turned off in BugText Settings ▸ AI ▸ MCP server.");
+        assert_eq!(result.unwrap_err().message, "MCP is turned off in BugText Settings ▸ AI ▸ MCP server.");
     }
 
     #[test]
@@ -297,7 +324,7 @@ mod tests {
         let result = SocketForward::new(path.clone()).call("Agent", "read_note", json!({}));
         thread.join().unwrap();
         let _ = std::fs::remove_file(path);
-        assert_eq!(result.unwrap_err(), "BugText isn't running. Open it and try again.");
+        assert_eq!(result.unwrap_err().message, "BugText isn't running. Open it and try again.");
     }
 
     #[test]
@@ -314,7 +341,7 @@ mod tests {
         let result = SocketForward::new(path.clone()).call("Agent", "read_note", json!({}));
         thread.join().unwrap();
         let _ = std::fs::remove_file(path);
-        assert_eq!(result.unwrap_err(), "BugText sent an invalid reply.");
+        assert_eq!(result.unwrap_err().message, "BugText sent an invalid reply.");
     }
 
     #[test]
@@ -342,6 +369,68 @@ mod tests {
         assert_eq!(forward.call("Agent", "read_note", json!({})).unwrap(), json!("ok"));
         assert_eq!(thread.join().unwrap(), 2);
         let _ = std::fs::remove_file(path);
+    }
+
+    /// A server that hangs up after reading the first request, then answers on a second connection.
+    fn drop_first_then_answer(path: std::path::PathBuf) -> std::thread::JoinHandle<usize> {
+        let listener = UnixListener::bind(&path).unwrap();
+        std::thread::spawn(move || {
+            let mut received = 0;
+            for attempt in 0..2 {
+                listener.set_nonblocking(attempt == 1).unwrap();
+                let accepted = if attempt == 0 { listener.accept().ok() } else {
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+                    loop {
+                        match listener.accept() {
+                            Ok(pair) => break Some(pair),
+                            Err(_) if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(10)),
+                            Err(_) => break None,
+                        }
+                    }
+                };
+                let Some((stream, _)) = accepted else { break };
+                stream.set_nonblocking(false).unwrap();
+                let mut reader = BufReader::new(stream);
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                received += 1;
+                if attempt == 1 {
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    let mut stream = reader.into_inner();
+                    writeln!(stream, "{}", json!({"id":request["id"],"ok":true,"result":"ok"})).unwrap();
+                }
+            }
+            received
+        })
+    }
+
+    #[test]
+    fn a_read_only_tool_is_retried_once_after_the_connection_drops() {
+        let path = temp_socket("rr");
+        let server = drop_first_then_answer(path.clone());
+        let result = SocketForward::new(path.clone()).call("Agent", "read_note", json!({}));
+        assert_eq!(server.join().unwrap(), 2);
+        let _ = std::fs::remove_file(path);
+        assert_eq!(result.unwrap(), json!("ok"));
+    }
+
+    #[test]
+    fn a_write_is_not_replayed_after_the_request_was_sent() {
+        for tool in ["update_note", "create_note"] {
+            let path = temp_socket("nr");
+            let server = drop_first_then_answer(path.clone());
+            let error = SocketForward::new(path.clone()).call("Agent", tool, json!({})).unwrap_err();
+            assert_eq!(server.join().unwrap(), 1, "{tool} was sent twice");
+            let _ = std::fs::remove_file(path);
+            assert_eq!(error.code, "unknown_outcome");
+            assert!(error.message.contains("Read the note again before retrying"));
+        }
+    }
+
+    #[test]
+    fn only_read_only_tools_may_be_replayed() {
+        for tool in ["list_files", "search", "get_selection", "read_note"] { assert!(replay_safe(tool), "{tool}"); }
+        for tool in ["update_note", "create_note", "anything_new"] { assert!(!replay_safe(tool), "{tool}"); }
     }
 
     #[test]

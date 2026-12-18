@@ -1,7 +1,8 @@
+use crate::mcp_error::ToolError;
 use serde_json::{json, Value};
 
 pub trait Forward {
-    fn call(&mut self, client: &str, tool: &str, args: Value) -> Result<Value, String>;
+    fn call(&mut self, client: &str, tool: &str, args: Value) -> Result<Value, ToolError>;
 }
 
 pub struct Session {
@@ -9,12 +10,12 @@ pub struct Session {
 }
 
 pub const TOOLS: &[(&str, &str)] = &[
-    ("list_files", "Lists reachable text notes and open tabs in BugText."),
-    ("search", "Searches notes in open folders, using live text from open tabs. Pass folder to search only inside it."),
+    ("list_files", "Lists text notes (.md, .markdown, .txt) in the folders open in BugText, and the open tabs. Each folder lists up to 2,000 notes per call: when an entry has truncated true, call again with its next_cursor as cursor for the next page."),
+    ("search", "Searches notes in open folders, using live text from open tabs. Pass folder (an absolute path) to search only inside it."),
     ("get_selection", "Returns the focused tab's current selection and live text."),
-    ("read_note", "Returns a note's live text from BugText, including unsaved typing. Reaches notes in open folders and notes open in a tab."),
-    ("update_note", "Updates a note in an open folder or an open tab, using its live text when open. Refused if BugText cannot save a recovery copy first."),
-    ("create_note", "Creates a new text note inside an open folder in BugText."),
+    ("read_note", "Returns a note's live text from BugText, including unsaved typing, and its revision. Reaches notes in open folders and notes open in a tab. Give an absolute path to a .md, .markdown or .txt note of at most 1,000,000 bytes (UTF-8). For a long note pass from_line (1-based) and line_count: the reply holds those lines, total_lines, next_from_line (null at the end) and the whole note's revision."),
+    ("update_note", "Updates a note in an open folder or an open tab, using its live text when open. Give an absolute path to a .md, .markdown or .txt note; the result must stay at most 1,000,000 bytes (UTF-8). Either edits, or text with revision: edits replace exact text found once (add revision to refuse if the note changed since you read it); text replaces the whole note and needs the revision read_note returned. Refused, with nothing changed, if the note changes while the edit is applied or BugText cannot save a recovery copy first. Errors carry a code; after timeout or unknown_outcome, read the note again before retrying."),
+    ("create_note", "Creates a new text note inside an open folder in BugText and returns its revision. Give an absolute path ending in .md, .markdown or .txt; text at most 1,000,000 bytes (UTF-8). Refused with code exists if anything is already at that path."),
 ];
 
 impl Session {
@@ -57,11 +58,11 @@ impl Session {
                 let called = if TOOLS.iter().any(|(tool, _)| *tool == name) {
                     fwd.call(&self.client, name, args)
                 } else {
-                    Err("Unknown tool.".to_string())
+                    Err(ToolError::new("invalid_args", "Unknown tool."))
                 };
                 match called {
                     Ok(value) => json!({"content":[{"type":"text","text":value.to_string()}],"isError":false}),
-                    Err(error) => json!({"content":[{"type":"text","text":error}],"isError":true}),
+                    Err(error) => json!({"content":[{"type":"text","text":error.to_json().to_string()}],"isError":true}),
                 }
             }
             _ => return Some(encode(json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Method not found"}}))),
@@ -88,30 +89,47 @@ pub fn client_label(raw: Option<&str>) -> String {
     }
 }
 
+const PATH: &str = "Absolute path to a .md, .markdown or .txt note.";
+
 pub fn schema(name: &str) -> Value {
     match name {
-        "list_files" => json!({"type":"object","properties":{"folder":{"type":"string"}}}),
-        "search" => json!({"type":"object","properties":{"query":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":20},"folder":{"type":"string"}},"required":["query"]}),
+        "list_files" => json!({"type":"object","properties":{
+            "folder":{"type":"string","description":"Absolute path of a folder inside an open folder, to list only it."},
+            "cursor":{"type":"string","description":"next_cursor from a truncated entry of an earlier call, to get the next page. Leave out for the first page."}
+        }}),
+        "search" => json!({"type":"object","properties":{"query":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":20},"folder":{"type":"string","description":"Absolute path of a folder inside an open folder."}},"required":["query"]}),
         "get_selection" => json!({"type":"object","properties":{}}),
-        "read_note" => json!({"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}),
-        "update_note" => json!({"type":"object","properties":{"path":{"type":"string"},"edits":{"type":"array","items":{"type":"object","properties":{"old":{"type":"string"},"new":{"type":"string"}},"required":["old","new"]}},"text":{"type":"string"},"revision":{"type":"string"}},"required":["path"]}),
-        "create_note" => json!({"type":"object","properties":{"path":{"type":"string"},"text":{"type":"string"}},"required":["path","text"]}),
+        "read_note" => json!({"type":"object","properties":{
+            "path":{"type":"string","description":PATH},
+            "from_line":{"type":"integer","minimum":1,"description":"First line to return, counting from 1. Leave out to read the whole note."},
+            "line_count":{"type":"integer","minimum":1,"description":"How many lines to return from from_line. Leave out to read to the end."}
+        },"required":["path"]}),
+        // Exactly one of edits or text; text needs revision. Said in words and with
+        // dependentRequired, because some clients refuse a top-level oneOf or anyOf.
+        "update_note" => json!({"type":"object","properties":{
+            "path":{"type":"string","description":PATH},
+            "edits":{"type":"array","minItems":1,"description":"Use instead of text. Each old must appear exactly once; edits apply in order.","items":{"type":"object","properties":{"old":{"type":"string","minLength":1},"new":{"type":"string"}},"required":["old","new"]}},
+            "text":{"type":"string","description":"Use instead of edits: the whole new note. Needs revision."},
+            "revision":{"type":"string","description":"The revision read_note returned. Required with text; optional with edits, where it refuses the edit if the note changed."}
+        },"required":["path"],"dependentRequired":{"text":["revision"]}}),
+        "create_note" => json!({"type":"object","properties":{"path":{"type":"string","description":PATH},"text":{"type":"string"}},"required":["path","text"]}),
         _ => json!({"type":"object","properties":{}}),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{client_label, Forward, Session};
+    use super::{client_label, schema, Forward, Session, TOOLS};
+    use crate::mcp_error::ToolError;
     use serde_json::{json, Value};
 
     struct FakeForward {
-        result: Result<Value, String>,
+        result: Result<Value, ToolError>,
         clients: Vec<String>,
     }
 
     impl Forward for FakeForward {
-        fn call(&mut self, client: &str, _tool: &str, _args: Value) -> Result<Value, String> {
+        fn call(&mut self, client: &str, _tool: &str, _args: Value) -> Result<Value, ToolError> {
             self.clients.push(client.to_string());
             self.result.clone()
         }
@@ -163,11 +181,11 @@ mod tests {
     #[test]
     fn tools_call_error_is_tool_error() {
         let mut session = Session::new();
-        let mut fwd = FakeForward { result: Err("x".into()), clients: vec![] };
+        let mut fwd = FakeForward { result: Err(ToolError::new("failed", "x")), clients: vec![] };
         let response = session.handle(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_note","arguments":{}}}"#, &mut fwd).unwrap();
         let value: Value = serde_json::from_str(&response).unwrap();
         assert_eq!(value["result"]["isError"], true);
-        assert_eq!(value["result"]["content"][0]["text"], "x");
+        assert_eq!(value["result"]["content"][0]["text"], r#"{"code":"failed","error":"x"}"#);
     }
 
     #[test]
@@ -177,6 +195,38 @@ mod tests {
         let response = session.handle(r#"{"jsonrpc":"2.0","id":1,"method":"nope"}"#, &mut fwd).unwrap();
         let value: Value = serde_json::from_str(&response).unwrap();
         assert_eq!(value["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn errors_carry_a_code_next_to_the_message() {
+        let mut session = Session::new();
+        let mut fwd = FakeForward { result: Err(ToolError::new("conflict", "changed")), clients: vec![] };
+        let response = session.handle(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"update_note","arguments":{}}}"#, &mut fwd).unwrap();
+        let value: Value = serde_json::from_str(&response).unwrap();
+        assert_eq!(value["result"]["isError"], true);
+        let text: Value = serde_json::from_str(value["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(text, json!({"code":"conflict","error":"changed"}));
+        let unknown = session.handle(r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"nope","arguments":{}}}"#, &mut fwd).unwrap();
+        assert!(unknown.contains(r#"\"code\":\"invalid_args\""#));
+    }
+
+    #[test]
+    fn schemas_document_paths_limits_and_paging() {
+        let update = schema("update_note");
+        assert_eq!(update["dependentRequired"], json!({"text":["revision"]}));
+        assert!(update.get("oneOf").is_none() && update.get("anyOf").is_none(), "top-level oneOf/anyOf breaks some clients");
+        assert!(update["properties"]["revision"]["description"].as_str().unwrap().contains("edits"));
+        assert_eq!(schema("read_note")["properties"]["from_line"]["minimum"], 1);
+        assert_eq!(schema("read_note")["properties"]["line_count"]["minimum"], 1);
+        assert_eq!(schema("list_files")["properties"]["cursor"]["type"], "string");
+        for tool in ["read_note", "update_note", "create_note"] {
+            let description = TOOLS.iter().find(|(name, _)| *name == tool).unwrap().1;
+            assert!(description.contains("absolute path"), "{tool}");
+            assert!(description.contains(".md, .markdown or .txt"), "{tool}");
+            assert!(description.contains("1,000,000 bytes"), "{tool}");
+            assert!(schema(tool)["properties"]["path"]["description"].as_str().unwrap().contains("Absolute"), "{tool}");
+        }
+        assert!(TOOLS.iter().find(|(name, _)| *name == "update_note").unwrap().1.contains("Either edits, or text with revision"));
     }
 
     #[test]

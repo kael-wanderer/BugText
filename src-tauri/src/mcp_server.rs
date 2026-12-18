@@ -1,4 +1,6 @@
 use crate::mcp_bridge::{config_dir, socket_path};
+use crate::mcp_error::{ToolError, BAD_CURSOR, DISABLED, OUTSIDE, TIMEOUT};
+use crate::mcp_list::{decode_cursor, list_files_from_registry, PAGE};
 use crate::mcp_paths::{check, Access, Roots};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -20,9 +22,6 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, Manager, State};
 
-const DISABLED: &str = "MCP is turned off in BugText Settings ▸ AI ▸ MCP server.";
-const OUTSIDE: &str = "That path is outside the folders open in BugText.";
-const TIMEOUT: &str = "BugText didn't answer in time.";
 static REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -43,14 +42,14 @@ pub struct WindowReport {
 pub struct McpCore {
     pub enabled: bool,
     pub windows: HashMap<String, WindowReport>,
-    pub pending: HashMap<String, Sender<Result<Value, String>>>,
+    pub pending: HashMap<String, Sender<Result<Value, ToolError>>>,
     pub connected: u32,
 }
 
 impl McpCore {
     #[cfg(test)]
     fn dispatch_disabled(&self, _tool: &str, _args: Value) -> WireResponse {
-        WireResponse::error(0, DISABLED)
+        WireResponse::error(0, &ToolError::from_message(DISABLED))
     }
 }
 
@@ -76,11 +75,15 @@ struct WireResponse {
     result: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<String>,
 }
 
 impl WireResponse {
-    fn success(id: u64, result: Value) -> Self { Self { id, ok: true, result: Some(result), error: None } }
-    fn error(id: u64, error: &str) -> Self { Self { id, ok: false, result: None, error: Some(error.to_string()) } }
+    fn success(id: u64, result: Value) -> Self { Self { id, ok: true, result: Some(result), error: None, code: None } }
+    fn error(id: u64, error: &ToolError) -> Self {
+        Self { id, ok: false, result: None, error: Some(error.message.clone()), code: Some(error.code.clone()) }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -202,27 +205,6 @@ fn activity_text(tool: &str, args: &Value, result: &Value) -> String {
     }
 }
 
-pub fn list_files_from_registry(windows: &[(String, WindowReport)], folder: Option<&str>) -> Vec<Value> {
-    let selected_folder = folder.and_then(|path| canonical(Path::new(path)));
-    let mut result = Vec::new();
-    for (label, report) in windows {
-        let Some(root) = report.folder.as_ref().and_then(|root| canonical(root)) else { continue };
-        let list_root = selected_folder.as_ref().filter(|selected| selected.starts_with(&root)).cloned().unwrap_or_else(|| root.clone());
-        if selected_folder.is_some() && !list_root.starts_with(selected_folder.as_ref().unwrap()) { continue; }
-        let mut paths = Vec::new();
-        crate::files::walk_files(&list_root, &list_root, &mut paths);
-        let text_paths: Vec<String> = paths.into_iter().filter(|relative| {
-            let path = list_root.join(relative);
-            crate::mcp_paths::text_ext_ok(&path)
-        }).collect();
-        let truncated = text_paths.len() > 2000;
-        let files: Vec<_> = text_paths.into_iter().take(2000).collect();
-        let open_tabs: Vec<_> = report.open_tabs.iter().map(|tab| json!({"path":tab.path,"dirty":tab.dirty,"active":tab.active})).collect();
-        result.push(json!({"root":list_root.to_string_lossy(),"window":label,"files":files,"openTabs":open_tabs,"truncated":truncated}));
-    }
-    result
-}
-
 fn windows_snapshot(state: &McpState) -> Vec<(String, WindowReport)> {
     let core = state.core.lock().expect("MCP state poisoned");
     let mut windows: Vec<_> = core.windows.iter().map(|(label, report)| (label.clone(), report.clone())).collect();
@@ -286,9 +268,13 @@ pub fn drop_window(state: &McpState, label: &str) {
 }
 
 #[tauri::command]
-pub fn mcp_reply(request_id: String, ok: bool, result: Option<Value>, error: Option<String>, state: State<'_, McpState>) {
+pub fn mcp_reply(request_id: String, ok: bool, result: Option<Value>, error: Option<String>, code: Option<String>, state: State<'_, McpState>) {
     if let Some(reply) = state.core.lock().expect("MCP state poisoned").pending.remove(&request_id) {
-        let _ = reply.send(if ok { Ok(result.unwrap_or(Value::Null)) } else { Err(error.unwrap_or_else(|| "MCP request failed.".to_string())) });
+        let _ = reply.send(if ok {
+            Ok(result.unwrap_or(Value::Null))
+        } else {
+            Err(ToolError::from_reply(code.as_deref(), error.as_deref().unwrap_or("MCP request failed.")))
+        });
     }
 }
 
@@ -390,7 +376,7 @@ fn serve_connection(app: tauri::AppHandle, stream: UnixStream) {
     while reader.read_line(&mut line).unwrap_or(0) > 0 {
         let response = match serde_json::from_str::<SocketRequest>(&line) {
             Ok(request) => dispatch(&app, &state, request),
-            Err(_) => WireResponse::error(0, "Invalid MCP socket request."),
+            Err(_) => WireResponse::error(0, &ToolError::new("invalid_args", "Invalid MCP socket request.")),
         };
         let stream = reader.get_mut();
         if writeln!(stream, "{}", serde_json::to_string(&response).unwrap_or_else(|_| "{}".to_string())).is_err() { break; }
@@ -404,33 +390,27 @@ fn dispatch(app: &tauri::AppHandle, state: &McpState, request: SocketRequest) ->
     let id = request.id;
     let activity_args = request.args.clone();
     let enabled = state.core.lock().expect("MCP state poisoned").enabled;
-    if !enabled { return WireResponse::error(id, DISABLED); }
+    if !enabled { return WireResponse::error(id, &ToolError::from_message(DISABLED)); }
     let windows = windows_snapshot(state);
     let focused = crate::native_windows::focused_window(app).map(|window| window.label().to_string());
     let result = match request.tool.as_str() {
-        "list_files" => {
-            if let Some(folder) = request.args.get("folder").and_then(Value::as_str) {
-                checked_folder(folder, &windows).map(|folder| Value::Array(list_files_from_registry(&windows, Some(folder.to_string_lossy().as_ref()))))
-            } else {
-                Ok(Value::Array(list_files_from_registry(&windows, None)))
-            }
-        }
+        "list_files" => dispatch_list(&windows, &request.args),
         "get_selection" => match focused.as_deref() {
             Some(label) => forward(app, state, label, &request.client, &request.tool, request.args.clone()),
             None => Ok(empty_selection()),
         },
         "search" => dispatch_search(app, state, &windows, &request),
         "read_note" | "update_note" | "create_note" => {
-            let Some(path) = request.args.get("path").and_then(Value::as_str) else { return WireResponse::error(id, "A path is required."); };
-            if !Path::new(path).is_absolute() { return WireResponse::error(id, OUTSIDE); }
+            let Some(path) = request.args.get("path").and_then(Value::as_str) else { return WireResponse::error(id, &ToolError::new("invalid_args", "A path is required.")); };
+            if !Path::new(path).is_absolute() { return WireResponse::error(id, &ToolError::from_message(OUTSIDE)); }
             let roots = Roots {
                 folders: windows.iter().filter_map(|(_, report)| report.folder.clone()).collect(),
                 open_files: windows.iter().flat_map(|(_, report)| report.open_tabs.iter().map(|tab| PathBuf::from(&tab.path))).collect(),
                 config_dir: config_dir(),
             };
             let access = match request.tool.as_str() { "read_note" => Access::Read, "update_note" => Access::Write, _ => Access::Create };
-            checked_note_path(path, &roots, access).and_then(|canonical| {
-                let owner = owner(&canonical, &windows, focused.as_deref()).ok_or_else(|| OUTSIDE.to_string())?;
+            checked_note_path(path, &roots, access).map_err(ToolError::from).and_then(|canonical| {
+                let owner = owner(&canonical, &windows, focused.as_deref()).ok_or_else(|| ToolError::from_message(OUTSIDE))?;
                 let mut args = request.args.clone();
                 args["path"] = Value::String(canonical.to_string_lossy().into_owned());
                 if let Some(reported) = windows.iter().find(|(label, _)| label == &owner)
@@ -441,7 +421,7 @@ fn dispatch(app: &tauri::AppHandle, state: &McpState, request: SocketRequest) ->
                 forward(app, state, &owner, &request.client, &request.tool, args)
             })
         }
-        _ => Err("Unknown tool.".to_string()),
+        _ => Err(ToolError::new("invalid_args", "Unknown tool.")),
     };
     match result {
         Ok(value) => {
@@ -452,8 +432,22 @@ fn dispatch(app: &tauri::AppHandle, state: &McpState, request: SocketRequest) ->
     }
 }
 
-fn dispatch_search(app: &tauri::AppHandle, state: &McpState, windows: &[(String, WindowReport)], request: &SocketRequest) -> Result<Value, String> {
-    let requested_folder = request.args.get("folder").and_then(Value::as_str).map(|path| checked_folder(path, windows)).transpose()?;
+/// `cursor` (from a previous page) wins over `folder`; both go through the same folder check.
+fn dispatch_list(windows: &[(String, WindowReport)], args: &Value) -> Result<Value, ToolError> {
+    let (folder, offset) = match args.get("cursor").and_then(Value::as_str) {
+        Some(cursor) => {
+            let (root, offset) = decode_cursor(cursor).ok_or_else(|| ToolError::from_message(BAD_CURSOR))?;
+            (Some(root), offset)
+        }
+        None => (args.get("folder").and_then(Value::as_str).map(str::to_string), 0),
+    };
+    let folder = folder.map(|folder| checked_folder(&folder, windows)).transpose().map_err(ToolError::from)?;
+    let folder = folder.map(|folder| folder.to_string_lossy().into_owned());
+    Ok(Value::Array(list_files_from_registry(windows, folder.as_deref(), offset, PAGE)))
+}
+
+fn dispatch_search(app: &tauri::AppHandle, state: &McpState, windows: &[(String, WindowReport)], request: &SocketRequest) -> Result<Value, ToolError> {
+    let requested_folder = request.args.get("folder").and_then(Value::as_str).map(|path| checked_folder(path, windows)).transpose().map_err(ToolError::from)?;
     let mut hits = Vec::new();
     for (label, report) in windows {
         let Some(root) = report.folder.as_ref().and_then(|folder| canonical(folder)) else { continue };
@@ -468,19 +462,19 @@ fn dispatch_search(app: &tauri::AppHandle, state: &McpState, windows: &[(String,
     Ok(Value::Array(hits))
 }
 
-fn forward(app: &tauri::AppHandle, state: &McpState, label: &str, client: &str, tool: &str, args: Value) -> Result<Value, String> {
-    let Some(window) = app.get_webview_window(label) else { return Err(OUTSIDE.to_string()); };
+fn forward(app: &tauri::AppHandle, state: &McpState, label: &str, client: &str, tool: &str, args: Value) -> Result<Value, ToolError> {
+    let Some(window) = app.get_webview_window(label) else { return Err(ToolError::from_message(OUTSIDE)); };
     let request_id = REQUEST_ID.fetch_add(1, Ordering::Relaxed).to_string();
     let (sender, receiver) = mpsc::channel();
     state.core.lock().expect("MCP state poisoned").pending.insert(request_id.clone(), sender);
     let payload = json!({"requestId":request_id,"client":client,"tool":tool,"args":args});
     if let Err(error) = window.emit_to(label, "bugtext://mcp-request", payload) {
         state.core.lock().expect("MCP state poisoned").pending.remove(&request_id);
-        return Err(error.to_string());
+        return Err(ToolError::new("failed", &error.to_string()));
     }
     match receiver.recv_timeout(Duration::from_secs(10)) {
         Ok(result) => result,
-        Err(_) => { state.core.lock().expect("MCP state poisoned").pending.remove(&request_id); Err(TIMEOUT.to_string()) }
+        Err(_) => { state.core.lock().expect("MCP state poisoned").pending.remove(&request_id); Err(ToolError::from_message(TIMEOUT)) }
     }
 }
 
@@ -492,7 +486,7 @@ fn emit_activity(app: &tauri::AppHandle, client: &str, tool: &str, args: &Value,
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{accept_blocking, accept_error_is_transient, accept_peer, Connected, activity_text, checked_note_path, empty_selection, list_files_from_registry, owner, reported_tab_path, Access, McpCore, Roots, TabReport, WindowReport};
+    use super::{accept_blocking, accept_error_is_transient, accept_peer, Connected, activity_text, checked_note_path, empty_selection, owner, reported_tab_path, Access, McpCore, Roots, TabReport, WindowReport};
     use serde_json::json;
     use std::fs;
     use std::path::PathBuf;
@@ -633,27 +627,6 @@ mod tests {
     fn peer_uid_mismatch_dropped() {
         assert!(accept_peer(501, 501));
         assert!(!accept_peer(502, 501));
-    }
-
-    #[test]
-    fn list_files_builds_from_registry() {
-        let dir = TempDir::new("list");
-        let first = dir.0.join("first");
-        let second = dir.0.join("second");
-        fs::create_dir_all(first.join("sub")).unwrap();
-        fs::create_dir_all(&second).unwrap();
-        fs::write(first.join("a.md"), "a").unwrap();
-        fs::write(first.join("sub/b.TXT"), "b").unwrap();
-        fs::write(first.join("skip.pdf"), "pdf").unwrap();
-        fs::write(second.join("c.markdown"), "c").unwrap();
-        let tabs = vec![TabReport { path: first.join("a.md").to_string_lossy().into(), dirty: true, active: true }];
-        let windows = vec![("one".into(), report(Some(first.clone()), tabs)), ("two".into(), report(Some(second.clone()), vec![]))];
-        let result = list_files_from_registry(&windows, None);
-        assert_eq!(result[0]["root"], first.canonicalize().unwrap().to_string_lossy().as_ref());
-        assert_eq!(result[0]["files"], json!(["a.md", "sub/b.TXT"]));
-        assert_eq!(result[0]["openTabs"][0]["dirty"], true);
-        assert_eq!(result[0]["truncated"], false);
-        assert_eq!(result.len(), 2);
     }
 
     #[cfg(unix)]

@@ -26,8 +26,8 @@ function fixture(options: {
     }),
     saveTab: vi.fn(async () => { calls.push("save"); }),
     readDisk: vi.fn(async () => options.disk ?? "disk text"),
-    writeDiskAtomic: vi.fn(async (_path, text) => { calls.push("write"); currentText = text; }),
-    exists: vi.fn(async () => false),
+    writeDiskAtomic: vi.fn(async (_path, text) => { calls.push("write"); currentText = text; return true; }),
+    createDiskNew: vi.fn(async () => true),
     snapshot: vi.fn(async (_path, _text, label) => { calls.push(`snapshot:${label}`); }),
     diskChanged: vi.fn(async () => options.diskChanged ?? false),
     refreshExplorer: vi.fn(),
@@ -50,12 +50,12 @@ describe("MCP webview handler", () => {
     const open = fixture({ text: "unsaved", dirty: true });
     await expect(open.handler.handle(request("read_note", { path }))).resolves.toEqual({
       ok: true,
-      result: { text: "unsaved", revision: hashText("unsaved"), open: true, dirty: true },
+      result: { text: "unsaved", revision: hashText("unsaved"), open: true, dirty: true, total_lines: 1 },
     });
     const closed = fixture({ open: false, disk: "on disk" });
     await expect(closed.handler.handle(request("read_note", { path }))).resolves.toEqual({
       ok: true,
-      result: { text: "on disk", revision: hashText("on disk"), open: false, dirty: false },
+      result: { text: "on disk", revision: hashText("on disk"), open: false, dirty: false, total_lines: 1 },
     });
   });
 
@@ -85,7 +85,7 @@ describe("MCP webview handler", () => {
   it("refuses a whole-note replacement with a stale revision before snapshotting", async () => {
     const f = fixture({ text: "changed" });
     expect(await f.handler.handle(request("update_note", { path, text: "replace", revision: hashText("old") }))).toEqual({
-      ok: false, error: "The note changed since you read it. Read it again.",
+      ok: false, error: "The note changed since you read it. Read it again.", code: "stale_revision",
     });
     expect(f.deps.snapshot).not.toHaveBeenCalled();
     expect(f.deps.applyChanges).not.toHaveBeenCalled();
@@ -94,7 +94,7 @@ describe("MCP webview handler", () => {
   it("requires exactly one of edits or text", async () => {
     const f = fixture();
     for (const args of [{ path }, { path, text: "x", edits: [] }])
-      expect(await f.handler.handle(request("update_note", args))).toEqual({ ok: false, error: "Pass either edits or text." });
+      expect(await f.handler.handle(request("update_note", args))).toEqual({ ok: false, error: "Pass either edits or text.", code: "invalid_args" });
   });
 
   it("throttles snapshots for a clean tab", async () => {
@@ -141,22 +141,22 @@ describe("MCP webview handler", () => {
     const f = fixture({ open: false, disk: "old" });
     await f.handler.handle(request("update_note", { path, edits: [{ old: "old", new: "new" }] }));
     expect(f.deps.snapshot).toHaveBeenCalledWith(path, "old", "Before Claude Code edit");
-    expect(f.deps.writeDiskAtomic).toHaveBeenCalledWith(path, "new");
+    expect(f.deps.writeDiskAtomic).toHaveBeenCalledWith(path, "new", "old");
     expect(f.notice).not.toHaveBeenCalled();
   });
 
   it("refuses existing creates and refreshes after creating a nested note", async () => {
     const f = fixture({ open: false });
-    vi.mocked(f.deps.exists).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    expect(await f.handler.handle(request("create_note", { path, text: "x" }))).toEqual({ ok: false, error: "Already exists — use update_note." });
+    vi.mocked(f.deps.createDiskNew).mockResolvedValueOnce(false);
+    expect(await f.handler.handle(request("create_note", { path, text: "x" }))).toEqual({ ok: false, error: "Already exists — use update_note.", code: "exists" });
     expect(await f.handler.handle(request("create_note", { path, text: "new" }))).toMatchObject({ ok: true });
-    expect(f.deps.writeDiskAtomic).toHaveBeenCalledWith(path, "new");
+    expect(f.deps.createDiskNew).toHaveBeenCalledWith(path, "new");
     expect(f.deps.refreshExplorer).toHaveBeenCalledTimes(1);
   });
 
   it("rejects text over 1 MB", async () => {
     const f = fixture({ text: "x".repeat(1_000_001) });
-    expect(await f.handler.handle(request("read_note", { path }))).toEqual({ ok: false, error: "The note is larger than 1 MB." });
+    expect(await f.handler.handle(request("read_note", { path }))).toEqual({ ok: false, error: "The note is larger than 1 MB.", code: "too_large" });
   });
 
   it("returns an empty selection for no tab, supports untitled text, and rejects other documents", async () => {
@@ -167,7 +167,7 @@ describe("MCP webview handler", () => {
     expect(await untitled.handler.handle(request("get_selection"))).toEqual({ ok: true, result: { path: null, selections: [{ text: "draft", fromLine: 1, toLine: 1 }], revision: hashText("draft") } });
     const other = fixture();
     vi.mocked(other.deps.activeSelection).mockReturnValue({ path, kind: "other", text: "", selections: [] });
-    expect(await other.handler.handle(request("get_selection"))).toEqual({ ok: false, error: "Only .md, .markdown and .txt notes are supported." });
+    expect(await other.handler.handle(request("get_selection"))).toEqual({ ok: false, error: "Only .md, .markdown and .txt notes are supported.", code: "extension" });
   });
 
   it("searches with default and clamped limits", async () => {
@@ -190,6 +190,7 @@ describe("MCP webview handler", () => {
     expect(await f.handler.handle(request("update_note", { path, edits: [{ old: "old", new: "new" }] }))).toEqual({
       ok: false,
       error: "Could not save a recovery copy, so the note was not changed. Try again.",
+      code: "snapshot_failed",
     });
     expect(f.deps.writeDiskAtomic).not.toHaveBeenCalled();
   });
@@ -229,6 +230,7 @@ describe("MCP webview handler", () => {
     expect(await f.handler.handle(request("update_note", { path, edits: [{ old: "before", new: "after" }] }))).toEqual({
       ok: false,
       error: "The note is no longer open.",
+      code: "failed",
     });
     expect(f.deps.saveTab).not.toHaveBeenCalled();
     expect(f.deps.writeDiskAtomic).not.toHaveBeenCalled();

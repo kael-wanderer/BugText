@@ -1,8 +1,5 @@
+use crate::mcp_error::{CREATE_NEEDS_ROOT, EXTENSION, NOT_FOUND, OUTSIDE};
 use std::path::{Component, Path, PathBuf};
-
-const OUTSIDE: &str = "That path is outside the folders open in BugText.";
-const EXTENSION: &str = "Only .md, .markdown and .txt notes are supported.";
-const CREATE_NEEDS_ROOT: &str = "Creating notes needs a folder open in BugText.";
 
 pub struct Roots {
     pub folders: Vec<PathBuf>,
@@ -87,7 +84,15 @@ pub fn check(path: &str, roots: &Roots, access: Access) -> Result<PathBuf, Strin
     let canonical = if access == Access::Create {
         canonical_for_create(&lexical)?
     } else {
-        lexical.canonicalize().map_err(|_| OUTSIDE.to_string())?
+        match lexical.canonicalize() {
+            Ok(canonical) => canonical,
+            // Say "not found" only where a create would be allowed, so a refusal
+            // never tells whether a path outside the open folders exists.
+            Err(_) => return Err(match check(path, roots, Access::Create) {
+                Ok(_) => NOT_FOUND.to_string(),
+                Err(_) => OUTSIDE.to_string(),
+            }),
+        }
     };
 
     let folders: Vec<_> = roots.folders.iter().filter_map(|root| canonical_root(root)).collect();
@@ -239,6 +244,21 @@ mod tests {
         let dir = TempDir::new("create");
         let path = dir.0.join("new/deeper/n.md");
         assert!(check(path.to_str().unwrap(), &roots(&dir.0), Access::Create).is_ok());
+    }
+
+    #[test]
+    fn missing_note_inside_a_folder_is_not_found_but_outside_stays_outside() {
+        let dir = TempDir::new("missing");
+        let outside = TempDir::new("missing-outside");
+        fs::create_dir_all(dir.0.join(".hidden")).unwrap();
+        let r = roots(&dir.0);
+        for access in [Access::Read, Access::Write] {
+            assert_eq!(check(dir.0.join("gone.md").to_str().unwrap(), &r, access).unwrap_err(), "No note at that path.");
+            for denied in [outside.0.join("gone.md"), outside.0.join("real.md"), dir.0.join(".hidden/gone.md"), dir.0.join("config/gone.md")] {
+                if denied.ends_with("real.md") { fs::write(&denied, "x").unwrap(); }
+                assert_eq!(check(denied.to_str().unwrap(), &r, access).unwrap_err(), "That path is outside the folders open in BugText.");
+            }
+        }
     }
 
     #[test]

@@ -26,8 +26,11 @@ mod links;
 mod macos_dock;
 mod mcp_bridge;
 mod mcp_clients;
+mod mcp_error;
+mod mcp_list;
 mod mcp_paths;
 mod mcp_protocol;
+mod mcp_write;
 mod mcp_server;
 mod menu;
 mod spell;
@@ -302,6 +305,8 @@ pub fn run() {
             mcp_server::mcp_set_enabled,
             mcp_server::mcp_report_window,
             mcp_server::mcp_reply,
+            mcp_write::mcp_write_note,
+            mcp_write::mcp_create_note,
             quick_note_anywhere::quick_note_global_configure,
             quick_note_anywhere::quick_note_close,
             quick_note_anywhere::quick_note_target,

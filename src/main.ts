@@ -674,14 +674,19 @@ const mcpHandler = createMcpHandler({
     });
   },
   readDisk: (path) => invoke<string>("read_file", { path }),
-  writeDiskAtomic: async (path, text) => {
+  writeDiskAtomic: async (path, text, expected) => {
     await review.expect([path], "mcp");
-    await invoke<void>("write_file_atomic", { path, contents: text });
+    if (!(await invoke<boolean>("mcp_write_note", { path, contents: text, expected }))) return false;
     workspaceIndex.onFileChanged(path, text);
-      linkIndex.onFileChanged(path, text);
+    linkIndex.onFileChanged(path, text);
+    return true;
   },
-  exists: async (path) => {
-    try { await invoke("file_stat", { path }); return true; } catch { return false; }
+  createDiskNew: async (path, text) => {
+    await review.expect([path], "mcp");
+    if (!(await invoke<boolean>("mcp_create_note", { path, contents: text }))) return false;
+    workspaceIndex.onFileChanged(path, text);
+    linkIndex.onFileChanged(path, text);
+    return true;
   },
   snapshot: (path, text, label) => manualSnapshot(path, text, label, true),
   diskChanged: (path) => hasDiskChanged(path),
@@ -960,6 +965,7 @@ void listenScoped<McpRequest>("bugtext://mcp-request", async ({ payload }) => {
     ok: response.ok,
     result: response.ok ? response.result : null,
     error: response.ok ? null : response.error,
+    code: response.ok ? null : response.code,
   }).catch(() => {});
 });
 
