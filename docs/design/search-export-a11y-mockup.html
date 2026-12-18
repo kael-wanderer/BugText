@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Search status and export sheet mockup</title>
+<style>
+:root{--bg:#fff;--bg-editor:#f6f6f4;--fg:#222;--muted:#666;--accent:#2f6fed;--border:#d8d8d4}
+body{font:13px -apple-system,system-ui,sans-serif;background:#eceae6;color:var(--fg);margin:24px;display:flex;gap:32px;flex-wrap:wrap}
+h1{font-size:15px;width:100%;margin:0}
+section{width:320px}
+h2{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.panel,.sheet{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px}
+.title{font-size:11px;font-weight:600;letter-spacing:.06em}
+input{width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid var(--border);border-radius:5px;margin:8px 0 4px}
+.status{color:var(--muted);font-size:11px}
+.note{font-size:11px;color:var(--muted);margin:4px 0 0}
+.hidden-live{background:#fff8d6;border:1px dashed #c9a800;padding:6px;margin-top:10px;font-size:11px}
+pre{max-height:140px;overflow:auto;background:var(--bg-editor);padding:10px;margin:8px 0 2px;white-space:pre-wrap}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+button{padding:4px 12px;border:1px solid var(--border);border-radius:5px;background:var(--bg)}
+button.focus{outline:2px solid var(--accent)}
+</style></head><body>
+<h1>Search status and annotation export sheet</h1>
+<section><h2>Search panel, finished search</h2><div class="panel">
+<div class="title">SEARCH</div>
+<input aria-label="Find in Folder" value="hello" readonly>
+<div class="status">12 results in 4 files</div>
+<div class="hidden-live">Spoken once, politely (not shown): "12 matches in 4 files"<br>Zero matches: "No matches"<br>500 cap: "Stopped at 500 matches — refine the search"<br>PDF failures: "No matches. Incomplete: PDF search failed for 2 files"</div>
+</div></section>
+<section><h2>Export sheet, long preview</h2><div class="sheet">
+<strong>Export annotations</strong>
+<pre>## Paper
+- quote 0 ...
+- quote 1 ...
+... (20 lines)</pre>
+<p class="note">First 20 of 47 lines</p>
+<div class="actions"><button>Cancel</button><button>Export</button></div>
+<p class="note">On close, focus returns to the panel's Export… button.</p>
+</div></section>
+</body></html>
