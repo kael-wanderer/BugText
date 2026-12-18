@@ -429,7 +429,9 @@ body.settings-active #settings-rail {
 }
 
 body #settings-pane {
-  top: calc(var(--titlebar-h) + var(--st-head-h, 104px));
+  /* Tuck 1 px under the header (which sits above it) so no sub-pixel gap shows the
+     workbench through. */
+  top: calc(var(--titlebar-h) + var(--st-head-h, 104px) - 1px);
   left: 0;
   padding: 26px max(24px, calc((100% - 1150px) / 2)) 50px;
   background: var(--bg);

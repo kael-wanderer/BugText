@@ -222,7 +222,8 @@ export function createSettingsScreen(
   // The page starts under the header, whose height changes as categories wrap.
   if (typeof ResizeObserver !== "undefined") {
     new ResizeObserver(() => {
-      if (rail.offsetHeight) document.documentElement.style.setProperty("--st-head-h", `${rail.offsetHeight}px`);
+      const height = rail.getBoundingClientRect().height;
+      if (height) document.documentElement.style.setProperty("--st-head-h", `${height}px`);
     }).observe(rail);
   }
 
