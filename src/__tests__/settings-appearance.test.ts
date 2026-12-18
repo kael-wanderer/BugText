@@ -56,12 +56,13 @@ it("filters themes without changing the selected palette", () => {
   search.dispatchEvent(new Event("input"));
 });
 
-it("shows ten themes of each kind and remembers light palettes independently", () => {
+it("shows eleven dark and ten light themes and remembers light palettes independently", () => {
   const host = document.createElement("div");
   themePage.render(host, deps);
   const dark = host.querySelector('[data-setting="dark-theme"]')!;
   const light = host.querySelector('[data-setting="light-theme"]')!;
-  expect(dark.querySelectorAll("button").length).toBe(10);
+  expect(dark.querySelectorAll("button").length).toBe(11);
+  expect(Array.from(dark.querySelectorAll("button")).some((b) => b.textContent?.includes("Workbench"))).toBe(true);
   expect(light.querySelectorAll("button").length).toBe(10);
   Array.from(light.querySelectorAll("button")).find((b) => b.textContent?.includes("Solarized Light"))!.dispatchEvent(new Event("click"));
   expect(settings.lightTheme).toBe("solarized-light");

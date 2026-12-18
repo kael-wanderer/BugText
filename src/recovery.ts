@@ -103,6 +103,8 @@ export async function restoreDrafts(deps: {
   review: () => void;
   restoreAll: () => void;
   host: HTMLElement;
+  /** Recovered drafts still waiting for a decision; 0 once Restore all is chosen. Later keeps them pending. */
+  onPending?: (count: number) => void;
 }): Promise<void> {
   let drafts: DraftRecord[];
   try { drafts = (await invoke<DraftRecord[]>("recovery_list_drafts")).filter(isRecoverableDraft); }
@@ -123,6 +125,7 @@ export async function restoreDrafts(deps: {
   actions.append(review, restore, later); banner.append(summary, actions);
   const header = deps.host.querySelector(".editor-header");
   if (header) header.after(banner); else deps.host.prepend(banner);
+  deps.onPending?.(drafts.length);
 }
 
 async function statOf(path: string): Promise<DiskState> {

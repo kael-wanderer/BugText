@@ -18,6 +18,7 @@ pub const SIZE_OPTIONS: &[u32] = &[12, 14, 16, 18, 20, 24];
 pub const THEME_OPTIONS: &[(&str, &str)] = &[
     ("System", "system"),
     ("Dark (BugText)", "dark"),
+    ("Workbench", "workbench"),
     ("Catppuccin Mocha", "catppuccin-mocha"),
     ("Everforest Dark", "everforest-dark"),
     ("Nord", "nord"),

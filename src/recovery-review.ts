@@ -7,7 +7,7 @@ import { showToast } from "./toast";
 
 type OpenTab = { dirty: boolean; text: string };
 type Row = { draft: DraftRecord; state: DraftState; diskText: string | null; open: OpenTab | null; selected: boolean };
-type ReviewDeps = { host: HTMLElement; findOpen: (path: string) => OpenTab | null; restore: (draft: DraftRecord) => void; preserveOpen?: (path: string) => Promise<void> };
+type ReviewDeps = { host: HTMLElement; findOpen: (path: string) => OpenTab | null; restore: (draft: DraftRecord) => void; preserveOpen?: (path: string) => Promise<void>; onResolved?: () => void };
 
 function button(label: string, run: () => void): HTMLButtonElement {
   const element = document.createElement("button");
@@ -71,7 +71,7 @@ export async function showRecoveryReview(deps: ReviewDeps, restoreAll = false): 
       rows.splice(rows.indexOf(row), 1);
       showToast(`Discarded ${row.draft.name}`, 8000, { label: "Undo", run: () => { void bringBackDiscarded(file).then(() => { close(); void showRecoveryReview(deps); }); } });
       await render();
-      if (!rows.length) { deps.host.querySelector(".recovery-banner")?.remove(); close(); }
+      if (!rows.length) { deps.host.querySelector(".recovery-banner")?.remove(); deps.onResolved?.(); close(); }
     } catch { showToast("Could not discard draft"); }
   };
   const restore = async (row: Row): Promise<void> => {
@@ -95,7 +95,7 @@ export async function showRecoveryReview(deps: ReviewDeps, restoreAll = false): 
     const index = rows.indexOf(row);
     if (index >= 0) rows.splice(index, 1);
     await render();
-    if (!rows.length) { deps.host.querySelector(".recovery-banner")?.remove(); close(); }
+    if (!rows.length) { deps.host.querySelector(".recovery-banner")?.remove(); deps.onResolved?.(); close(); }
   };
   async function render(): Promise<void> {
     sheet.replaceChildren();
@@ -129,7 +129,7 @@ export async function showRecoveryReview(deps: ReviewDeps, restoreAll = false): 
           const left = row.open?.dirty ? row.open.text : row.diskText;
           if (left === null || left === undefined) return;
           showComparison(deps.host, { name: row.open?.dirty ? "Open tab" : "On disk", path: row.draft.path ?? "", text: left }, { name: "Recovered draft", path: row.draft.path ?? "", text: row.draft.contents }, [
-            { label: "Close", run: () => {} }, { label: "Keep file", run: () => { void discard(row); } }, { label: "Use draft", primary: true, run: () => { deps.restore(row.draft); rows.splice(rows.indexOf(row), 1); void render().then(() => { if (!rows.length) { deps.host.querySelector(".recovery-banner")?.remove(); close(); } }); } },
+            { label: "Close", run: () => {} }, { label: "Keep file", run: () => { void discard(row); } }, { label: "Use draft", primary: true, run: () => { deps.restore(row.draft); rows.splice(rows.indexOf(row), 1); void render().then(() => { if (!rows.length) { deps.host.querySelector(".recovery-banner")?.remove(); deps.onResolved?.(); close(); } }); } },
           ]);
         });
         compare.disabled = row.diskText === null && !row.open; actions.append(compare, button("Restore", () => { void restore(row); }));

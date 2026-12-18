@@ -92,8 +92,10 @@ export function searchInFolder(
   query: string,
   options: SearchOptions,
   request: number,
+  /** A separate run per channel; the Search panel uses none. */
+  channel?: string,
 ): Promise<SearchResult> {
-  return invoke<SearchResult>("search_in_folder", { folder, query, options, request });
+  return invoke<SearchResult>("search_in_folder", { folder, query, options, request, ...(channel ? { channel } : {}) });
 }
 
 type RawSettingsFile = {

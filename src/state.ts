@@ -1,3 +1,4 @@
+import { initialSidebarWidth } from "./resize";
 import type { WorkspaceFile } from "./workspaces/layout";
 export type ViewMode = "split" | "editor" | "preview";
 export type UIState = {
@@ -67,9 +68,10 @@ export function migrateSessionWindows(raw: unknown): UIState["windows"] {
 export function loadState(): UIState {
   try {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY);
-    if (!raw) return freshState();
+    if (!raw) return { ...freshState(), explorerWidth: initialSidebarWidth(globalThis.innerWidth || 1440) };
     const parsed = JSON.parse(raw);
     const value = { ...freshState(), ...parsed };
+    if (typeof parsed.explorerWidth !== "number" || !Number.isFinite(parsed.explorerWidth)) value.explorerWidth = initialSidebarWidth(globalThis.innerWidth || 1440);
     value.windows = migrateSessionWindows(parsed.windows);
     if (typeof parsed.activeWorkspaceId !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(parsed.activeWorkspaceId)) delete value.activeWorkspaceId;
     value.splitRatio = Number.isFinite(value.splitRatio) ? Math.max(0.2, Math.min(0.8, value.splitRatio)) : 0.5;

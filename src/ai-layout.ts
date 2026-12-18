@@ -3,7 +3,8 @@ export function maxAgentPanelWidth(options: {
   explorerVisible: boolean;
   explorerWidth: number;
 }): number {
-  const activityWidth = 48;
+  // Navigation lives inside the sidebar column; no separate activity column.
+  const activityWidth = 0;
   const handlesWidth = options.explorerVisible ? 8 : 4;
   const explorerWidth = options.explorerVisible ? options.explorerWidth : 0;
   const minimumDocumentWidth = 180;

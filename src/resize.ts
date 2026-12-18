@@ -1,7 +1,13 @@
 // Sidebar width: up to 70% of the window, but the editor always keeps EDITOR_MIN.
 export const SIDEBAR_MIN = 160;
 export const SIDEBAR_DEFAULT = 240;
-const ACTIVITY_BAR = 48;
+// The navigation now sits inside the sidebar column, so the sidebar starts at the window edge.
+const ACTIVITY_BAR = 0;
+
+/** Width before the user resizes: 17% of the window, kept between 212 and 290 px. */
+export function initialSidebarWidth(windowWidth: number): number {
+  return Math.round(Math.max(212, Math.min(290, windowWidth * 0.17)));
+}
 const EDITOR_MIN = 320;
 
 export function sidebarMaxWidth(windowWidth: number): number {
@@ -54,8 +60,9 @@ export function initResize(onCommit: (width: number) => void): void {
   });
 
   handle.addEventListener("dblclick", () => {
-    applySidebarWidth(SIDEBAR_DEFAULT);
-    onCommit(SIDEBAR_DEFAULT);
+    const width = initialSidebarWidth(window.innerWidth);
+    applySidebarWidth(width);
+    onCommit(width);
   });
 
   window.addEventListener("resize", () => {

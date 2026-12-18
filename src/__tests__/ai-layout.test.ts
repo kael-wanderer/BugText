@@ -22,7 +22,7 @@ describe("agent panel sizing", () => {
         explorerVisible: true,
         explorerWidth: 240,
       }),
-    ).toBe(524);
+    ).toBe(572);
   });
 
   it("clamps saved or dragged widths", () => {

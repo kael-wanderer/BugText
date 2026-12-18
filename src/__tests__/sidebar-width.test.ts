@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { clampSidebarWidth, sidebarMaxWidth } from "../resize";
+import { clampSidebarWidth, initialSidebarWidth, sidebarMaxWidth } from "../resize";
 import { appendMiddleEllipsisName } from "../explorer";
 
 describe("sidebar width", () => {
@@ -9,7 +9,12 @@ describe("sidebar width", () => {
     expect(clampSidebarWidth(1800, 2000)).toBe(1400);
   });
   it("keeps 320 px for the editor in a narrow window", () => {
-    expect(sidebarMaxWidth(900)).toBe(532);
+    expect(sidebarMaxWidth(900)).toBe(580);
+  });
+  it("starts at 17% of the window, between 212 and 290 px", () => {
+    expect(initialSidebarWidth(1440)).toBe(245);
+    expect(initialSidebarWidth(900)).toBe(212);
+    expect(initialSidebarWidth(2424)).toBe(290);
   });
   it("never goes under the minimum", () => {
     expect(clampSidebarWidth(40, 1400)).toBe(160);

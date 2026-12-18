@@ -74,7 +74,8 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { SETTINGS_CHANGED_EVENT, shouldReload, type SettingsFile } from "./settings-sync";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { confirm, message } from "@tauri-apps/plugin-dialog";
-import { initActivityBar, setReviewBadge } from "./activitybar";
+import { initActivityBar, setReviewBadge, setSearchKeyHint, syncSidebarToggle } from "./activitybar";
+import { glyphs } from "./glyphs";
 import {
   DEFAULT_AI_SETTINGS_JSON,
   BUILTIN_V1_IDS,
@@ -119,9 +120,12 @@ import {
   copyText,
   copyIntoFolder,
   revealInFinder,
+  searchInFolder,
+  type SearchHit,
 } from "./filesys";
+import { resolveHitLine } from "./search-preview";
 import { runExclusiveFileOp } from "./file-op-guard";
-import { createPalette, type PaletteItem } from "./palette";
+import { createPalette, PALETTE_TEXT_LIMIT, type PaletteItem, type PaletteTextResult } from "./palette";
 import { windowTitle } from "./window-title";
 import { lineMatchRange } from "./line-match";
 import { openBinaryHistoryPanel, openHistoryPanel } from "./historyview";
@@ -245,6 +249,8 @@ import { forgetPropertiesExpansion } from "./properties/expansion";
 import { lifecycleOf, localToday, type LifecycleStatus } from "./lifecycle/model";
 import { loadProperties, propertiesModule } from "./properties/loader";
 import { createLiveStatus } from "./lifecycle/live-status";
+// Workbench shell overrides: imported last so they win over older shell rules.
+import "./workbench.css";
 
 const workspaceIndex = createWorkspaceIndex(() => currentAISettings.context.exclude);
 const diagnostics = createDiagnostics();
@@ -453,8 +459,8 @@ function refreshWindowTitle(): void {
   });
   if (title === shownWindowTitle) return;
   shownWindowTitle = title;
-  const gotoLabel = document.querySelector<HTMLElement>("#goto-file .goto-label");
-  if (gotoLabel) gotoLabel.textContent = s.folder ? `Go to file or command — ${workspaceDisplayName || basename(s.folder)}` : "Go to file or command";
+  const workspaceLabel = document.getElementById("titlebar-workspace");
+  if (workspaceLabel) workspaceLabel.textContent = s.folder ? workspaceDisplayName || basename(s.folder) : "";
   document.title = title;
   void currentNativeWindow?.setTitle(title).catch(() => {});
 }
@@ -1030,7 +1036,10 @@ function commandItems(): PaletteItem[] {
     id: string,
     label: string,
     run: () => void,
-  ): PaletteItem => ({ id, label, kind: "command", run });
+  ): PaletteItem => {
+    const hint = keyHint(id, currentSettings.keymap);
+    return hint ? { id, label, kind: "command", run, hint } : { id, label, kind: "command", run };
+  };
   const activeWindowId = (): string => getState().activeWindowId;
 
   const recent = loadRecent();
@@ -1164,11 +1173,69 @@ const palette = createPalette(() => [
   ...fileItems(),
   ...outlineItems(),
   ...commandItems(),
-], { folder: () => getState().folder });
+], {
+  folder: () => getState().folder,
+  searchText: paletteSearchText,
+  cancelText: () => { ++paletteSearchRequest; void invoke<void>("search_cancel", { channel: PALETTE_SEARCH_CHANNEL }).catch(() => {}); },
+  findInFolder: query => {
+    if (settingsScreen.isOpen()) settingsScreen.close();
+    setSearchActive(true);
+    searchPanel.setQuery(query);
+  },
+});
 
-// macOS windows use an overlay title bar; its strip holds Go to file, which opens the palette.
+// The palette's quick content lookup runs on its own search channel, so it never stops
+// or replaces the Search panel's run, query or replace preview. Read-only, case-insensitive,
+// literal text; regex, PDF pages and replace stay in Find in Folder.
+const PALETTE_SEARCH_CHANNEL = "palette";
+let paletteSearchRequest = 0;
+async function paletteSearchText(query: string): Promise<PaletteTextResult | null> {
+  const folder = getState().folder;
+  if (!folder) return null;
+  const request = ++paletteSearchRequest;
+  const result = await searchInFolder(folder, query, { caseSensitive: false, wholeWord: false, regex: false }, request, PALETTE_SEARCH_CHANNEL);
+  if (result.cancelled || request !== paletteSearchRequest || getState().folder !== folder) return null;
+  const hits = result.hits.filter(hit => !hit.page);
+  return {
+    more: result.hit_limit || hits.length > PALETTE_TEXT_LIMIT,
+    hits: hits.slice(0, PALETTE_TEXT_LIMIT).map(hit => ({
+      path: hit.path,
+      relative: hit.relative,
+      line: hit.line,
+      snippet: hit.snippet,
+      matchStart: hit.match_start,
+      matchEnd: hit.match_end,
+      open: () => void openPaletteHit(hit),
+    })),
+  };
+}
+
+/** Opens a palette content hit at the line it is on now; refuses a hit that moved. */
+async function openPaletteHit(hit: SearchHit): Promise<void> {
+  let line: number | null;
+  try { line = resolveHitLine(await invoke<string>("read_file", { path: hit.path }), hit); } catch { line = null; }
+  if (line === null) { showToast("This result changed since the search. Search again to open it."); return; }
+  openSearchHit(hit.path, line, undefined, hit.snippet.slice(hit.match_start, hit.match_end));
+}
+
+// macOS windows use an overlay title bar: the title row leaves room for the traffic lights.
+// Every platform shows the row; it holds the sidebar toggle, Search and Settings.
 if (/Mac/.test(navigator.userAgent)) document.body.classList.add("overlay-titlebar");
 document.getElementById("goto-file")?.addEventListener("click", () => palette.open());
+const sidebarToggleIcon = document.querySelector("#sidebar-toggle .tb-icon");
+if (sidebarToggleIcon) sidebarToggleIcon.innerHTML = glyphs.explorer;
+const gotoIcon = document.querySelector("#goto-file .goto-icon");
+if (gotoIcon) gotoIcon.innerHTML = glyphs.search;
+
+/** Recovered drafts still waiting for a decision; the title-bar chip shows only while there are some. */
+function setPendingDrafts(count: number): void {
+  const chip = document.getElementById("titlebar-recovery");
+  if (!chip) return;
+  chip.hidden = count <= 0;
+  chip.textContent = `${count} ${count === 1 ? "draft" : "drafts"} · Review`;
+  chip.setAttribute("aria-label", `Review ${count} recovered unsaved ${count === 1 ? "document" : "documents"}`);
+}
+document.getElementById("titlebar-recovery")?.addEventListener("click", () => openRecoveryReview());
 
 let lastMarkdownFocus: { windowId: string; tabId: string } | null = null;
 
@@ -2790,6 +2857,7 @@ function openRecoveryReview(restoreAll = false): void {
       const editor = editorForTab(found.tab.id);
       await writeDraftNow({ windowId: found.windowId, tabId: found.tab.id, path, name: found.tab.name, contents: editor.getText(found.tab.id) });
     },
+    onResolved: () => setPendingDrafts(0),
   }, restoreAll).catch(() => showToast("Could not open recovery"));
 }
 
@@ -3114,6 +3182,7 @@ function applyKeymap(): void {
   void invoke("set_accelerators", {
     accelerators: menuAccelerators(currentSettings.keymap),
   });
+  setSearchKeyHint(keyHint("palette.open", currentSettings.keymap), keyHint("search.find_in_files", currentSettings.keymap));
 }
 
 function resolvedAccel(id: string): string {
@@ -3844,28 +3913,31 @@ const getReplaceFlow = lazyLoad(() => Promise.all([import("./replace/flow"), imp
   undoResult: showUndoResult,
   refresh: () => searchPanel.refresh(),
 })));
+/** Opens a folder-search hit at its line (or PDF page) with the match selected. */
+function openSearchHit(path: string, line: number, page?: number, match?: string): void {
+  openPathAt(path, windowView => {
+    const tab = activeMeta();
+    const name = tab?.path ?? tab?.name ?? "";
+    if (tab && isPdfFile(name) && page) {
+      windowView.openPdfPage(page);
+      return;
+    }
+    if (tab && !isPdfFile(name)) {
+      const view = windowView.editor;
+      view.gotoLine(line);
+      const range = match ? lineMatchRange(view.getText(tab.id), line, match) : null;
+      if (range) view.selectRange(range.from, range.to);
+    }
+  });
+}
+
 const searchPanel = createSearchPanel(document.getElementById("search-panel")!, {
   getFolder: () => getState().folder,
   getFiles: () => fileList,
   index: linkIndex,
   previewReplace: async (query, replacement, options, files) => (await getReplaceFlow()).preview(query, replacement, options, files),
   onReplacePreview: (preview, query, replacement, options) => { void getReplaceFlow().then(flow => flow.show(preview, query, replacement, options)); },
-  onOpenHit: (path, line, page, match) => {
-    openPathAt(path, windowView => {
-      const tab = activeMeta();
-      const name = tab?.path ?? tab?.name ?? "";
-      if (tab && isPdfFile(name) && page) {
-        windowView.openPdfPage(page);
-        return;
-      }
-      if (tab && !isPdfFile(name)) {
-        const view = windowView.editor;
-        view.gotoLine(line);
-        const range = match ? lineMatchRange(view.getText(tab.id), line, match) : null;
-        if (range) view.selectRange(range.from, range.to);
-      }
-    });
-  },
+  onOpenHit: openSearchHit,
   onOpenFile: relative => {
     const folder = getState().folder;
     if (!folder) return;
@@ -4014,7 +4086,7 @@ function setSidebarPanel(next: SidebarPanel): void {
     button.classList.toggle("active", on); button.setAttribute("aria-pressed", String(on));
   };
   show("git", gitButton, gitHost);
-  show("search", document.getElementById("ab-search")!);
+  show("search", document.getElementById("ab-find")!);
   show("review", document.getElementById("ab-review")!, reviewHost);
   if (previous === "search" && next !== "search") searchPanel.cancel();
   if (next !== "none") showExplorerColumn();
@@ -4227,12 +4299,8 @@ initActivityBar(
     if (document.body.classList.contains("review-active")) setReviewActive(false);
     requestWindowMeasure();
   },
-  () => {
-    // Leaving settings through a panel button shows that panel, never hides it.
-    if (!settingsScreen.isOpen()) return toggleSearch();
-    settingsScreen.close();
-    setSearchActive(true);
-  },
+  // Sidebar Search opens the same palette as the title-bar search and ⌘K.
+  () => palette.open(),
   () => settingsScreen.toggle(),
   () => {
     if (!settingsScreen.isOpen()) return toggleAI();
@@ -4242,6 +4310,12 @@ initActivityBar(
   openExportMenu,
   toggleGit,
   toggleReview,
+  () => {
+    // Leaving settings through a panel button shows that panel, never hides it.
+    if (!settingsScreen.isOpen()) return toggleSearch();
+    settingsScreen.close();
+    setSearchActive(true);
+  },
 );
 
 void refreshGitAvailability();
@@ -4276,6 +4350,22 @@ document.getElementById("ab-explorer")!.addEventListener("click", (event) => {
   applySidebarView(); persistUiState(); requestWindowMeasure();
 }, true);
 applySidebarView();
+
+// Title-bar Files button: shows or hides the whole sidebar column (navigation and panel).
+document.getElementById("sidebar-toggle")!.addEventListener("click", () => {
+  if (settingsScreen.isOpen()) settingsScreen.close();
+  if (getState().explorerVisible) {
+    if (sidebarPanel !== "none") setSidebarPanel("none");
+    setState({ explorerVisible: false });
+    document.body.classList.add("explorer-hidden");
+  } else {
+    showExplorerColumn();
+  }
+  applySidebarView(); persistUiState(); requestWindowMeasure();
+});
+new MutationObserver(() => syncSidebarToggle(!document.body.classList.contains("explorer-hidden")))
+  .observe(document.body, { attributes: true, attributeFilter: ["class"] });
+syncSidebarToggle(!document.body.classList.contains("explorer-hidden"));
 
 // Clicking Explorer while settings is open leaves settings and shows the tree.
 document.getElementById("ab-explorer")!.addEventListener(
@@ -5157,7 +5247,7 @@ async function boot(): Promise<void> {
   if (!isPrimaryNativeWindow) await openPendingWorkspace();
   await openPendingFolder();
   if (isPrimaryNativeWindow) {
-    await restoreDrafts({ review: () => openRecoveryReview(), restoreAll: () => openRecoveryReview(true), host: windowsHost.querySelector<HTMLElement>('.window[data-window-id="main"]')! });
+    await restoreDrafts({ review: () => openRecoveryReview(), restoreAll: () => openRecoveryReview(true), onPending: setPendingDrafts, host: windowsHost.querySelector<HTMLElement>('.window[data-window-id="main"]')! });
   }
 }
 

@@ -32,6 +32,7 @@ export const glyphs: Record<string, string> = {
   review: wrap(`<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`),
   git: wrap(`<circle cx="5" cy="3" r="1.5"/><circle cx="5" cy="13" r="1.5"/><circle cx="11" cy="5" r="1.5"/><path d="M5 4.5v7M11 6.5c0 2-1 3-6 3"/>`),
   search: wrap(`<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3.5 3.5"/>`),
+  findInFolder: wrap(`<path d="M1.5 12V3.5a1 1 0 0 1 1-1h3l1.5 1.5h5.5a1 1 0 0 1 1 1V6"/><path d="M1.5 12a1 1 0 0 0 1 1h5"/><circle cx="11" cy="10.5" r="2.5"/><path d="M12.8 12.3l1.7 1.7"/>`),
   ai: wrap(
     `<path d="M8 2.6c0 3 2.4 5.4 5.4 5.4-3 0-5.4 2.4-5.4 5.4 0-3-2.4-5.4-5.4-5.4 3 0 5.4-2.4 5.4-5.4z"/>`,
   ),

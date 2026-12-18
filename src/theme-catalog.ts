@@ -12,6 +12,17 @@ export const THEME_CATALOG = [
     ]
   },
   {
+    "id": "workbench",
+    "label": "Workbench",
+    "mode": "dark",
+    "swatch": [
+      "#101727",
+      "#192238",
+      "#e5edfc",
+      "#94bdff"
+    ]
+  },
+  {
     "id": "catppuccin-mocha",
     "label": "Catppuccin Mocha",
     "mode": "dark",

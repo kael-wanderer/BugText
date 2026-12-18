@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { freshState, loadState, saveState } from "../state";
+import { initialSidebarWidth } from "../resize";
+
+const firstWidth = (): number => initialSidebarWidth(globalThis.innerWidth || 1440);
 
 describe("state", () => {
   beforeEach(() => localStorage.clear());
@@ -26,7 +29,7 @@ describe("state", () => {
       folder: null,
       explorerVisible: true,
       sidebarView: "explorer",
-      explorerWidth: 240,
+      explorerWidth: firstWidth(),
       aiVisible: false,
       aiWidth: 320,
       windows: [{ files: [], activePath: null, mode: "editor" }],
@@ -103,7 +106,7 @@ describe("state", () => {
       folder: null,
       explorerVisible: true,
       sidebarView: "explorer",
-      explorerWidth: 240,
+      explorerWidth: firstWidth(),
       aiVisible: false,
       aiWidth: 320,
       windows: [{ files: [], activePath: null, mode: "editor" }],

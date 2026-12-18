@@ -397,9 +397,10 @@ pub async fn search_in_folder(
     query: String,
     options: SearchOptions,
     request: u64,
+    channel: Option<String>,
 ) -> Result<SearchResult, String> {
     let pattern = search_pattern(query.trim(), &options)?;
-    let label = window.label().to_owned();
+    let label = search_key(window.label(), channel.as_deref());
     let requests = state.0.clone();
     requests
         .lock()
@@ -418,9 +419,22 @@ pub async fn search_in_folder(
 }
 
 #[tauri::command]
-pub fn search_cancel(window: tauri::Window, state: tauri::State<'_, SearchRequests>) {
+pub fn search_cancel(
+    window: tauri::Window,
+    state: tauri::State<'_, SearchRequests>,
+    channel: Option<String>,
+) {
     if let Ok(mut map) = state.0.lock() {
-        map.remove(window.label());
+        map.remove(&search_key(window.label(), channel.as_deref()));
+    }
+}
+
+/// One running search per window and channel: the palette's quick lookup
+/// ("palette") never cancels the Search panel's run (no channel), or the reverse.
+fn search_key(label: &str, channel: Option<&str>) -> String {
+    match channel {
+        Some(name) if !name.is_empty() => format!("{label}\u{1f}{name}"),
+        _ => label.to_owned(),
     }
 }
 
@@ -1683,5 +1697,19 @@ mod recipe_runs_tests {
         assert!(write_recipe_runs_at(&dir, &big).is_err());
         assert_eq!(read_recipe_runs_at(&dir).unwrap(), r#"{"version":1,"runs":{}}"#);
         let _ = fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod search_channel_tests {
+    #[test]
+    fn palette_search_channel_is_separate_from_panel() {
+        assert_eq!(super::search_key("main", None), "main");
+        assert_eq!(super::search_key("main", Some("")), "main");
+        assert_ne!(super::search_key("main", Some("palette")), "main");
+        assert_ne!(
+            super::search_key("main", Some("palette")),
+            super::search_key("window-2", Some("palette"))
+        );
     }
 }

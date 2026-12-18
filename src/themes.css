@@ -27,6 +27,33 @@
   --tok-punctuation: #9a9aa8;
 }
 
+:root[data-theme="workbench"] {
+  color-scheme: dark;
+  --bg: #101727;
+  --bg-elev: #192238;
+  --bg-editor: #101727;
+  --bg-preview: color-mix(in srgb, #101727 65%, #192238);
+  --code-bg: #0c1220;
+  --border: color-mix(in srgb, #e5edfc 13%, #101727);
+  --border-soft: color-mix(in srgb, #e5edfc 8%, #101727);
+  --text: #e5edfc;
+  --text-strong: #f4f7fe;
+  --muted: #a0afc9;
+  --faint: #7d8cab;
+  --accent: #94bdff;
+  --accent-press: #b4d0ff;
+  --selection: color-mix(in srgb, #94bdff 22%, transparent);
+  --tok-keyword: #d1abff;
+  --tok-string: #a6dfb0;
+  --tok-func: #94bdff;
+  --tok-comment: #7d8cab;
+  --tok-type: #f0cf8f;
+  --tok-property: #73d8c2;
+  --tok-number: #f3a98a;
+  --tok-operator: #e5edfc;
+  --tok-punctuation: #a0afc9;
+}
+
 :root[data-theme="catppuccin-mocha"] {
   color-scheme: dark;
   --bg: #1e1e2e;

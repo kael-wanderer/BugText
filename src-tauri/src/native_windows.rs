@@ -7,6 +7,11 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder}
 const WINDOW_PREFIX: &str = "window-";
 static NEXT_WINDOW: AtomicUsize = AtomicUsize::new(1);
 
+/// Inset of the macOS traffic lights inside the 48 px title row (kept in step with
+/// `trafficLightPosition` in `tauri.conf.json`).
+#[cfg(target_os = "macos")]
+const TRAFFIC_LIGHTS: (f64, f64) = (18.0, 22.0);
+
 #[derive(Default)]
 pub struct FocusedWindowState(pub Mutex<Option<String>>);
 
@@ -82,9 +87,12 @@ pub fn create(app: &AppHandle, reserved_label: Option<&str>) -> tauri::Result<We
     .title("BugText")
     .inner_size(WINDOW_SIZE.0, WINDOW_SIZE.1)
     .min_inner_size(640.0, 420.0);
-    // The app draws its own title strip (with Go to file) under the traffic lights.
+    // The app draws its own 48 px title row; the traffic lights are centred in it.
     #[cfg(target_os = "macos")]
-    let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(TRAFFIC_LIGHTS.0, TRAFFIC_LIGHTS.1));
     match place {
         Some((x, y)) => builder.position(x, y),
         None => builder.center(),

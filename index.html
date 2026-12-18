@@ -10,30 +10,36 @@
   <body class="view-split">
     <div id="app">
       <header id="titlebar" data-tauri-drag-region>
-        <button id="goto-file" type="button" aria-label="Go to file or command">
-          <span class="goto-icon" aria-hidden="true">⌕</span>
-          <span class="goto-label">Go to file or command</span>
+        <button id="sidebar-toggle" class="tb-btn" type="button" aria-label="Hide sidebar" aria-pressed="true" title="Show or hide the sidebar">
+          <span class="tb-icon" aria-hidden="true"></span><span class="tb-label">Files</span>
+        </button>
+        <span id="titlebar-workspace" class="tb-workspace" data-tauri-drag-region></span>
+        <span class="tb-spacer" data-tauri-drag-region></span>
+        <button id="goto-file" type="button" aria-label="Search files or commands">
+          <span class="goto-icon" aria-hidden="true"></span>
+          <span class="goto-label">Search files or commands</span>
           <kbd>⌘K</kbd>
+        </button>
+        <span class="tb-spacer" data-tauri-drag-region></span>
+        <button id="titlebar-recovery" class="tb-btn tb-recovery" type="button" hidden></button>
+        <button class="tb-btn ab-settings" id="ab-settings" title="Settings" type="button" aria-label="Open settings">
+          <span class="tb-icon" aria-hidden="true"></span><span class="tb-label">Settings</span>
         </button>
       </header>
       <div class="workbench">
+        <div id="sidebar">
         <nav id="activitybar" aria-label="Primary">
+          <button class="ab-btn ab-search" id="ab-search" title="Search files, commands and text (⌘K)" type="button" aria-label="Search files and commands"></button>
+          <button class="ab-btn ab-find" id="ab-find" title="Find in Folder (⇧⌘F)" type="button" aria-label="Find in Folder" aria-pressed="false"></button>
           <button
             class="ab-btn ab-explorer active"
             id="ab-explorer"
-            title="Explorer"
+            title="Files"
             type="button"
-            aria-label="Toggle Explorer"
+            aria-label="Files"
             aria-pressed="true"
           ></button>
           <button class="ab-btn ab-outline" id="ab-outline" title="Outline" type="button" aria-label="Outline" aria-pressed="false"></button>
-          <button
-            class="ab-btn ab-search"
-            id="ab-search"
-            title="Find in Folder (⌘⇧F)"
-            type="button"
-            aria-label="Search files and commands"
-          ></button>
           <button class="ab-btn ab-git" id="ab-git" title="Source Control" type="button" aria-label="Source Control" aria-pressed="false" hidden></button>
           <button class="ab-btn ab-review" id="ab-review" title="Review" type="button" aria-label="Review" aria-pressed="false"></button>
           <button
@@ -50,13 +56,6 @@
             title="Export"
             type="button"
             aria-label="Export document"
-          ></button>
-          <button
-            class="ab-btn ab-settings"
-            id="ab-settings"
-            title="Settings"
-            type="button"
-            aria-label="Open settings"
           ></button>
         </nav>
 
@@ -92,6 +91,7 @@
         <aside id="git-panel" aria-label="Source Control" hidden></aside>
 
         <aside id="review-panel" aria-label="Review" hidden></aside>
+        </div>
 
         <aside id="settings-rail" aria-label="Settings" hidden></aside>
 
