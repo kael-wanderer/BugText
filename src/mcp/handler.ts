@@ -1,12 +1,14 @@
 import { hashText } from "../hash";
 import { applyEdits, checkRevision, type TextChange } from "./edits";
 import { createSnapshotThrottle } from "./snapshot-throttle";
+import { failure, MESSAGES, type McpFailure } from "./errors";
+import { sliceLines } from "./line-range";
 
 const MAX_BYTES = 1_000_000;
-const OUTSIDE = "That path is outside the folders open in BugText.";
-const EXTENSION = "Only .md, .markdown and .txt notes are supported.";
-const TOO_LARGE = "The note is larger than 1 MB.";
-const SNAPSHOT_FAILED = "Could not save a recovery copy, so the note was not changed. Try again.";
+const outside = () => failure("outside_folder", MESSAGES.outside);
+const extension = () => failure("extension", MESSAGES.extension);
+const tooLarge = () => failure("too_large", MESSAGES.tooLarge);
+const conflict = () => failure("conflict", MESSAGES.conflict);
 
 export type McpRequest = {
   requestId: string;
@@ -21,8 +23,10 @@ export type HandlerDeps = {
   applyChanges(id: string, changes: TextChange[]): void;
   saveTab(id: string): Promise<void>;
   readDisk(path: string): Promise<string>;
-  writeDiskAtomic(path: string, text: string): Promise<void>;
-  exists(path: string): Promise<boolean>;
+  /** Writes only if the file still holds `expected`; false when it does not. */
+  writeDiskAtomic(path: string, text: string, expected: string): Promise<boolean>;
+  /** Creates the file only if nothing is there yet; false when something is. */
+  createDiskNew(path: string, text: string): Promise<boolean>;
   snapshot(path: string, text: string, label: string): Promise<void>;
   diskChanged(path: string): Promise<boolean>;
   refreshExplorer(): void;
@@ -37,7 +41,7 @@ export type HandlerDeps = {
   notice(client: string, path: string, undo: () => Promise<void>, stillAgentResult: () => boolean): void;
 };
 
-export type McpResult = { ok: true; result: unknown } | { ok: false; error: string };
+export type McpResult = { ok: true; result: unknown } | McpFailure;
 
 function byteLength(text: string): number {
   return new TextEncoder().encode(text).length;
@@ -48,7 +52,11 @@ function isTextPath(path: string): boolean {
 }
 
 function success(result: unknown): McpResult { return { ok: true, result }; }
-function failure(error: string): McpResult { return { ok: false, error }; }
+
+function optionalInteger(value: unknown): number | undefined | null {
+  if (value === undefined || value === null) return undefined;
+  return Number.isInteger(value) ? (value as number) : null;
+}
 
 export function createMcpHandler(deps: HandlerDeps): {
   handle(req: McpRequest): Promise<McpResult>;
@@ -62,7 +70,7 @@ export function createMcpHandler(deps: HandlerDeps): {
       await deps.snapshot(path, text, label);
       return null;
     } catch {
-      return failure(SNAPSHOT_FAILED);
+      return failure("snapshot_failed", MESSAGES.snapshotFailed);
     }
   }
 
@@ -77,42 +85,60 @@ export function createMcpHandler(deps: HandlerDeps): {
     return current;
   }
 
-  async function readNote(path: string, tabPath = path): Promise<McpResult> {
-    if (!isTextPath(path)) return failure(EXTENSION);
+  async function readNote(path: string, tabPath: string, args: any): Promise<McpResult> {
+    if (!isTextPath(path)) return extension();
+    const from = optionalInteger(args?.from_line);
+    const count = optionalInteger(args?.line_count);
+    if (from === null || count === null || (from === undefined && count !== undefined))
+      return failure("invalid_args", "from_line and line_count must be whole numbers, and line_count needs from_line.");
     const tab = deps.findOpenTab(tabPath);
-    if (tab?.kind === "other") return failure(EXTENSION);
+    if (tab?.kind === "other") return extension();
     const text = tab ? deps.getText(tab.id) : await deps.readDisk(path);
-    if (byteLength(text) > MAX_BYTES) return failure(TOO_LARGE);
-    return success({ text, revision: hashText(text), open: !!tab, dirty: tab?.dirty ?? false });
+    if (byteLength(text) > MAX_BYTES) return tooLarge();
+    const base = { revision: hashText(text), open: !!tab, dirty: tab?.dirty ?? false };
+    if (from === undefined)
+      return success({ text, ...base, total_lines: text.split("\n").length });
+    const slice = sliceLines(text, from, count);
+    if (!slice.ok)
+      return slice.reason === "out_of_range"
+        ? failure("out_of_range", "from_line is past the end of the note.")
+        : failure("invalid_args", "from_line and line_count must be 1 or more.");
+    return success({
+      text: slice.text, ...base,
+      total_lines: slice.totalLines, from_line: from, line_count: slice.lineCount, next_from_line: slice.next,
+    });
   }
 
   async function updateNote(req: McpRequest): Promise<McpResult> {
     const { path } = req.args ?? {};
     const hasEdits = Array.isArray(req.args?.edits);
     const hasText = typeof req.args?.text === "string";
-    if (hasEdits === hasText) return failure("Pass either edits or text.");
-    if (typeof path !== "string" || !isTextPath(path)) return failure(EXTENSION);
+    if (hasEdits === hasText) return failure("invalid_args", MESSAGES.eitherEditsOrText);
+    if (typeof path !== "string" || !isTextPath(path)) return extension();
     const tabPath = typeof req.args?.tabPath === "string" ? req.args.tabPath : path;
     const tab = deps.findOpenTab(tabPath);
     const operationPath = tab ? tabPath : path;
-    if (tab?.kind === "other") return failure(EXTENSION);
+    if (tab?.kind === "other") return extension();
     const before = tab ? deps.getText(tab.id) : await deps.readDisk(path);
-    if (byteLength(before) > MAX_BYTES) return failure(TOO_LARGE);
+    if (byteLength(before) > MAX_BYTES) return tooLarge();
 
+    // The whole-text form always needs a revision; the edits form checks one when given.
+    if (hasText || req.args?.revision !== undefined) {
+      const revisionError = checkRevision(before, req.args.revision);
+      if (revisionError) return failure("stale_revision", revisionError);
+    }
     let next: string;
     let changes: TextChange[];
     if (hasEdits) {
       const applied = applyEdits(before, req.args.edits);
-      if (!applied.ok) return failure(applied.error);
+      if (!applied.ok) return failure("edit_failed", applied.error);
       next = applied.text;
       changes = applied.changes;
     } else {
-      const revisionError = checkRevision(before, req.args.revision);
-      if (revisionError) return failure(revisionError);
       next = req.args.text;
       changes = [{ from: 0, to: before.length, insert: next }];
     }
-    if (byteLength(next) > MAX_BYTES) return failure(TOO_LARGE);
+    if (byteLength(next) > MAX_BYTES) return tooLarge();
 
     let snapshot = false;
     if (!tab) {
@@ -122,7 +148,9 @@ export function createMcpHandler(deps: HandlerDeps): {
         throttle.record(operationPath, req.client);
         snapshot = true;
       }
-      await deps.writeDiskAtomic(path, next);
+      // Opened in a tab meanwhile: writing under it would bypass the editor.
+      if (deps.findOpenTab(tabPath)) return conflict();
+      if (!(await deps.writeDiskAtomic(path, next, before))) return conflict();
       return success({ revision: hashText(next), saved: true, snapshot });
     }
 
@@ -138,6 +166,8 @@ export function createMcpHandler(deps: HandlerDeps): {
       throttle.record(operationPath, req.client);
       snapshot = true;
     }
+    // The owner may have typed, or closed the tab, while the snapshots were saved.
+    if (deps.findOpenTab(tabPath)?.id !== tab.id || deps.getText(tab.id) !== before) return conflict();
     deps.applyChanges(tab.id, changes);
     await deps.saveTab(tab.id);
     const finalText = next;
@@ -158,29 +188,29 @@ export function createMcpHandler(deps: HandlerDeps): {
       switch (req.tool) {
         case "read_note": {
           const path = req.args?.path;
-          if (typeof path !== "string") return failure(OUTSIDE);
-          return await readNote(path, typeof req.args?.tabPath === "string" ? req.args.tabPath : path);
+          if (typeof path !== "string") return outside();
+          return await readNote(path, typeof req.args?.tabPath === "string" ? req.args.tabPath : path, req.args);
         }
         case "update_note": {
           const path = req.args?.path;
-          if (typeof path !== "string") return failure(OUTSIDE);
+          if (typeof path !== "string") return outside();
           return await enqueue(path, () => updateNote(req));
         }
         case "create_note": {
           const { path, text } = req.args ?? {};
-          if (typeof path !== "string" || !isTextPath(path)) return failure(EXTENSION);
-          if (typeof text !== "string") return failure("Note text is required.");
-          if (byteLength(text) > MAX_BYTES) return failure(TOO_LARGE);
-          if (await deps.exists(path)) return failure("Already exists — use update_note.");
-          await deps.writeDiskAtomic(path, text);
+          if (typeof path !== "string" || !isTextPath(path)) return extension();
+          if (typeof text !== "string") return failure("invalid_args", "Note text is required.");
+          if (byteLength(text) > MAX_BYTES) return tooLarge();
+          // Rust creates only if nothing is there, so two creators cannot both succeed.
+          if (!(await deps.createDiskNew(path, text))) return failure("exists", MESSAGES.exists);
           deps.refreshExplorer();
-          return success({ path, created: true });
+          return success({ path, created: true, revision: hashText(text) });
         }
         case "get_selection": {
           const active = deps.activeSelection();
           if (!active) return success({ path: null, selections: [], revision: null });
-          if (active.kind !== "text") return failure(EXTENSION);
-          if (byteLength(active.text) > MAX_BYTES) return failure(TOO_LARGE);
+          if (active.kind !== "text") return extension();
+          if (byteLength(active.text) > MAX_BYTES) return tooLarge();
           return success({ path: active.path, selections: active.selections, revision: hashText(active.text) });
         }
         case "search": {
@@ -190,10 +220,10 @@ export function createMcpHandler(deps: HandlerDeps): {
           return success((await deps.searchIndex(query, limit, folder)).slice(0, limit));
         }
         default:
-          return failure("Unknown tool.");
+          return failure("invalid_args", "Unknown tool.");
       }
     } catch (error) {
-      return failure(error instanceof Error ? error.message : String(error));
+      return failure("failed", error instanceof Error ? error.message : String(error));
     }
   }
 

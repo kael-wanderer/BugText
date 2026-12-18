@@ -719,6 +719,35 @@ pub(crate) fn write_atomic_at(target: &Path, bytes: &[u8]) -> Result<(), String>
 /// The atomic write itself, with no review bookkeeping. The review store writes
 /// its own files through this so it never re-enters its own write hook.
 pub(crate) fn write_atomic_raw(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    let permissions = fs::metadata(target).ok().map(|meta| meta.permissions());
+    let temporary = write_temporary_sibling(target, bytes, permissions)?;
+    let result = fs::rename(&temporary, target).map_err(|error| error.to_string());
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+/// Creates `target` with `bytes` only if nothing is there, a dangling symlink
+/// included. The file appears complete or not at all: a full temporary sibling
+/// is hard-linked into place, which fails if the name is taken. Ok(false) then.
+pub(crate) fn create_atomic_at(target: &Path, bytes: &[u8]) -> Result<bool, String> {
+    let ticket = crate::review_store::before_write(target);
+    let temporary = write_temporary_sibling(target, bytes, None)?;
+    let linked = fs::hard_link(&temporary, target);
+    let _ = fs::remove_file(&temporary);
+    match linked {
+        Ok(()) => {
+            crate::review_store::after_write(ticket, bytes);
+            Ok(true)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Writes and syncs a uniquely named hidden sibling of `target`, returning its path.
+fn write_temporary_sibling(target: &Path, bytes: &[u8], permissions: Option<fs::Permissions>) -> Result<PathBuf, String> {
     use std::io::Write;
 
     let parent = target
@@ -728,13 +757,13 @@ pub(crate) fn write_atomic_raw(target: &Path, bytes: &[u8]) -> Result<(), String
     let name = target
         .file_name()
         .ok_or_else(|| "Invalid file path".to_string())?;
-    let permissions = fs::metadata(target).ok().map(|meta| meta.permissions());
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
+    let unique = TEMPORARY_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let temporary = parent.join(format!(
-        ".{}.bugtext-tmp-{}-{nonce}",
+        ".{}.bugtext-tmp-{}-{nonce}-{unique}",
         name.to_string_lossy(),
         std::process::id()
     ));
@@ -750,13 +779,18 @@ pub(crate) fn write_atomic_raw(target: &Path, bytes: &[u8]) -> Result<(), String
         if let Some(permissions) = permissions {
             fs::set_permissions(&temporary, permissions).map_err(|error| error.to_string())?;
         }
-        fs::rename(&temporary, target).map_err(|error| error.to_string())
+        Ok(())
     })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
+    match result {
+        Ok(()) => Ok(temporary),
+        Err(error) => {
+            let _ = fs::remove_file(&temporary);
+            Err(error)
+        }
     }
-    result
 }
+
+static TEMPORARY_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[tauri::command]
 pub fn save_file(path: String, contents: String) -> Result<(), String> {
