@@ -381,6 +381,8 @@ mark.preview-find-match.active {
 
 .format-toolbar {
   display: flex;
+  /* A narrow pane wraps the buttons onto a second row instead of cutting them off. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-height: 31px;

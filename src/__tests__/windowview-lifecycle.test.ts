@@ -65,6 +65,14 @@ it("names each tab in full on hover, and lets tabs other than the active one sho
   expect(css).toMatch(/\.editor-header \.tab-name \{\s*min-width: 0;/);
 });
 
+it("wraps the formatting bar instead of cutting off its buttons", async () => {
+  const { readFileSync } = (await import("node:fs" as string)) as { readFileSync: (path: string, encoding: "utf8") => string };
+  const css = readFileSync("src/styles.css", "utf8");
+  const rule = css.slice(css.indexOf(".format-toolbar {"), css.indexOf("}", css.indexOf(".format-toolbar {")));
+  expect(rule).toMatch(/flex-wrap: wrap;/);
+  expect(rule).not.toMatch(/overflow: hidden/);
+});
+
 it("moves the toolbar to its own row in a group dragged to its narrowest", async () => {
   // The project has no Node type definitions; give fs the one call used here.
   const { readFileSync } = (await import("node:fs" as string)) as { readFileSync: (path: string, encoding: "utf8") => string };
