@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { THEME_CATALOG } from "../theme-catalog";
 
 // The project has no Node type definitions; give fs the one call used here.
-const { readFileSync } = (await import("node:fs" as string)) as {
+const { readFileSync, readdirSync } = (await import("node:fs" as string)) as {
   readFileSync: (path: string, encoding: "utf8") => string;
+  readdirSync: (path: string, options: { recursive: true }) => string[];
 };
 
 const themesCss = readFileSync("src/themes.css", "utf8");
@@ -63,5 +64,17 @@ describe("accent text contrast", () => {
       expect(css.match(/(^|[^-\w])color:\s*var\(--accent\)/m), `${path} uses color: var(--accent)`).toBeNull();
     }
     expect(themesCss).toMatch(/:root\s*\{\s*--accent-text:\s*var\(--accent\);/);
+  });
+
+  it("tints hovers from each theme's text colour, never a fixed white that vanishes on light themes", () => {
+    const sheets = readdirSync("src", { recursive: true }).filter((path) => path.endsWith(".css"));
+    expect(sheets.length).toBeGreaterThan(5);
+    for (const path of sheets) {
+      const css = readFileSync(`src/${path}`, "utf8");
+      expect(css.match(/rgba\(\s*255\s*,\s*255\s*,\s*255\s*,/), `src/${path} uses a fixed white overlay`).toBeNull();
+    }
+    const styles = readFileSync("src/styles.css", "utf8");
+    expect(styles).toMatch(/\.tree-row:hover \{[^}]*background: color-mix\(in srgb, var\(--text\) [\d.]+%, transparent\);/);
+    expect(styles).toMatch(/\.tab-close:hover \{[^}]*background: color-mix\(in srgb, var\(--text\) [\d.]+%, transparent\);/);
   });
 });

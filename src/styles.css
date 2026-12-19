@@ -999,7 +999,7 @@ body.settings-active .status-bar {
 
 .ab-btn:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.045);
+  background: color-mix(in srgb, var(--text) 4.5%, transparent);
 }
 
 .ab-btn:active {
@@ -2429,7 +2429,7 @@ button.search-file:hover,
 
 .ex-icon:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 
 .ex-icon svg {
@@ -2472,7 +2472,7 @@ body.no-folder .explorer-empty {
   color: var(--text);
   font: inherit;
   font-size: 12px;
-  background: rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
   border: 1px solid var(--border);
   border-radius: 7px;
   cursor: default;
@@ -2481,7 +2481,7 @@ body.no-folder .explorer-empty {
 .explorer-empty button:hover {
   color: var(--text-strong);
   border-color: #3a3f4d;
-  background: rgba(255, 255, 255, 0.075);
+  background: color-mix(in srgb, var(--text) 7.5%, transparent);
 }
 
 .explorer-empty button:active {
@@ -2502,7 +2502,7 @@ body.no-folder .explorer-empty {
 }
 
 .tree-row:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 
 .tree-row.drop-copy-target {
@@ -2671,7 +2671,7 @@ body.no-folder .explorer-empty {
 
 .ai-close:hover {
   color: var(--text-strong);
-  background: rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
 .ai-body {
@@ -3161,7 +3161,7 @@ body.resizing-ai {
 
 .tab-close:hover {
   color: var(--text-strong);
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
 }
 
 .tabbar::-webkit-scrollbar {
@@ -3299,7 +3299,7 @@ body.resizing-ai {
 
 .compare-header button:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
 .compare-columns {
@@ -3336,7 +3336,7 @@ body.resizing-ai {
 }
 
 .compare-line.blank {
-  background: rgba(255, 255, 255, 0.018);
+  background: color-mix(in srgb, var(--text) 1.8%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3364,8 +3364,8 @@ body.resizing-ai {
   color: var(--muted); background: transparent; border: 0; cursor: default;
 }
 .wt-btn svg { width: 15px; height: 15px; }
-.wt-btn:hover:not(:disabled) { color: var(--text); background: rgba(255,255,255,0.05); }
-.wt-btn.active { color: var(--text-strong); background: rgba(255,255,255,0.10); }
+.wt-btn:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); }
+.wt-btn.active { color: var(--text-strong); background: color-mix(in srgb, var(--text) 10%, transparent); }
 .wt-icon { border: 1px solid var(--border); border-radius: 7px; }
 /* Explicit display values above must not reveal controls hidden per document. */
 .window-toolbar [hidden] { display: none; }
