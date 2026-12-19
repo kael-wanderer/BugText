@@ -5,6 +5,10 @@
    on its background and on the accent tint; borders and rings keep --accent. */
 :root {
   --accent-text: var(--accent);
+  /* Scrollbar thumbs follow each theme's muted text, so they stay faint on light and
+     dark backgrounds alike. */
+  --scrollbar-thumb: color-mix(in srgb, var(--muted) 32%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--muted) 52%, transparent);
 }
 
 :root[data-theme="dark"] {

@@ -879,14 +879,14 @@ body[data-wrap="guide"] .doc {
 }
 
 .pane::-webkit-scrollbar-thumb {
-  background: #2a2f3b;
+  background: var(--scrollbar-thumb);
   border: 3px solid transparent;
   background-clip: padding-box;
   border-radius: 8px;
 }
 
 .pane::-webkit-scrollbar-thumb:hover {
-  background: #353b49;
+  background: var(--scrollbar-thumb-hover);
   background-clip: padding-box;
 }
 
@@ -3169,7 +3169,7 @@ body.resizing-ai {
 }
 
 .tabbar::-webkit-scrollbar-thumb {
-  background: #343946;
+  background: var(--scrollbar-thumb);
   border-radius: 5px;
 }
 
@@ -3178,7 +3178,7 @@ body.resizing-ai {
 }
 
 .explorer-tree::-webkit-scrollbar-thumb {
-  background: #2a2f3b;
+  background: var(--scrollbar-thumb);
   border: 3px solid transparent;
   border-radius: 8px;
   background-clip: padding-box;

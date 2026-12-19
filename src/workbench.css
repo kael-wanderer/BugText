@@ -854,6 +854,10 @@ body:not([data-wrap="guide"]) .window .pane-preview .doc {
    the toolbar moves to a row of its own, so none of its buttons fall off the edge. */
 @container group (max-width: 420px) {
   .editor-header { flex-wrap: wrap; }
+  /* The active tab may shrink too, so its close button stays inside; status chips would
+     only squeeze to a stub here, and the Properties card still shows the status. */
+  .editor-header .tab.active { flex-shrink: 1; }
+  .editor-header .tab > .lifecycle-chip { display: none; }
   .editor-header .tabbar { flex: 1 0 100%; }
   .window-toolbar {
     flex: 1 0 100%;

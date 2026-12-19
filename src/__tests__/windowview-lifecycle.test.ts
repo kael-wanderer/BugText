@@ -74,6 +74,25 @@ it("hides the formatting bar in a narrow editor pane instead of cutting off its 
   expect(rule).not.toMatch(/flex-wrap/);
 });
 
+it("colours scrollbar thumbs from the theme, not a fixed dark grey", async () => {
+  const { readFileSync } = (await import("node:fs" as string)) as { readFileSync: (path: string, encoding: "utf8") => string };
+  const styles = readFileSync("src/styles.css", "utf8");
+  const thumbs = [...styles.matchAll(/::-webkit-scrollbar-thumb(?::hover)? \{[^}]*\}/g)].map(m => m[0]);
+  expect(thumbs.length).toBeGreaterThanOrEqual(4);
+  for (const rule of thumbs) expect(rule).toMatch(/background: var\(--scrollbar-thumb(-hover)?\);/);
+  const themes = readFileSync("src/themes.css", "utf8");
+  expect(themes).toMatch(/--scrollbar-thumb: color-mix\(in srgb, var\(--muted\)/);
+});
+
+it("lets the active tab shrink in a narrow group and hides status chips there", async () => {
+  const { readFileSync } = (await import("node:fs" as string)) as { readFileSync: (path: string, encoding: "utf8") => string };
+  const css = readFileSync("src/workbench.css", "utf8");
+  const start = css.indexOf("@container group (max-width: 420px)");
+  const block = css.slice(start, css.indexOf("\n}\n", start));
+  expect(block).toMatch(/\.editor-header \.tab\.active \{ flex-shrink: 1; \}/);
+  expect(block).toMatch(/\.editor-header \.tab > \.lifecycle-chip \{ display: none; \}/);
+});
+
 it("moves the toolbar to its own row in a group dragged to its narrowest", async () => {
   // The project has no Node type definitions; give fs the one call used here.
   const { readFileSync } = (await import("node:fs" as string)) as { readFileSync: (path: string, encoding: "utf8") => string };
