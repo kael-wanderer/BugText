@@ -182,6 +182,8 @@ Status key: 🔜 pending · 🐞 bug to fix · ✅ done.
 - ✅ A dirty tab's status chip follows the unsaved text (`src/lifecycle/live-status.ts`, 2026-11-29).
 - ✅ Settings ▸ AI ▸ API providers: Edit… brings the form into view and focuses it (build 264).
 - ✅ Settings ▸ AI ▸ API providers: Test Connection and Test text model show "Testing…" while running (build 264). A time on the result was not added.
+- ✅ Workbench layout (Option C): title row, labeled sidebar, ⌘K palette with text search, Second file, keyboard dividers, Settings category row and font matrix, Workbench theme (merged 2026-12-19, build 284). Mermaid diagrams follow the light or dark theme (2026-12-19).
+- ✅ Accent text contrast: every theme's accent-coloured text reaches 4.5:1 through `--accent-text` (a darker or lighter shade of the accent where needed), checked by `theme-accent-contrast.test.ts`; palette matches are also semibold (2026-12-19, build 284).
 
 ### From the UX/AX/DX review (2026-12-12)
 

@@ -20,11 +20,11 @@
 .git-group h4 { margin: 6px 0; font-size: 12px; color: var(--muted); }
 .git-file { min-width: 0; }
 #git-panel .git-file-name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: transparent; border: 0; }
-.git-badge { color: var(--accent); font-weight: bold; }
+.git-badge { color: var(--accent-text); font-weight: bold; }
 .git-diff { overflow: auto; min-height: 0; font-family: monospace; font-size: 12px; }
 .git-diff-title { color: var(--muted); overflow-wrap: anywhere; }
 .git-diff-body { white-space: pre-wrap; overflow-wrap: anywhere; }
-.git-diff-add, .git-diff-hunk { color: var(--accent); }
+.git-diff-add, .git-diff-hunk { color: var(--accent-text); }
 .git-diff-del, .git-diff-marker { color: var(--text-strong); background: var(--bg-elev); }
 .git-diff-meta { color: var(--muted); }
 .recovery-sheet.git-confirm { width: min(420px, 100%); }

@@ -1,5 +1,12 @@
 /* App-family shell palettes mapped to BugText editor and preview tokens. */
 
+/* Text drawn in the accent colour (active tabs, filters, links) uses --accent-text.
+   A theme whose accent is too faint for text sets a shade of it that reaches 4.5:1
+   on its background and on the accent tint; borders and rings keep --accent. */
+:root {
+  --accent-text: var(--accent);
+}
+
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #1b1b1f;
@@ -15,6 +22,7 @@
   --faint: #9a9aa8;
   --accent: #6a6a7a;
   --accent-press: #6a6a7a;
+  --accent-text: #a0a0aa;
   --selection: color-mix(in srgb, #6a6a7a 22%, transparent);
   --tok-keyword: #cba6f7;
   --tok-string: #a6d189;
@@ -96,6 +104,7 @@
   --faint: #9da9a0;
   --accent: #a7c080;
   --accent-press: #a7c080;
+  --accent-text: #c0d2a4;
   --selection: color-mix(in srgb, #a7c080 22%, transparent);
   --tok-keyword: #d699b6;
   --tok-string: #a7c080;
@@ -123,6 +132,7 @@
   --faint: #aeb8c5;
   --accent: #88c0d0;
   --accent-press: #88c0d0;
+  --accent-text: #b5d8e2;
   --selection: color-mix(in srgb, #88c0d0 22%, transparent);
   --tok-keyword: #81a1c1;
   --tok-string: #a3be8c;
@@ -150,6 +160,7 @@
   --faint: #a4a6b8;
   --accent: #bd93f9;
   --accent-press: #bd93f9;
+  --accent-text: #d9c1fc;
   --selection: color-mix(in srgb, #bd93f9 22%, transparent);
   --tok-keyword: #cba6f7;
   --tok-string: #a6d189;
@@ -177,6 +188,7 @@
   --faint: #9aa5ce;
   --accent: #7aa2f7;
   --accent-press: #7aa2f7;
+  --accent-text: #85a9f8;
   --selection: color-mix(in srgb, #7aa2f7 22%, transparent);
   --tok-keyword: #cba6f7;
   --tok-string: #a6d189;
@@ -204,6 +216,7 @@
   --faint: #839496;
   --accent: #268bd2;
   --accent-press: #268bd2;
+  --accent-text: #85bee6;
   --selection: color-mix(in srgb, #268bd2 22%, transparent);
   --tok-keyword: #cba6f7;
   --tok-string: #a6d189;
@@ -231,6 +244,7 @@
   --faint: #7f848e;
   --accent: #61afef;
   --accent-press: #61afef;
+  --accent-text: #7abcf2;
   --selection: color-mix(in srgb, #61afef 22%, transparent);
   --tok-keyword: #cba6f7;
   --tok-string: #a6d189;
@@ -285,6 +299,7 @@
   --faint: #a89984;
   --accent: #d79921;
   --accent-press: #d79921;
+  --accent-text: #dfad4d;
   --selection: color-mix(in srgb, #d79921 22%, transparent);
   --tok-keyword: #cba6f7;
   --tok-string: #a6d189;
@@ -312,6 +327,7 @@
   --faint: #6e6e76;
   --accent: #3b6ef5;
   --accent-press: #3b6ef5;
+  --accent-text: #2e56bf;
   --selection: color-mix(in srgb, #3b6ef5 22%, transparent);
   --tok-keyword: #a3308f;
   --tok-string: #2f7d32;
@@ -339,6 +355,7 @@
   --faint: #6c6f85;
   --accent: #8839ef;
   --accent-press: #8839ef;
+  --accent-text: #702fc4;
   --selection: color-mix(in srgb, #8839ef 22%, transparent);
   --tok-keyword: #8250a8;
   --tok-string: #427a26;
@@ -366,6 +383,7 @@
   --faint: #797593;
   --accent: #907aa9;
   --accent-press: #907aa9;
+  --accent-text: #6b5a7d;
   --selection: color-mix(in srgb, #907aa9 22%, transparent);
   --tok-keyword: #8250a8;
   --tok-string: #427a26;
@@ -393,6 +411,7 @@
   --faint: #7c6f64;
   --accent: #b57614;
   --accent-press: #b57614;
+  --accent-text: #774e0d;
   --selection: color-mix(in srgb, #b57614 22%, transparent);
   --tok-keyword: #8250a8;
   --tok-string: #427a26;
@@ -420,6 +439,7 @@
   --faint: #839496;
   --accent: #268bd2;
   --accent-press: #268bd2;
+  --accent-text: #195c8b;
   --selection: color-mix(in srgb, #268bd2 22%, transparent);
   --tok-keyword: #8250a8;
   --tok-string: #427a26;
@@ -447,6 +467,7 @@
   --faint: #696c77;
   --accent: #4078f2;
   --accent-press: #4078f2;
+  --accent-text: #2e56ae;
   --selection: color-mix(in srgb, #4078f2 22%, transparent);
   --tok-keyword: #8250a8;
   --tok-string: #427a26;
@@ -474,6 +495,7 @@
   --faint: #59636e;
   --accent: #0969da;
   --accent-press: #0969da;
+  --accent-text: #085cc0;
   --selection: color-mix(in srgb, #0969da 22%, transparent);
   --tok-keyword: #8250a8;
   --tok-string: #427a26;
@@ -501,6 +523,7 @@
   --faint: #6172b0;
   --accent: #2e7de9;
   --accent-press: #2e7de9;
+  --accent-text: #1c4b8c;
   --selection: color-mix(in srgb, #2e7de9 22%, transparent);
   --tok-keyword: #8250a8;
   --tok-string: #427a26;
@@ -528,6 +551,7 @@
   --faint: #829181;
   --accent: #8da101;
   --accent-press: #8da101;
+  --accent-text: #5a6701;
   --selection: color-mix(in srgb, #8da101 22%, transparent);
   --tok-keyword: #8250a8;
   --tok-string: #427a26;
@@ -555,6 +579,7 @@
   --faint: #8a9199;
   --accent: #ff9940;
   --accent-press: #ff9940;
+  --accent-text: #8a5323;
   --selection: color-mix(in srgb, #ff9940 22%, transparent);
   --tok-keyword: #8250a8;
   --tok-string: #427a26;

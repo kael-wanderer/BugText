@@ -56,7 +56,7 @@ body.overlay-titlebar #titlebar {
 }
 
 .tb-btn:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--tint);
 }
 
@@ -90,12 +90,12 @@ body.overlay-titlebar #titlebar {
 }
 
 #ab-settings.active {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--tint);
 }
 
 .tb-recovery {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--tint);
 }
 
@@ -113,7 +113,7 @@ body.overlay-titlebar #titlebar {
 }
 
 #goto-file:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
 }
 
@@ -246,7 +246,7 @@ body.focus-active #sidebar {
 
 .ab-btn:hover,
 .ab-btn.active {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--tint);
 }
 
@@ -288,12 +288,12 @@ body.focus-active #sidebar {
 }
 
 .tab:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--tint);
 }
 
 .tab.active {
-  color: var(--accent);
+  color: var(--accent-text);
   background: transparent;
   box-shadow: inset 0 -2px 0 var(--accent);
   border-radius: 6px 6px 0 0;
@@ -351,7 +351,7 @@ body.settings-active #settings-rail {
 }
 
 #settings-rail .st-back:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--tint);
 }
 
@@ -384,7 +384,7 @@ body.settings-active #settings-rail {
 #settings-rail .st-nav button[aria-current="page"],
 #settings-rail .st-subnav button:hover,
 #settings-rail .st-subnav button[aria-current="page"] {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--tint);
 }
 
@@ -569,7 +569,7 @@ body.settings-ai-sub #settings-pane {
 
 .palette-filter:hover,
 .palette-filter.active {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--tint);
 }
 
@@ -594,7 +594,7 @@ body.settings-ai-sub #settings-pane {
 }
 
 .palette-row.active {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--tint);
 }
 
@@ -705,7 +705,7 @@ body.settings-ai-sub #settings-pane {
 
 .window-toolbar .wt-btn:hover:not(:disabled),
 .window-toolbar .wt-btn.active {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--tint);
 }
 

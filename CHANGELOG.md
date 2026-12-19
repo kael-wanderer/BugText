@@ -120,6 +120,8 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Text drawn in the theme's accent colour is readable in every theme: the active tab, sidebar item, palette row and filter, the palette's matched words (now also semibold), Settings categories and the drafts chip. Themes with a faint accent (the default Dark, Ayu Light, Solarized, Everforest, Nord and others) now draw that text in a darker or lighter shade of the accent that reaches 4.5:1 contrast; borders and focus rings keep the original colour. A test checks every theme.
+- Settings ▸ AI ▸ Use for: in a narrow window the effort menu no longer runs past the right edge of the page.
 - Mermaid diagrams follow the theme: light themes draw them with light boxes instead of the dark palette, and switching between a light and a dark theme redraws the open preview. Exported PDF, Word and HTML files always use the light palette, since they print on a white page. (A diagram drawn in Live Preview takes the new palette the next time it is drawn.)
 - Opening a folder with BugText when the app was not running (`open -a BugText <folder>`) opens one window on that folder. Before, an empty window stayed in front of the folder's window.
 - MCP: an agent's edit is refused, and nothing changes, if you type in the note or open it while BugText saves the recovery copy, or if the note changed on disk since the agent read it. An edit with `edits` and a `revision` is refused when the note changed since that revision.

@@ -3,7 +3,7 @@
 .goal-ring .track { stroke: var(--border); }
 .goal-ring .progress { stroke: var(--muted); }
 .status-bar button:has(> .goal-ring) { display: inline-flex; align-items: center; gap: 6px; }
-.status-bar .done { color: var(--accent); font-weight: 600; }
+.status-bar .done { color: var(--accent-text); font-weight: 600; }
 .status-bar .done .progress { stroke: var(--accent); }
 .goal-popover { position: fixed; z-index: 1000; width: min(300px, calc(100vw - 16px)); box-sizing: border-box; padding: 16px; background: var(--bg-elev); color: var(--text); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 30px #0004; }
 .goal-popover > label:not(.goal-reading-time) { display: grid; gap: 5px; margin-bottom: 12px; }
@@ -16,5 +16,5 @@ body.focus-active .window.active .pane-editor { position: relative; }
 .goal-pill { position: absolute; right: 20px; bottom: 20px; z-index: 5; display: flex; align-items: center; gap: 6px; padding: 6px 10px; color: var(--muted); background: var(--bg-elev); border: 1px solid var(--border); border-radius: 20px; transition: opacity .2s; }
 .goal-pill[hidden] { display: none; }
 .goal-pill.typing { opacity: .4; }
-.goal-pill.done { color: var(--accent); font-weight: 600; }
+.goal-pill.done { color: var(--accent-text); font-weight: 600; }
 .goal-pill.done .progress { stroke: var(--accent); }
