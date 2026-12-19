@@ -25,3 +25,25 @@ Follow-up: folder-relative known paths reduced the measured request to 102,391 b
 - Stale scan: `drops an old folder's refresh without notifying`.
 - Small folders and hostile filenames: `leaves small-folder notices hidden and treats hostile names as text` and `shows the status control only for large folders`.
 - Private diagnostics and focus return: `limits the sheet to 20 ticks, copies only metrics and returns focus`.
+
+## Filter responsiveness in the app (2026-12-19)
+
+Release build 295 with a temporary probe (never committed or handed out) in an OSMates macOS VM on
+a busy host (load about 10). Workspace (`scripts/make-large-workspace.py`): 2,000 notes of about 8 KB in 20 folders, 2–4 of 30 nested
+tags each, front matter with status, review date and priority. The probe timed each click, change
+or input in the Filter panel from the start of its handler to the first frame after it
+(`requestAnimationFrame` then `setTimeout`), plus the synchronous `render()` time.
+
+| Interaction | Results drawn | Script (`render`) | Handler to painted frame |
+| --- | --- | --- | --- |
+| Open the Filter tab (index ready) | 2,000 | – | 94 ms |
+| Click a tag on | about 858 | 11–19 ms | 30–52 ms (median about 35) |
+| Clear all | 2,000 | 14–26 ms | 44–58 ms (median about 53) |
+| Type in "Filter tags" (per key) | tag list only | – | 4–12 ms |
+
+The time from the OS event to the handler varied from 2 to 35 ms and includes the VM's input
+injection, so it is left out. Every interaction paints within 60 ms, under the 100 ms at which a
+response stops feeling immediate, so no change is needed. Re-rendering the whole panel on each
+tag click is the largest cost; a keyed update of the result list would be the first step if a
+bigger workspace ever needs it.
+
