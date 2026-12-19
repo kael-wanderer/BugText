@@ -132,6 +132,26 @@ it("lists AI sub-pages in their own navigation, shown only on the AI page", () =
   expect(document.body.classList.contains("settings-ai-sub")).toBe(false);
 });
 
+it("tells the app once it has closed, so the editors it hid can measure again", () => {
+  document.body.replaceChildren();
+  for (const id of ["settings-rail", "settings-pane", "ab-settings"]) {
+    const el = document.createElement("div");
+    el.id = id;
+    document.body.append(el);
+  }
+  const onClosed = vi.fn(() => {
+    // The editors are visible again by the time this runs.
+    expect(document.body.classList.contains("settings-active")).toBe(false);
+  });
+  const screen = createSettingsScreen({ ...deps, onClosed }, [aiPage]);
+  screen.close();
+  expect(onClosed).not.toHaveBeenCalled(); // closing a closed screen is not a close
+  screen.open("general");
+  expect(onClosed).not.toHaveBeenCalled();
+  screen.close();
+  expect(onClosed).toHaveBeenCalledTimes(1);
+});
+
 it("puts every feature control on the shared control grid", () => {
   const host = document.createElement("div");
   renderUseFor(host, deps);

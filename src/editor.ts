@@ -101,6 +101,8 @@ export type EditorHandle = {
   setLineNumbers(on: boolean): void;
   setLivePreview(on: boolean): void;
   requestMeasure(): void;
+  /** Measures line heights again after a font or size change made outside the editor. */
+  refreshTextMetrics(): void;
   gotoLine(line: number): void;
   openGoToLine(): void;
   cursorPosition(): CursorPosition;
@@ -228,6 +230,12 @@ const editorHighlight = HighlightStyle.define([
 const wrap = new Compartment();
 const gutter = new Compartment();
 const language = new Compartment();
+// Fonts and sizes come from CSS variables the editor cannot see change, and a plain
+// requestMeasure() can keep stale line heights (line numbers drift from their lines).
+// Swapping between two empty themes is a theme change, which makes CodeMirror measure
+// its content again.
+const textMetrics = new Compartment();
+const metricsThemes = [EditorView.theme({}), EditorView.theme({})];
 
 function languageExtension(kind: EditorDocumentKind, id = ""): Extension {
   if (kind === "html") return html({ autoCloseTags: true });
@@ -332,6 +340,7 @@ export function createEditor(
     kind: EditorDocumentKind = "markdown",
   ): Extension[] => [
     gutter.of(lineNums ? lineNumbers() : []),
+    textMetrics.of(metricsThemes[0]),
     typewriter.of(typewriterOn ? typewriterExtension() : []),
     spell.of(spellFor(kind)),
     EditorView.contentAttributes.of({ spellcheck: "false", autocorrect: "off", autocapitalize: "off" }),
@@ -623,6 +632,10 @@ export function createEditor(
     },
     requestMeasure() {
       view.requestMeasure();
+    },
+    refreshTextMetrics() {
+      const current = textMetrics.get(view.state);
+      view.dispatch({ effects: textMetrics.reconfigure(current === metricsThemes[0] ? metricsThemes[1] : metricsThemes[0]) });
     },
     cursorPosition: () => cursorPosition(view.state),
     openGoToLine: () => { openGotoLine(view); },

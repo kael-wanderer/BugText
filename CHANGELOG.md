@@ -120,6 +120,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- After changing an editor's font or size in Settings, its line numbers could sit out of line with the text until you clicked in it. The editors now measure their lines again whenever fonts, sizes or zoom change, and when Settings closes.
 - Light themes: scrollbars (tab strip, preview, Explorer) were a fixed dark grey and showed as a heavy bar under a crowded tab strip. They now take a faint shade of each theme's muted text.
 - In a narrow pane the active tab shortens too, so its close button stays inside the pane instead of running past its edge. Status chips on tabs are hidden there; the Properties card still shows the status.
 - The formatting bar (Bold, Italic, … Context actions) is hidden in an editor pane narrower than about 400 px, instead of cutting off its last buttons. The formatting shortcuts and menus still work there, and the bar comes back when the pane is wider.

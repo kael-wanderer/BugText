@@ -24,6 +24,6 @@ files with the same name in different folders; a very long file name; a file nam
 | W14 | ⌘, | Settings header: Back (names the tab), title, category row, search. Page centred, max 1150 px. |
 | W15 | Settings ▸ AI. | Sub-page list (Use for … MCP server) on the left; hidden on other pages and while searching. |
 | W16 | Settings search "sub editor", pick a result. | Two results (font and size, General); the page opens and scrolls to the font matrix. |
-| W17 | Settings ▸ General font matrix: change each font and size. | Each applies to its own surface; Reset restores defaults. |
+| W17 | Settings ▸ General font matrix: change each font (a listed one and a Custom… name) and size, then close Settings. | Each applies to its own surface; line numbers stay level with their lines. Reset restores the default size; pick System to restore the font. |
 | W18 | Esc in a settings text field; Esc while recording a shortcut; ⌘[. | Esc in a field does not leave; recording blocks Esc and ⌘[; otherwise both leave and restore tabs, cursor and split. |
 | W19 | Theme Workbench, then a light theme. | Workbench: #101727 editor, #192238 panels, #94bdff accent. Light theme stays readable in title row, sidebar and settings. |

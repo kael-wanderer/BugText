@@ -1805,7 +1805,9 @@ function renderAll(): void {
 
 function requestWindowMeasure(): void {
   requestAnimationFrame(() => {
-    for (const view of views.values()) view.requestMeasure();
+    // refreshTextMetrics, not requestMeasure: settings changes that land here (fonts,
+    // sizes) leave CodeMirror's line heights stale otherwise.
+    for (const view of views.values()) view.refreshTextMetrics();
   });
 }
 
@@ -3862,6 +3864,9 @@ const settingsScreen = createSettingsScreen(
       newTemplate: () => templateActions.newTemplate(),
     },
     onOpenGuide: (slug) => void openOnlineGuide(slug),
+    // Font and size changes land while the screen hides the editors, so they measured
+    // hidden; measure again now they show, or line numbers drift from their lines.
+    onClosed: () => { for (const view of views.values()) view.refreshTextMetrics(); },
     updates: { check: updateCheck, openRelease: (url) => void openReleasePage(url) },
     getActiveTabName: () => activeMeta()?.name ?? null,
     getAppVersion: async () => {

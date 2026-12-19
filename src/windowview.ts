@@ -141,6 +141,7 @@ export type WindowView = {
   adjustFocusedZoom: (delta: number) => void;
   resetFocusedZoom: () => void;
   requestMeasure: () => void;
+  refreshTextMetrics: () => void;
   focus: () => void;
   destroy: () => void;
   setLineNumbersFlag: (on: boolean) => void;
@@ -1200,7 +1201,7 @@ export function createWindowView(
   function setEditorZoom(next: number): void {
     editorZoom = Math.max(0.5, Math.min(2, next));
     root.style.setProperty("--editor-zoom", String(editorZoom));
-    editor.requestMeasure();
+    editor.refreshTextMetrics();
   }
 
   // Which surface the zoom shortcuts act on. PDF has no editor, and reading
@@ -1322,6 +1323,7 @@ export function createWindowView(
       }
     },
     requestMeasure: () => editor.requestMeasure(),
+    refreshTextMetrics: () => editor.refreshTextMetrics(),
     focus: () => {
       if (!tableHost.hidden) { tableHost.querySelector<HTMLElement>("tbody tr")?.focus(); return; }
       if (!overviewHost.hidden) { overviewHost.querySelector<HTMLElement>("button")?.focus(); return; }

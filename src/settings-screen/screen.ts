@@ -69,6 +69,8 @@ export type ScreenDeps = AiPageDeps & {
   onOpenAISettingsFile: () => void;
   /** Opens one page of the online guide, by its slug. */
   onOpenGuide?: (slug: string) => void;
+  /** Called after the screen closes, once the views it covered are shown again. */
+  onClosed?: () => void;
   /** Settings ▸ General's update check; absent where the app cannot be reached. */
   updates?: { check: import("../updater").UpdateCheck; openRelease(url: string): void };
   /** Template folder helpers; absent in contexts that cannot reach the app. */
@@ -397,6 +399,7 @@ export function createSettingsScreen(
     const target = returnFocus;
     returnFocus = null;
     if (target?.isConnected) target.focus({ preventScroll: true });
+    deps.onClosed?.();
   }
 
   // Refreshes arrive after every save (and from other windows); keep the
