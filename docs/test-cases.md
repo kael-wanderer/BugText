@@ -12,7 +12,7 @@ files with the same name in different folders; a very long file name; a file nam
 | W2 | Click Files in the title row twice. | Sidebar hides, then comes back; button shows pressed while visible. |
 | W3 | ⌘K, type a word that is in notes. | Files, Commands and Text sections; text hits show `path:line` with the word highlighted. |
 | W4 | In the palette press Tab. | Filter moves All, Files, Commands, Text. Tab while the filter row is hidden (Second file picker) does nothing. |
-| W5 | Pick a text hit. | Note opens at the line with the match selected. Edit the line first, then pick: toast "This result changed since the search". |
+| W5 | Pick a text hit. | Note opens at the line with the match selected. Change the line first (saved on disk, or only edited in the open tab), then pick: toast "This result changed since the search". |
 | W6 | Pick Find in Folder "…". | Search panel opens with the query and runs it; a running panel search is not cancelled by palette typing. |
 | W7 | Escape in the palette. | Closes; focus returns to where it was. |
 | W8 | Main toolbar: Single, Read, Preview. | Each mode shows; Preview shows a 7 px grip between editor and preview; preview text column about 800 px. |

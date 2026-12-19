@@ -124,7 +124,7 @@ import {
   searchInFolder,
   type SearchHit,
 } from "./filesys";
-import { resolveHitLine } from "./search-preview";
+import { resolvePaletteHit } from "./palette-hit";
 import { runExclusiveFileOp } from "./file-op-guard";
 import { createPalette, PALETTE_TEXT_LIMIT, type PaletteItem, type PaletteTextResult } from "./palette";
 import { windowTitle } from "./window-title";
@@ -1262,8 +1262,10 @@ async function paletteSearchText(query: string): Promise<PaletteTextResult | nul
 
 /** Opens a palette content hit at the line it is on now; refuses a hit that moved. */
 async function openPaletteHit(hit: SearchHit): Promise<void> {
-  let line: number | null;
-  try { line = resolveHitLine(await invoke<string>("read_file", { path: hit.path }), hit); } catch { line = null; }
+  const line = await resolvePaletteHit(hit, {
+    openText: path => { const found = findTabByPath(getState().windows, path); return found ? editorForTab(found.tab.id).getText(found.tab.id) : null; },
+    readDisk: path => invoke<string>("read_file", { path }),
+  });
   if (line === null) { showToast("This result changed since the search. Search again to open it."); return; }
   openSearchHit(hit.path, line, undefined, hit.snippet.slice(hit.match_start, hit.match_end));
 }
