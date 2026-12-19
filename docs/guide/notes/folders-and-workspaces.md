@@ -29,7 +29,7 @@ The **Toggle Sub window** button in the window toolbar adds a second pane, calle
 
 To read two notes side by side, click **Second file** in Main's toolbar and pick a note: open tabs come first, then the folder's files. It opens in Sub (moved there if it was already open in Main), and Main switches to the editor if it showed a preview.
 
-Each pane's toolbar switches between **Single** (editor), **Read** and **Preview** (editor and preview side by side). While split, **Synced** scrolls the preview with the editor; click it to turn that off. The bar between two panes can be dragged, or focused with <kbd>Tab</kbd> and moved with the arrow keys; double-click it or press <kbd>Return</kbd> to put it back in the middle.
+Each pane's toolbar switches between **Single** (editor), **Read** and **Preview** (editor and preview side by side). While split, **Synced** scrolls the preview with the editor; click it to turn that off. The bar between two panes can be dragged, or clicked (or reached with <kbd>Tab</kbd>) and moved with the arrow keys; double-click it or press <kbd>Return</kbd> to put it back in the middle.
 
 The **Files** button at the top left shows or hides the sidebar. In a narrow window the sidebar opens over the notes instead of beside them.
 

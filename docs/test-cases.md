@@ -16,7 +16,7 @@ files with the same name in different folders; a very long file name; a file nam
 | W6 | Pick Find in Folder "…". | Search panel opens with the query and runs it; a running panel search is not cancelled by palette typing. |
 | W7 | Escape in the palette. | Closes; focus returns to where it was. |
 | W8 | Main toolbar: Single, Read, Preview. | Each mode shows; Preview shows a 7 px grip between editor and preview; preview text column about 800 px. |
-| W9 | Tab to the grip, press ←/→, Home, End, Return. | Ratio steps by 3 %, goes to 20/80 %, Return resets to 50 %. Double-click also resets. |
+| W9 | Tab to the grip (or click it), press ←/→, Home, End, Return. | Ratio steps by 3 %, goes to 20/80 %, Return resets to 50 %. Double-click also resets. |
 | W10 | Second file, pick an open tab, then a folder file. | Opens in Sub; an open tab moves rather than duplicates; Main in Preview switches to Single. |
 | W11 | Second file on a file that cannot be read. | Toast "Could not open that file"; no empty Sub left behind. |
 | W12 | Resize the window to about 1000 pt, then about 760 pt. | ≤1100: labels shorten, Settings icon-only. ≤850: sidebar overlays the panes. |

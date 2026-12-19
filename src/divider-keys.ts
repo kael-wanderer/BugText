@@ -55,6 +55,12 @@ export function makeDividerAccessible(
     options.set(next);
     announce();
   });
+  // The owners' drag handlers cancel mousedown (no text selection while dragging), which
+  // also stops the browser focusing the divider; focus it here so the arrow keys work
+  // after a click as well as after Tab.
+  divider.addEventListener("mousedown", (event) => {
+    if (event.button === 0) divider.focus({ preventScroll: true });
+  });
   divider.addEventListener("dblclick", reset);
   divider.addEventListener("focus", announce);
 }
