@@ -850,6 +850,20 @@ body:not([data-wrap="guide"]) .window .pane-preview .doc {
   .window-status .ws-theme { display: none; }
 }
 
+/* A group dragged down to its narrowest (a 20 % split): the tabs keep the first row and
+   the toolbar moves to a row of its own, so none of its buttons fall off the edge. */
+@container group (max-width: 420px) {
+  .editor-header { flex-wrap: wrap; }
+  .editor-header .tabbar { flex: 1 0 100%; }
+  .window-toolbar {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    min-height: 34px;
+    padding: 0 8px 4px;
+  }
+}
+
 /* General ▸ Typography: one matrix of part, font and size. */
 .st-font-matrix {
   display: grid;

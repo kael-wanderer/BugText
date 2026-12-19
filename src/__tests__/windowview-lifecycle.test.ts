@@ -65,6 +65,18 @@ it("names each tab in full on hover, and lets tabs other than the active one sho
   expect(css).toMatch(/\.editor-header \.tab-name \{\s*min-width: 0;/);
 });
 
+it("moves the toolbar to its own row in a group dragged to its narrowest", async () => {
+  // The project has no Node type definitions; give fs the one call used here.
+  const { readFileSync } = (await import("node:fs" as string)) as { readFileSync: (path: string, encoding: "utf8") => string };
+  const css = readFileSync("src/workbench.css", "utf8");
+  const start = css.indexOf("@container group (max-width: 420px)");
+  expect(start).toBeGreaterThan(0);
+  const block = css.slice(start, css.indexOf("\n}\n", start));
+  expect(block).toMatch(/\.editor-header \{ flex-wrap: wrap; \}/);
+  expect(block).toMatch(/\.editor-header \.tabbar \{ flex: 1 0 100%; \}/);
+  expect(block).toMatch(/\.window-toolbar \{[^}]*flex: 1 0 100%;[^}]*flex-wrap: wrap;/);
+});
+
 it("keeps the tab strip, group header and panes as siblings, with labeled view controls", () => {
   setState({ windows: [{ id: "main", tabs: [{ id: "0", path: "/a.md", name: "a.md", dirty: false }], activeTabId: "0", mode: "split" }], activeWindowId: "main" });
   const host = document.createElement("div"); document.body.append(host);

@@ -120,6 +120,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- A pane dragged down to its narrowest (the 20 % end of the Main/Sub bar) puts its toolbar on a second row under the tabs, instead of cutting the toolbar's buttons off at the edge.
 - The bar between editor and preview, and the one between the Main and Sub panes, take keyboard focus when clicked, so the arrow keys move them right after a click or drag. Before, only Tab reached them.
 - ⌘K palette: a text result whose line you changed in an open tab but did not save now says "This result changed since the search" instead of opening the line with nothing selected. Results are checked against the open tab's text, unsaved edits included, and against the disk only for files that are not open; a line that unsaved edits moved opens where it is now.
 - Tabs that do not fit beside the toolbar shorten to "…" (down to about 120 px each) before the tab strip scrolls, instead of the last one being cut off mid-name; the active tab keeps its whole name, and hovering a tab shows its full path.
