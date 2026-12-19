@@ -36,6 +36,8 @@ describe("buildExportHtml", () => {
     expect(html).toContain("<html");
     expect(html).toContain('<h1 data-line="1" data-anchor="title">Title</h1>');
     expect(html).toContain('class="doc"');
+    // The page is white, so diagrams use Mermaid's light palette even in a dark app theme.
+    expect(enhancePreview).toHaveBeenLastCalledWith(host, { tone: "light" });
   });
 
   it("replaces rendered SVG diagrams with PNG images for DOCX", async () => {

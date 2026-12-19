@@ -11,7 +11,7 @@ vi.mock("../pdfview", () => ({
   renderPdf: vi.fn((_host, _path, options) => new Promise((resolve, reject) => pdf.runs.push({ options, resolve, reject }))),
 }));
 vi.mock("../preview", () => ({ renderMarkdown: () => '<p data-line="1">Note</p>' }));
-vi.mock("../render-extras", () => ({ enhancePreview: async () => {} }));
+vi.mock("../render-extras", () => ({ enhancePreview: async () => {}, watchTone: () => () => {} }));
 vi.mock("../preview-images", () => ({ resolvePreviewImages: () => {} }));
 vi.mock("../links/follow", () => ({ bindPreviewLinks: () => () => {} }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));

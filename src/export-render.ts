@@ -176,7 +176,8 @@ export async function buildExportHtml(
   if (options.calloutFallback) plainCallouts(host);
   document.body.appendChild(host);
   try {
-    await enhancePreview(host);
+    // Exports are printed on a white page, whatever the app theme.
+    await enhancePreview(host, { tone: "light" });
     if (options.inlineImages) {
       await inlineLocalImages(host, options.inlineImages.notePath, options.inlineImages.read);
     }

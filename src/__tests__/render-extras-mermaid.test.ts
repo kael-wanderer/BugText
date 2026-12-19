@@ -5,7 +5,7 @@ const initialize = vi.fn();
 const render = vi.fn();
 vi.mock("mermaid", () => ({ default: { initialize, render } }));
 
-import { enhancePreview, mermaidResult } from "../render-extras";
+import { documentTone, enhancePreview, mermaidResult, watchTone } from "../render-extras";
 
 function block(code: string): HTMLElement {
   const root = document.createElement("div");
@@ -112,4 +112,96 @@ it("keeps the successful SVG inside the preview host while cleaning its temporar
   expect(document.getElementById(svg.id)).toBe(svg);
   expect(document.getElementById(`d${svg.id}`)).toBeNull();
   expect(host.classList.contains("mermaid-error")).toBe(false);
+});
+
+describe("Mermaid palette follows the theme", () => {
+  const themeOf = (call: unknown[]) => (call[0] as { theme: string }).theme;
+
+  it("draws light themes with Mermaid's light palette and dark themes with its dark one", async () => {
+    render.mockResolvedValue({ svg: "<svg></svg>" });
+    document.documentElement.dataset.theme = "ayu-light";
+    initialize.mockClear();
+    await enhancePreview(block("graph TD; A-->B"));
+    expect(initialize.mock.calls.map(themeOf)).toEqual(["default"]);
+
+    document.documentElement.dataset.theme = "nord";
+    await enhancePreview(block("graph TD; A-->B"));
+    expect(initialize.mock.calls.map(themeOf)).toEqual(["default", "dark"]);
+  });
+
+  it("does not set Mermaid up again while the tone stays the same", async () => {
+    render.mockResolvedValue({ svg: "<svg></svg>" });
+    document.documentElement.dataset.theme = "dracula";
+    await enhancePreview(block("graph TD; A-->B"));
+    initialize.mockClear();
+    document.documentElement.dataset.theme = "tokyo-night";
+    await enhancePreview(block("graph TD; A-->B"));
+    expect(initialize).not.toHaveBeenCalled();
+  });
+
+  it("treats an unknown or missing theme as dark", async () => {
+    render.mockResolvedValue({ svg: "<svg></svg>" });
+    document.documentElement.dataset.theme = "light";
+    await enhancePreview(block("graph TD; A-->B"));
+    initialize.mockClear();
+    document.documentElement.dataset.theme = "<img onerror=x>";
+    await enhancePreview(block("graph TD; A-->B"));
+    expect(initialize.mock.calls.map(themeOf)).toEqual(["dark"]);
+    delete document.documentElement.dataset.theme;
+    expect(documentTone()).toBe("dark");
+  });
+
+  it("an explicit tone wins over the app theme, and each render gets its own palette", async () => {
+    document.documentElement.dataset.theme = "dark";
+    const order: string[] = [];
+    initialize.mockImplementation((config: { theme: string }) => order.push(`init:${config.theme}`));
+    render.mockImplementation(async (id: string) => { order.push(`render:${id}`); return { svg: "<svg></svg>" }; });
+    await Promise.all([
+      enhancePreview(block("graph TD; A-->B"), { tone: "light" }),
+      enhancePreview(block("graph TD; C-->D")),
+    ]);
+    initialize.mockReset();
+    // Each render follows the palette set just before it.
+    const kinds = order.map((step) => step.split(":")[0]);
+    expect(order[0]).toBe("init:default");
+    expect(order).toContain("init:dark");
+    expect(order.indexOf("init:dark")).toBeGreaterThan(order.findIndex((s) => s.startsWith("render:")));
+    expect(kinds.filter((k) => k === "render")).toHaveLength(2);
+  });
+
+  it("keeps rendering after a failed diagram", async () => {
+    render.mockRejectedValueOnce(new Error("Parse error")).mockResolvedValueOnce({ svg: "<svg></svg>" });
+    const bad = block("nonsense");
+    const good = block("graph TD; A-->B");
+    await enhancePreview(bad);
+    await enhancePreview(good);
+    expect(bad.querySelector(".mermaid-error")).not.toBeNull();
+    expect(good.querySelector(".mermaid-rendered svg")).not.toBeNull();
+  });
+});
+
+describe("watchTone", () => {
+  it("fires only when the theme crosses between light and dark, and stops when asked", async () => {
+    document.documentElement.dataset.theme = "dark";
+    const onChange = vi.fn();
+    const stop = watchTone(onChange);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    document.documentElement.dataset.theme = "nord";
+    await settle();
+    expect(onChange).not.toHaveBeenCalled();
+
+    document.documentElement.dataset.theme = "github-light";
+    await settle();
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    document.documentElement.dataset.theme = "solarized-light";
+    await settle();
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    stop();
+    document.documentElement.dataset.theme = "dark";
+    await settle();
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
 });

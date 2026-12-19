@@ -35,7 +35,7 @@ import {
 } from "./document-kind";
 import { glyphs } from "./glyphs";
 import { renderMarkdown } from "./preview";
-import { enhancePreview } from "./render-extras";
+import { enhancePreview, watchTone } from "./render-extras";
 import { getWindow, getState } from "./store";
 import { rewriteLastQuote } from "./pdf-annotations/quote";
 import { parentPath } from "./paths";
@@ -1188,6 +1188,11 @@ export function createWindowView(
     if (zoom != null && Math.abs(zoom - previewZoom) > 0.002) setPreviewZoom(zoom, pdfFit);
   }
 
+  // Mermaid draws its palette into the SVG, so a switch between a light and
+  // a dark theme redraws a preview that shows diagrams.
+  const stopToneWatch = watchTone(() => {
+    if (previewPane.querySelector(".mermaid-rendered")) renderPreview(previewText, previewPathOrName);
+  });
   const previewResizeObserver = new ResizeObserver(() => {
     if (isPdfFile(previewPathOrName) && pdfFit) {
       refitPdf();
@@ -1300,6 +1305,7 @@ export function createWindowView(
       previewRenderToken += 1;
       previewResizeObserver.disconnect();
       placeObserver?.disconnect();
+      stopToneWatch();
       root.remove();
     },
     setLineNumbersFlag: (on: boolean) => {
