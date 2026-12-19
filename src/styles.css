@@ -298,6 +298,7 @@ body.overlay-titlebar #titlebar {
 .window-panes { position: relative; display: flex; flex: 1; min-height: 0; }
 .window .pane { min-width: 0; min-height: 0; overflow: auto; }
 .window .pane-editor {
+  container: editor-pane / inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -381,8 +382,6 @@ mark.preview-find-match.active {
 
 .format-toolbar {
   display: flex;
-  /* A narrow pane wraps the buttons onto a second row instead of cutting them off. */
-  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   min-height: 31px;
@@ -394,6 +393,12 @@ mark.preview-find-match.active {
 
 .format-toolbar.hidden {
   display: none;
+}
+
+/* The bar is about 370 px wide; a narrower editor pane drops it rather than cutting its
+   buttons off. The shortcuts (⌘B, ⌘I, …) and the menus still format text there. */
+@container editor-pane (max-width: 400px) {
+  .format-toolbar { display: none; }
 }
 
 .format-toolbar button {
