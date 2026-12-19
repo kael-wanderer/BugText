@@ -40,6 +40,31 @@ it("puts a status chip after the tab name", () => {
   expect(view.lifecycleHost.classList.contains("lifecycle-bar")).toBe(true);
 });
 
+it("names each tab in full on hover, and lets tabs other than the active one shorten", async () => {
+  setState({ windows: [{ id: "main", tabs: [
+    { id: "0", path: "/notes/a-very-long-meeting-name.md", name: "a-very-long-meeting-name.md", dirty: false },
+    { id: "1", path: null, name: "Untitled <b>draft</b>", dirty: false },
+  ], activeTabId: "0", mode: "editor" }], activeWindowId: "main" });
+  const host = document.createElement("div"); document.body.append(host);
+  const handlers = new Proxy({ getTheme: () => "nord", syncScrollEnabled: () => false },
+    { get: (target, key) => (target as any)[key] ?? (() => {}) }) as unknown as WindowHandlers;
+  const view = createWindowView(host, "main", true, handlers);
+  cleanups.push(view.destroy);
+  view.render();
+  const tabs = host.querySelectorAll<HTMLElement>(".tab");
+  expect(tabs[0].title).toBe("/notes/a-very-long-meeting-name.md");
+  // An unsaved tab has no path: its name is the tooltip, kept as plain text.
+  expect(tabs[1].title).toBe("Untitled <b>draft</b>");
+  expect(tabs[1].querySelector("b")).toBeNull();
+
+  // The project has no Node type definitions; give fs the one call used here.
+  const { readFileSync } = (await import("node:fs" as string)) as { readFileSync: (path: string, encoding: "utf8") => string };
+  const css = readFileSync("src/workbench.css", "utf8");
+  expect(css).toMatch(/\.editor-header \.tab \{\s*flex: 0 1 auto;\s*min-width: 120px;/);
+  expect(css).toMatch(/\.editor-header \.tab\.active \{\s*flex-shrink: 0;/);
+  expect(css).toMatch(/\.editor-header \.tab-name \{\s*min-width: 0;/);
+});
+
 it("keeps the tab strip, group header and panes as siblings, with labeled view controls", () => {
   setState({ windows: [{ id: "main", tabs: [{ id: "0", path: "/a.md", name: "a.md", dirty: false }], activeTabId: "0", mode: "split" }], activeWindowId: "main" });
   const host = document.createElement("div"); document.body.append(host);

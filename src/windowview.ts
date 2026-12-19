@@ -806,6 +806,8 @@ export function createWindowView(
       const name = document.createElement("span");
       name.className = "tab-name";
       name.textContent = t.name;
+      // A shortened name still shows in full on hover.
+      tab.title = t.path ?? t.name;
       const detectedTabIcon = fileIcon(t.path ?? t.name, false);
       const tabIconType = t.tableView ? "table" : t.overview ? "overview" :
         detectedTabIcon === "file"

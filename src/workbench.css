@@ -287,6 +287,34 @@ body.focus-active #sidebar {
   border-radius: 6px;
 }
 
+/* When the tabs do not fit beside the toolbar, the others shorten to an ellipsis
+   before the strip scrolls; the active tab keeps its whole name. */
+.editor-header .tab {
+  flex: 0 1 auto;
+  min-width: 120px;
+}
+.editor-header .tab.active {
+  flex-shrink: 0;
+}
+.editor-header .tab > :not(.tab-name, .lifecycle-chip) {
+  flex-shrink: 0;
+}
+.editor-header .tab-name {
+  min-width: 0;
+}
+/* The name matters more than a status chip: in a tab that is not active, the chip gives
+   up its room first. */
+.editor-header .tab:not(.active) > .lifecycle-chip {
+  flex-shrink: 4;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A tab scrolled half out of the strip fades at the edge instead of being sliced. */
+.editor-header .tabbar {
+  mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+}
+
 .tab:hover {
   color: var(--accent-text);
   background: var(--tint);
