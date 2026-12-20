@@ -32,7 +32,7 @@
     "createUpdaterArtifacts": false,
     "targets": "all",
     "macOS": {
-      "bundleVersion": "295"
+      "bundleVersion": "296"
     },
     "icon": [
       "icons/32x32.png",
