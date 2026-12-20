@@ -1,7 +1,7 @@
 import { updateWorkspaces, type WorkspacesIO } from "./store";
 
 /** Reports unavailable workspace references without interpreting their names as markup. */
-export function missingStrip(io: WorkspacesIO, workspaceId: string, missingFiles: string[], missingFolder: string | null): HTMLElement {
+export function missingStrip(io: WorkspacesIO, workspaceId: string | null, missingFiles: string[], missingFolder: string | null, onRemove?: () => Promise<void>): HTMLElement {
   const strip = document.createElement("div");
   strip.className = "workspace-missing-strip";
   const message = document.createElement("span");
@@ -21,10 +21,10 @@ export function missingStrip(io: WorkspacesIO, workspaceId: string, missingFiles
   show.textContent = "Show";
   show.addEventListener("click", () => { details.hidden = !details.hidden; });
   const remove = document.createElement("button");
-  remove.textContent = "Remove from workspace";
+  remove.textContent = workspaceId ? "Remove from workspace" : "Remove missing references";
   remove.addEventListener("click", () => {
     remove.disabled = true;
-    void updateWorkspaces(io, file => {
+    const update = workspaceId ? updateWorkspaces(io, file => {
       const workspace = file.workspaces.find(item => item.id === workspaceId);
       if (workspace) {
         if (missingFolder && workspace.folder === missingFolder) workspace.folder = null;
@@ -34,7 +34,8 @@ export function missingStrip(io: WorkspacesIO, workspaceId: string, missingFiles
         }
       }
       return file;
-    }).then(() => strip.remove()).catch(() => { remove.disabled = false; });
+    }) : Promise.resolve();
+    void update.then(onRemove).then(() => strip.remove()).catch(() => { remove.disabled = false; });
   });
   strip.append(show, remove, details);
   return strip;

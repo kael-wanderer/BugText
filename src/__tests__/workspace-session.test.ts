@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { updateReopen, startupWorkspace } from "../workspaces/session";
-import { sessionLayout } from "../workspaces/layout";
+import { retainMissingFiles, sessionLayout } from "../workspaces/layout";
 import { freshState } from "../state";
 import { parseSettings } from "../settings";
 import { createWorkspaceController } from "../workspaces/controller";
@@ -29,4 +29,16 @@ it("reports every active workspace change so reopen and bugtext.ui stay current"
   await controller.adopt(one);
   await controller.close();
   expect(changes).toEqual([[null, one], [one, two], [two, one], [one, null]]);
+});
+
+
+it("retains a missing PDF in its pane with its last page until removal", () => {
+  const saved = sessionLayout(freshState());
+  saved.panes[0].files = [{ path: "/present.md" }, { path: "/missing.pdf", page: 12 }];
+  const live = sessionLayout(freshState());
+  live.panes[0].files = [{ path: "/present.md", cursor: 24 }];
+  expect(retainMissingFiles(live, saved, new Set(["/missing.pdf"])).panes[0].files).toEqual([
+    { path: "/present.md", cursor: 24 }, { path: "/missing.pdf", page: 12 },
+  ]);
+  expect(retainMissingFiles(live, saved, new Set()).panes[0].files).toEqual(live.panes[0].files);
 });

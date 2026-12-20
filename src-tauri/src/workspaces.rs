@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Mutex,
 };
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[derive(Default)]
 pub struct Registry {
@@ -141,6 +141,21 @@ pub fn workspace_focus(app: tauri::AppHandle, label: String) -> Result<(), Strin
         .set_focus()
         .map_err(|_| "Cannot focus workspace".into())
 }
+fn workspace_folder(app: &tauri::AppHandle, id: &str) -> Option<String> {
+    let raw = read_at(&config(app).ok()?).ok()??;
+    let file: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    let workspace = file.get("workspaces")?.as_array()?.iter()
+        .find(|workspace| workspace.get("id").and_then(|value| value.as_str()) == Some(id))?;
+    workspace.get("folder")?.as_str().map(str::to_owned)
+}
+
+#[tauri::command]
+pub fn workspace_folder_owner(app: tauri::AppHandle, folder: String) -> Option<String> {
+    let folder = Path::new(&folder).canonicalize().ok()?;
+    let state = app.try_state::<crate::mcp_server::McpState>()?;
+    crate::mcp_server::window_with_folder(&state, |open| open.canonicalize().as_ref().is_ok_and(|path| path == &folder))
+}
+
 #[tauri::command]
 pub async fn workspace_open_window(
     app: tauri::AppHandle,
@@ -148,6 +163,13 @@ pub async fn workspace_open_window(
     id: String,
 ) -> Result<String, String> {
     valid_id(&id)?;
+    if let Some(folder) = workspace_folder(&app, &id) {
+        if let Some(label) = workspace_folder_owner(app.clone(), folder) {
+            workspace_focus(app.clone(), label.clone())?;
+            app.emit_to(label.as_str(), "bugtext://switch-workspace", id).map_err(|error| error.to_string())?;
+            return Ok(label);
+        }
+    }
     // Reserve before creating the webview; never hold the registry across native UI calls.
     let (label, held, pending) = {
         let mut registry = state.0.lock().map_err(|_| "Workspaces unavailable")?;

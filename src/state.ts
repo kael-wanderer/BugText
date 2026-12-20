@@ -58,6 +58,7 @@ export function migrateSessionWindows(raw: unknown): UIState["windows"] {
         path: file.path,
         ...(Number.isSafeInteger(file.cursor) && file.cursor! >= 0 ? { cursor: file.cursor } : {}),
         ...(Number.isSafeInteger(file.topLine) && file.topLine! >= 1 ? { topLine: file.topLine } : {}),
+        ...(["editor", "split", "preview"].includes(String(file.mode)) ? { mode: file.mode } : {}),
         ...(Number.isSafeInteger(file.page) && file.page! >= 1 ? { page: file.page } : {}),
       }));
     return { files, activePath: typeof value.activePath === "string" ? value.activePath : null,
@@ -79,6 +80,36 @@ export function loadState(): UIState {
   } catch {
     return freshState();
   }
+}
+
+/** A corrupt original stays available for repair and is never marked migrated. */
+export function validateLegacySession(): UIState | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return freshState();
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value) ||
+        (value.folder !== undefined && value.folder !== null && typeof value.folder !== "string") ||
+        (value.windows !== undefined && (!Array.isArray(value.windows) || value.windows.some((pane: unknown) => !pane || typeof pane !== "object")))) return null;
+    return loadState();
+  } catch {
+    return null;
+  }
+}
+
+const CORRUPT_WARNED_KEY = "bugtext.ui.corrupt-warned";
+
+/** True the first time a given unreadable original is seen; the original itself is never touched. */
+export function firstCorruptLegacyWarning(): boolean {
+  const raw = localStorage.getItem(KEY) ?? "";
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i++) hash = Math.imul(hash ^ raw.charCodeAt(i), 0x01000193) >>> 0;
+  const marker = `${raw.length}:${hash.toString(16)}`;
+  try {
+    if (localStorage.getItem(CORRUPT_WARNED_KEY) === marker) return false;
+    localStorage.setItem(CORRUPT_WARNED_KEY, marker);
+  } catch { /* Warning again is harmless. */ }
+  return true;
 }
 
 export function saveState(s: UIState): void {

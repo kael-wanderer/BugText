@@ -7,6 +7,9 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 ## [Unreleased]
 
 ### Added
+- Simple windows for loose documents, with Continue, contextual document actions and tabbed PDF, Markdown, text and HTML. Opening a folder uses a separate Workspace window with the existing Workbench. General controls where new files open and which window types return on launch.
+- Move an open tab between Simple and Workspace, or use Open Beside to bring it into a Workspace's Sub pane. Tab moves preserve unsaved text and reading positions through the existing recovery and document engines.
+- Explicit file and folder launches bypass automatic session restoration. Window layouts are tracked independently, and quit waits for open windows to acknowledge their recovery writes.
 - Workbench layout: a 48 px title row with a Files button that shows or hides the sidebar, the folder name, **Search files or commands** (⌘K), a "N drafts · Review" chip while recovery drafts wait, and Settings. The sidebar lists its places with names and shortcut hints (Search, Find in Folder, Files, Outline, Source Control, Review, AI assistant, Export). A new sidebar is 17 % of the window, between 212 and 290 px. Under 1100 px labels shorten; under 850 px the sidebar opens over the notes.
 - ⌘K palette: All, Files, Commands and Text filters (<kbd>Tab</kbd> switches). Text lists up to 20 matching lines from the folder; picking one opens the note there with the match selected, and refuses a line that changed since. The last row, Find in Folder, runs the full search. Palette lookups no longer stop a search running in the Search panel.
 - Window toolbar: labeled Single, Read and Preview modes, **Second file** (open another note in Sub, moving it if it is already open), and **Synced** for scroll sync while split. The bars between editor and preview and between Main and Sub are 7 px grips you can focus and move with the arrow keys, Home and End; <kbd>Return</kbd> or a double-click puts them back in the middle.
@@ -120,6 +123,14 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Native macOS Quit waits for pending recovery writes, including edits made immediately before quitting. A failed flush keeps the windows open.
+- A cross-window move keeps the source tab until the destination has installed it. A failed installation rolls back the destination and keeps the source and its recovery draft.
+- Quit no longer waits on, or is cancelled by, a window that is still starting or never finished starting. A window closed while Quit waits no longer holds it up for 15 seconds.
+- A file queued for a window that closes before opening it is now reported instead of silently dropped.
+- Settings → AI and selection AI actions work in Simple windows. Their saved state loads shortly after the document appears, so a Simple window still starts without AI work.
+- Simple windows: a single PDF no longer shows an empty strip under the title row, and the ⌘K palette leaves out project-only commands such as Project Overview and Import.
+- An unreadable saved window layout from an older version is reported once, not on every launch. Its original data is still kept.
+- Unavailable files stay listed in saved workspace layouts until explicitly removed. A tab opened outside a workspace's roots stays outside its MCP automation scope.
 - Light themes: hover shading on Explorer rows, the tab ×, Explorer and AI panel buttons and the Compare view was a fixed white tint, which hardly shows on a light background. It now comes from each theme's text colour, so hovers show in every theme.
 - After changing an editor's font or size in Settings, its line numbers could sit out of line with the text until you clicked in it. The editors now measure their lines again whenever fonts, sizes or zoom change, and when Settings closes.
 - Light themes: scrollbars (tab strip, preview, Explorer) were a fixed dark grey and showed as a heavy bar under a crowded tab strip. They now take a faint shade of each theme's muted text.

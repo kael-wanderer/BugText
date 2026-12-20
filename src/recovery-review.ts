@@ -7,7 +7,7 @@ import { showToast } from "./toast";
 
 type OpenTab = { dirty: boolean; text: string };
 type Row = { draft: DraftRecord; state: DraftState; diskText: string | null; open: OpenTab | null; selected: boolean };
-type ReviewDeps = { host: HTMLElement; findOpen: (path: string) => OpenTab | null; restore: (draft: DraftRecord) => void; preserveOpen?: (path: string) => Promise<void>; onResolved?: () => void };
+type ReviewDeps = { host: HTMLElement; findOpen: (path: string) => OpenTab | null; restore: (draft: DraftRecord) => void; mayChange?: (path: string) => Promise<boolean>; preserveOpen?: (path: string) => Promise<void>; onResolved?: () => void };
 
 function button(label: string, run: () => void): HTMLButtonElement {
   const element = document.createElement("button");
@@ -63,15 +63,31 @@ export async function showRecoveryReview(deps: ReviewDeps, restoreAll = false): 
   scrim.addEventListener("click", (event) => { if (event.target === scrim) close(); });
   scrim.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.stopPropagation(); close(); } });
   deps.host.append(scrim);
+  const mayChange = async ({ draft }: Row): Promise<boolean> => {
+    if (!draft.path || !deps.mayChange) return true;
+    if (await deps.mayChange(draft.path).catch(() => false)) return true;
+    showToast("Review this draft from the window that has the document open.");
+    return false;
+  };
+  const removeRow = async (row: Row): Promise<void> => {
+    const index = rows.indexOf(row);
+    if (index >= 0) rows.splice(index, 1);
+    await render();
+    if (!rows.length) { deps.host.querySelector(".recovery-banner")?.remove(); deps.onResolved?.(); close(); }
+  };
+  const useDraft = async (row: Row): Promise<void> => {
+    if (!(await mayChange(row))) return;
+    deps.restore(row.draft);
+    await removeRow(row);
+  };
   const discard = async (row: Row): Promise<void> => {
     try {
+      if (!(await mayChange(row))) return;
       const file = await discardDraft(row.draft.id);
       if (!file) return;
       if (row.draft.path) await deps.preserveOpen?.(row.draft.path);
-      rows.splice(rows.indexOf(row), 1);
       showToast(`Discarded ${row.draft.name}`, 8000, { label: "Undo", run: () => { void bringBackDiscarded(file).then(() => { close(); void showRecoveryReview(deps); }); } });
-      await render();
-      if (!rows.length) { deps.host.querySelector(".recovery-banner")?.remove(); deps.onResolved?.(); close(); }
+      await removeRow(row);
     } catch { showToast("Could not discard draft"); }
   };
   const restore = async (row: Row): Promise<void> => {
@@ -91,11 +107,7 @@ export async function showRecoveryReview(deps: ReviewDeps, restoreAll = false): 
       if (decision === "close") return;
       if (decision === "file") { await discard(row); return; }
     }
-    deps.restore(row.draft);
-    const index = rows.indexOf(row);
-    if (index >= 0) rows.splice(index, 1);
-    await render();
-    if (!rows.length) { deps.host.querySelector(".recovery-banner")?.remove(); deps.onResolved?.(); close(); }
+    await useDraft(row);
   };
   async function render(): Promise<void> {
     sheet.replaceChildren();
@@ -129,7 +141,7 @@ export async function showRecoveryReview(deps: ReviewDeps, restoreAll = false): 
           const left = row.open?.dirty ? row.open.text : row.diskText;
           if (left === null || left === undefined) return;
           showComparison(deps.host, { name: row.open?.dirty ? "Open tab" : "On disk", path: row.draft.path ?? "", text: left }, { name: "Recovered draft", path: row.draft.path ?? "", text: row.draft.contents }, [
-            { label: "Close", run: () => {} }, { label: "Keep file", run: () => { void discard(row); } }, { label: "Use draft", primary: true, run: () => { deps.restore(row.draft); rows.splice(rows.indexOf(row), 1); void render().then(() => { if (!rows.length) { deps.host.querySelector(".recovery-banner")?.remove(); deps.onResolved?.(); close(); } }); } },
+            { label: "Close", run: () => {} }, { label: "Keep file", run: () => { void discard(row); } }, { label: "Use draft", primary: true, run: () => { void useDraft(row); } },
           ]);
         });
         compare.disabled = row.diskText === null && !row.open; actions.append(compare, button("Restore", () => { void restore(row); }));

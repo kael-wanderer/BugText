@@ -7,6 +7,7 @@ const texts = new Map<string, string>();
 
 export const cleanText = {
   set(tabId: string, text: string): void { texts.set(tabId, text); },
+  get(tabId: string): string | undefined { return texts.get(tabId); },
   forget(tabId: string): void { texts.delete(tabId); },
   matches(tabId: string, text: string): boolean { return texts.get(tabId) === text; },
 };

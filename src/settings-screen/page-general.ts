@@ -113,6 +113,27 @@ export const generalPage: SettingsPage = {
     scope.className = "st-note st-scope";
     scope.textContent = "PDF pages use zoom. App Font Size changes PDF toolbars and panels, not the page contents.";
 
+    const opening = document.createElement("fieldset");
+    opening.setAttribute("aria-label", "Open files");
+    for (const [value, text] of [
+      ["separate", "Separate files and workspaces"],
+      ["active", "Open files in the active window"],
+    ] as const) {
+      const label = document.createElement("label");
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "file-open-target";
+      radio.checked = settings.fileOpenTarget === value;
+      radio.addEventListener("change", () => {
+        if (radio.checked) deps.onSettingsChange({ ...deps.getSettings(), fileOpenTarget: value });
+      });
+      label.append(radio, text);
+      opening.append(label);
+    }
+    const reopen = toggle("Reopen other workspace windows", settings.reopenWorkspaceWindows,
+      checked => deps.onSettingsChange({ ...deps.getSettings(), reopenWorkspaceWindows: checked }));
+    reopen.disabled = !settings.restoreSession;
+
     host.append(
       caption("Typography"),
       scope,
@@ -129,17 +150,20 @@ export const generalPage: SettingsPage = {
       row("large-folders", "Large folders", "In folders with 2,000 or more notes, check the folder every 10 seconds instead of 3. Open files are still checked every 3 seconds.", segmented("Large folders", [{ value: "auto", label: "Automatic" }, { value: "off", label: "Off" }], settings.performance.largeFolders, value => deps.onSettingsChange({ ...deps.getSettings(), performance: { largeFolders: value } }))),
       row("review-track", "Review queue", "List notes that an AI tool or another app changed, until you mark them reviewed. BugText keeps a copy of each reviewed version in its settings folder.",
         toggle("Review queue", settings.review.track, checked => deps.onSettingsChange({ ...deps.getSettings(), review: { track: checked } }))),
-      caption("Session"),
+      caption("Windows and startup"),
+      row("file-open-target", "Open files", null, opening),
+      row("restore-simple-windows", "Restore Simple windows", "Reopen loose documents at startup.",
+        toggle("Restore Simple windows", settings.restoreSimpleWindows,
+          checked => deps.onSettingsChange({ ...deps.getSettings(), restoreSimpleWindows: checked }))),
       row(
         "restore-session",
-        "Restore last session",
+        "Restore last workspace",
         "Reopen the folder, tabs and split from last time.",
-        toggle("Restore last session", settings.restoreSession, (checked) =>
+        toggle("Restore last workspace", settings.restoreSession, (checked) =>
           deps.onSettingsChange({ ...deps.getSettings(), restoreSession: checked }),
         ),
       ),
-      row("reopen-workspace-windows", "Reopen workspace windows", "Reopen secondary workspace windows at startup.",
-        toggle("Reopen workspace windows", settings.reopenWorkspaceWindows, checked => deps.onSettingsChange({ ...deps.getSettings(), reopenWorkspaceWindows: checked }))),
+      row("reopen-workspace-windows", "Reopen other workspace windows", "Opening a file or folder skips automatic restore. Unsaved drafts remain available.", reopen),
       row("manage-workspaces", "Manage workspaces", null, button("Manage workspaces…", () => deps.onManageWorkspaces?.())),
       caption("Updates"),
       row(

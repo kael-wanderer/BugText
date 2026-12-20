@@ -54,6 +54,10 @@ export async function writeDraftNow(record: DraftInput): Promise<void> {
   if (timer) clearTimeout(timer);
   draftTimers.delete(id);
   await runSerialized(`draft:${id}`, () => invoke("recovery_write_draft", { draft: { id, path: record.path, name: record.name, contents: record.contents, updatedAt: Date.now(), windowId: record.windowId } }));
+  if (record.replacedDraftId && record.replacedDraftId !== id) {
+    const previous = record.replacedDraftId;
+    await runSerialized(`draft:${previous}`, () => invoke("recovery_clear_draft", { id: previous }));
+  }
 }
 
 export function scheduleDraft(record: {
@@ -146,6 +150,16 @@ export async function recordStat(path: string): Promise<void> {
   pendingStats.set(path, pending);
   await pending;
   if (pendingStats.get(path) === pending) pendingStats.delete(path);
+}
+
+export async function readRecordedStat(path: string): Promise<DiskState> {
+  await pendingStats.get(path);
+  return diskStats.get(path) ?? null;
+}
+
+export function restoreRecordedStat(path: string, stat: DiskState): void {
+  diskStats.set(path, stat);
+  keptStats.delete(path);
 }
 
 export function forgetStat(path: string): void {

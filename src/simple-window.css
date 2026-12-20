@@ -1,0 +1,81 @@
+body:not([data-window-kind]) .workbench { visibility: hidden; }
+body[data-window-kind="simple"] .wt-sub { display: none; }
+body[data-window-kind="simple"] :is(#sidebar, #sidebar-toggle, #titlebar-workspace, #goto-file, #ai-panel, #ab-ai, .tb-spacer, .window-status, .wt-second) {
+  display: none;
+}
+
+body[data-window-kind="simple"] .workbench {
+  grid-template-columns: 0 0 minmax(0, 1fr) 0 0;
+}
+
+body[data-window-kind="simple"] { --titlebar-h: 48px; }
+body[data-window-kind="simple"] #titlebar { gap: 8px; height: var(--titlebar-h); }
+.simple-title {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+body[data-window-kind="simple"] .tabbar:is(.empty, .single-tab) { display: none; }
+body[data-window-kind="simple"] .window-toolbar {
+  justify-content: center;
+  background: var(--bg-elev);
+}
+
+body[data-window-kind="simple"] .pane-preview article.doc { max-width: 72ch; margin-inline: auto; }
+
+.simple-home {
+  position: absolute;
+  inset: 48px 0 31px;
+  display: grid;
+  align-content: center;
+  gap: 20px;
+  padding: 24px;
+  width: min(100%, 540px);
+  margin: auto;
+  overflow: auto;
+}
+.simple-home[hidden], body.settings-active .simple-home { display: none; }
+.simple-home h1 { margin: 0; font-size: 30px; letter-spacing: -.04em; }
+.simple-home-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.simple-home button, .simple-more button, .simple-continue button,
+body[data-window-kind="simple"] #titlebar > button {
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 6px 10px;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.simple-home-actions button { border-color: var(--line); }
+.simple-home button:hover, .simple-more button:hover, .simple-continue button:hover,
+body[data-window-kind="simple"] #titlebar > button:hover { background: var(--tint); }
+.simple-recent { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.simple-recent button:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.simple-more, .simple-continue {
+  color: var(--text);
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 36px #0004;
+  max-width: min(440px, 90vw);
+}
+#app > .simple-more { inset: 54px 14px auto auto; margin: 0; }
+#app > .simple-continue { inset: 54px auto auto 14px; margin: 0; }
+.simple-more[open] { display: grid; }
+.simple-more [hidden] { display: none; }
+.simple-more::backdrop, .simple-continue::backdrop { background: #0003; }
+body.simple-empty .workbench { visibility: hidden; }
+
+/* A PDF or single-mode document with one tab leaves the header empty; drop the strip. */
+body[data-window-kind="simple"] .window-toolbar:not(:has(> :is(.wt-modes, .wt-sync, .preview-zoom-group, .wt-notes, .wt-addnote, .wt-lines):not([hidden]))) {
+  display: none;
+}
+body[data-window-kind="simple"] .editor-header:has(> .tabbar:is(.empty, .single-tab)):not(:has(> .window-toolbar > :is(.wt-modes, .wt-sync, .preview-zoom-group, .wt-notes, .wt-addnote, .wt-lines):not([hidden]))) {
+  display: none;
+}

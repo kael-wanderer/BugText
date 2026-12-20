@@ -35,6 +35,10 @@ mod mcp_server;
 mod menu;
 mod spell;
 mod native_windows;
+mod window_router;
+mod window_quit;
+mod window_sessions;
+mod tab_transfer;
 mod presenter;
 mod present_keys;
 mod pdf_drafts;
@@ -52,60 +56,12 @@ mod import_files;
 mod import_web;
 mod update_feed;
 
-use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::collections::HashMap;
 use tauri::{Emitter, Manager};
 
-static QUIT_SAVE_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn mcp_bridge_main() -> i32 {
     mcp_bridge::mcp_bridge_main()
-}
-
-#[derive(Default)]
-struct OpenPathState {
-    inner: Mutex<OpenPathQueue>,
-}
-
-#[derive(Default)]
-struct OpenPathQueue {
-    ready_windows: HashSet<String>,
-    pending: Vec<String>,
-}
-
-#[tauri::command]
-fn take_open_paths(
-    window: tauri::WebviewWindow,
-    state: tauri::State<'_, OpenPathState>,
-) -> Vec<String> {
-    let mut queue = state.inner.lock().expect("open-path state poisoned");
-    queue.ready_windows.insert(window.label().to_string());
-    if window.label() == "main" {
-        std::mem::take(&mut queue.pending)
-    } else {
-        Vec::new()
-    }
-}
-
-fn dispatch_open_path(app: &tauri::AppHandle, path: String) {
-    let state = app.state::<OpenPathState>();
-    let mut queue = state.inner.lock().expect("open-path state poisoned");
-    let target = native_windows::focused_window(app)
-        .filter(|window| queue.ready_windows.contains(window.label()))
-        .or_else(|| {
-            queue
-                .ready_windows
-                .contains("main")
-                .then(|| app.get_webview_window("main"))
-                .flatten()
-        });
-    if let Some(window) = target {
-        let label = window.label().to_string();
-        drop(queue);
-        let _ = window.emit_to(label.as_str(), "open-path", path);
-    } else {
-        queue.pending.push(path);
-    }
 }
 
 #[tauri::command]
@@ -207,7 +163,11 @@ pub fn run() {
         .manage(ai::AIState::default())
         .manage(git_run::GitRuns::default())
         .manage(git_repo::RepoLocks::default())
-        .manage(OpenPathState::default())
+        .manage(window_router::WindowRouting::default())
+        .manage(window_quit::QuitState::default())
+        .manage(tab_transfer::Transfers::default())
+        .manage(window_router::SessionHandoffs::default())
+        .manage(window_sessions::SessionStore::default())
         .manage(mcp_server::McpState::default())
         .manage(native_windows::FocusedWindowState::default())
         .manage(presenter::PresenterOwner::default())
@@ -222,9 +182,13 @@ pub fn run() {
             preview::respond(ctx.app_handle(), request)
         })
         .setup(|app| {
+            window_router::set_initial_paths(app.handle(), std::env::args_os().skip(1)
+                .filter(|arg| !arg.to_string_lossy().starts_with('-')).map(std::path::PathBuf::from).collect());
             let m = menu::build(app.handle())?;
             app.set_menu(m)?;
             macos_dock::install(app.handle());
+            #[cfg(target_os = "macos")]
+            window_quit::install(app.handle());
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -257,10 +221,21 @@ pub fn run() {
                 }
                 return;
             }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window_router::is_ready(window.app_handle(), window.label()) {
+                    api.prevent_close();
+                    let _ = window.emit_to(window.label(), "bugtext://close-document", ());
+                }
+            }
             if matches!(event, tauri::WindowEvent::Focused(true)) {
                 native_windows::remember_focus(window.app_handle(), window.label());
+                window_router::focused(window.app_handle(), window.label());
             }
             if matches!(event, tauri::WindowEvent::Destroyed) {
+                window_router::destroyed(window.app_handle(), window.label());
+                window_quit::destroyed(window.app_handle(), window.label());
+                tab_transfer::destroyed(window.app_handle(), window.label());
+                recent_folders::release_window(window.app_handle(), window.label());
                 let _ = presenter::close_presenter_window(window.app_handle().clone(), window.label().to_string());
                 if let Some(state) = window.app_handle().try_state::<workspaces::WorkspaceState>() {
                     workspaces::release_window(&state, window.label());
@@ -348,7 +323,6 @@ pub fn run() {
             files::save_bytes,
             files::same_file,
             files::backup_file,
-            files::get_initial_file,
             files::list_dir,
             files::create_file,
             files::create_dir,
@@ -400,7 +374,36 @@ pub fn run() {
             recovery::recovery_delete_snapshots,
             preview::preview_allow,
             preview::preview_set_doc,
-            take_open_paths,
+            window_router::window_launch,
+            window_sessions::window_sessions_read,
+            window_sessions::window_session_save,
+            window_sessions::window_session_remove,
+            window_sessions::window_session_migrate,
+            tab_transfer::transfer_offer,
+            window_router::transfer_windows,
+            window_router::transfer_new_simple,
+            window_router::transfer_destination_ready,
+            tab_transfer::transfer_inspect,
+            tab_transfer::transfer_prepare,
+            tab_transfer::transfer_commit,
+            tab_transfer::transfer_take,
+            tab_transfer::transfer_installed,
+            tab_transfer::transfer_state,
+            window_quit::window_quit_ack,
+            window_quit::finish_document_close,
+            window_router::open_session_window,
+            window_router::take_window_session,
+            window_router::window_ready,
+            window_router::window_start,
+            window_router::window_claim_document,
+            window_router::document_owned_elsewhere,
+            window_router::window_finish_document,
+            window_router::window_next_open,
+            window_router::window_ack_open,
+            window_router::window_report_paths,
+            window_router::window_open_preference,
+            window_router::route_open_paths,
+            window_router::route_dropped_folders,
             sync_view_menu,
             set_accelerators,
             window_fullscreen_toggle,
@@ -409,11 +412,13 @@ pub fn run() {
             pinned_workspaces::set_pinned_workspaces,
             recent_folders::set_recent_folders,
             recent_folders::take_window_folder,
+            recent_folders::finish_window_folder,
             workspaces::read_workspaces,
             workspaces::write_workspaces,
             workspaces::workspace_claim,
             workspaces::workspace_release,
             workspaces::workspace_owner,
+            workspaces::workspace_folder_owner,
             workspaces::workspace_focus,
             workspaces::workspace_open_window,
             workspaces::take_window_workspace,
@@ -421,31 +426,18 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building BugText")
         .run(|app, event| {
+            if matches!(event, tauri::RunEvent::MainEventsCleared) {
+                window_router::initial_events_delivered(app);
+            }
             if let tauri::RunEvent::ExitRequested { api, .. } = &event {
-                // Hold the first exit briefly so every window can save its session and workspace.
-                if !QUIT_SAVE_STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                if window_quit::intercept(app, window_router::quit_labels(app)) {
                     api.prevent_exit();
-                    let _ = app.emit("bugtext://before-quit", ());
-                    let app = app.clone();
-                    std::thread::spawn(move || {
-                        std::thread::sleep(std::time::Duration::from_millis(400));
-                        app.exit(0);
-                    });
                     return;
                 }
             }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = event {
-                for url in urls {
-                    if let Ok(path) = url.to_file_path() {
-                        // A folder (from `open -a BugText <folder>`) opens as a workspace, like
-                        // the Dock's recent folders, instead of being read as a file.
-                        match recent_folders::opened_folder(&path) {
-                            Some(folder) => recent_folders::open_folder_window(app, folder),
-                            None => dispatch_open_path(app, path.to_string_lossy().into_owned()),
-                        }
-                    }
-                }
+                window_router::opened(app, urls.into_iter().filter_map(|url| url.to_file_path().ok()).collect());
             }
         });
 }

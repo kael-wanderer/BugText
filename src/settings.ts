@@ -72,6 +72,8 @@ export type Settings = {
   lightTheme: LightThemeName;
   sidebarLook: "default" | "match" | "tinted";
   interface: ZoneSettings;
+  fileOpenTarget: "separate" | "active";
+  restoreSimpleWindows: boolean;
   restoreSession: boolean;
   reopenWorkspaceWindows: boolean;
   updateMode: "manual" | "auto";
@@ -120,6 +122,8 @@ export const DEFAULT_SETTINGS: Settings = {
   lightTheme: "light",
   sidebarLook: "default",
   interface: { font: "", size: 14 },
+  fileOpenTarget: "separate",
+  restoreSimpleWindows: false,
   restoreSession: true,
   reopenWorkspaceWindows: true,
   updateMode: "manual",
@@ -343,6 +347,8 @@ export function parseSettings(raw: string): Settings {
     })(),
     sidebarLook: data.sidebarLook === "match" || data.sidebarLook === "tinted" ? data.sidebarLook : "default",
     interface: parseZone(data.interface, DEFAULT_SETTINGS.interface),
+    fileOpenTarget: data.fileOpenTarget === "active" ? "active" : "separate",
+    restoreSimpleWindows: data.restoreSimpleWindows === true,
     restoreSession:
       typeof data.restoreSession === "boolean"
         ? data.restoreSession

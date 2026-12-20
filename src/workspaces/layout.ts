@@ -71,3 +71,19 @@ export function sessionLayout(ui: UIState): WorkspaceLayout {
     aiVisible: ui.aiVisible,
   };
 }
+
+/** Temporarily missing files keep their pane and position until explicitly removed. */
+export function retainMissingFiles(live: WorkspaceLayout, saved: WorkspaceLayout, missing: ReadonlySet<string>): WorkspaceLayout {
+  const open = new Set(live.panes.flatMap(pane => pane.files.map(file => file.path)));
+  const panes = live.panes.map(pane => ({ ...pane, files: [...pane.files] }));
+  saved.panes.forEach((pane, index) => {
+    for (const [offset, file] of pane.files.entries()) {
+      if (missing.has(file.path) && !open.has(file.path)) {
+        const target = panes[index] ??= { files: [], active: null, mode: pane.mode };
+        target.files.splice(offset, 0, file);
+        open.add(file.path);
+      }
+    }
+  });
+  return { ...live, panes };
+}

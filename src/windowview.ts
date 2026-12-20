@@ -776,11 +776,16 @@ export function createWindowView(
     wsFileIcon.textContent = FILE_ICON_TEXT[iconType] ?? "·";
     wsLanguageLabel.textContent = language.label;
     themeSelect.value = h.getTheme();
+    if (document.body.dataset.windowKind === "simple") {
+      root.querySelector<HTMLElement>('[data-mode="editor"] .wt-label')!.textContent = "Edit";
+      root.querySelector<HTMLElement>('[data-mode="split"] .wt-label')!.textContent = "Split";
+    }
     // tabs
     const tabScroll = tabbarEl.scrollLeft;
     let activeTabEl: HTMLElement | null = null;
     tabbarEl.innerHTML = "";
     tabbarEl.classList.toggle("empty", w.tabs.length === 0);
+    tabbarEl.classList.toggle("single-tab", w.tabs.length === 1);
     for (const t of w.tabs) {
       const tab = document.createElement("div");
       tab.className =

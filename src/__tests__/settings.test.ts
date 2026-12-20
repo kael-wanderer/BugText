@@ -242,3 +242,19 @@ it("reads live preview as a saved editor setting, off unless exactly true", () =
   expect(on.editor.livePreview).toBe(true);
   expect(parseSettings(JSON.stringify(on)).editor.livePreview).toBe(true);
 });
+
+describe("window opening preferences", () => {
+  it("defaults to Separate and a fresh Simple window", () => {
+    const settings = parseSettings('{"fileOpenTarget":"invalid","restoreSimpleWindows":"yes"}');
+    expect(settings.fileOpenTarget).toBe("separate");
+    expect(settings.restoreSimpleWindows).toBe(false);
+  });
+
+  it("preserves explicit preferences for both window types", () => {
+    const settings = parseSettings('{"fileOpenTarget":"active","restoreSimpleWindows":true,"restoreSession":false,"reopenWorkspaceWindows":false}');
+    expect(settings.fileOpenTarget).toBe("active");
+    expect(settings.restoreSimpleWindows).toBe(true);
+    expect(settings.restoreSession).toBe(false);
+    expect(settings.reopenWorkspaceWindows).toBe(false);
+  });
+});

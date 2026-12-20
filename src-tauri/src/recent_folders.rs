@@ -18,13 +18,16 @@ pub struct RecentFoldersState {
 pub struct FolderHandoff {
     folders: HashMap<String, String>,
     asked: HashSet<String>,
+    opening: HashMap<String, String>,
 }
 
 impl FolderHandoff {
     /// Called once by a window's webview at startup.
     pub fn take(&mut self, label: &str) -> Option<String> {
         self.asked.insert(label.to_string());
-        self.folders.remove(label)
+        let folder = self.folders.remove(label)?;
+        self.opening.insert(label.into(), folder.clone());
+        Some(folder)
     }
 
     /// Gives `folder` to a window that has not asked yet and has no folder waiting.
@@ -43,6 +46,8 @@ impl FolderHandoff {
 
     pub fn cancel(&mut self, label: &str) {
         self.folders.remove(label);
+        self.opening.remove(label);
+        self.asked.remove(label);
     }
 }
 
@@ -120,10 +125,11 @@ pub fn take_window_folder(window: tauri::WebviewWindow, state: tauri::State<'_, 
 }
 
 fn same_folder(a: &Path, b: &str) -> bool {
-    a.to_string_lossy().trim_end_matches(['/', '\\']) == b
+    a == Path::new(b) || a.canonicalize().is_ok_and(|path| path == Path::new(b))
 }
 
 /// The folder to open when macOS hands the app a path, or None for a file.
+#[cfg(test)]
 pub fn opened_folder(path: &Path) -> Option<String> {
     if !path.is_dir() {
         return None;
@@ -135,6 +141,7 @@ pub fn opened_folder(path: &Path) -> Option<String> {
 
 /// Brings forward the window already showing `folder`, or opens a new window on it.
 pub fn open_folder_window(app: &AppHandle, folder: String) {
+    let folder = Path::new(&folder).canonicalize().ok().and_then(|path| path.into_os_string().into_string().ok()).unwrap_or(folder);
     let showing = app
         .try_state::<crate::mcp_server::McpState>()
         .and_then(|state| crate::mcp_server::window_with_folder(&state, |open| same_folder(open, &folder)));
@@ -145,10 +152,13 @@ pub fn open_folder_window(app: &AppHandle, folder: String) {
     }
     let state = app.state::<RecentFoldersState>();
     let Ok(mut pending) = state.pending.lock() else { return };
+    if pending.folders.values().chain(pending.opening.values()).any(|item| item == &folder) {
+        return;
+    }
     // On a cold launch macOS hands over the folder before the first window (`main`) exists or
     // while it is still loading: that window opens it, instead of a second window hidden
     // behind an empty one (BUG-063). Once `main` has asked, a folder gets its own window.
-    let folder = if app.get_webview_window("main").is_some() || app.webview_windows().is_empty() {
+    let folder = if app.get_webview_window("main").is_some() {
         match pending.give_to_starting("main", folder) {
             Ok(()) => return,
             Err(folder) => folder,
@@ -164,6 +174,15 @@ pub fn open_folder_window(app: &AppHandle, folder: String) {
             pending.cancel(&label);
         }
     }
+}
+
+#[tauri::command]
+pub fn finish_window_folder(window: tauri::WebviewWindow, state: tauri::State<'_, RecentFoldersState>) {
+    if let Ok(mut pending) = state.pending.lock() { pending.opening.remove(window.label()); }
+}
+
+pub fn release_window(app: &AppHandle, label: &str) {
+    if let Ok(mut pending) = app.state::<RecentFoldersState>().pending.lock() { pending.cancel(label); }
 }
 
 #[cfg(test)]

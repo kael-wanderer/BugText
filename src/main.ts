@@ -35,7 +35,7 @@ import { showWorkspaceSwitcher } from "./workspaces/switcher";
 import { showUnsavedWorkspaceSheet } from "./workspaces/unsaved-sheet";
 import { missingStrip } from "./workspaces/missing-strip";
 import { loadWorkspaces, workspacesIO, type Workspace } from "./workspaces/store";
-import { captureLayout, sessionLayout, type WorkspaceLayout } from "./workspaces/layout";
+import { retainMissingFiles, captureLayout, sessionLayout, type WorkspaceLayout } from "./workspaces/layout";
 import { createPositionTracker } from "./workspaces/positions";
 import { restoreLayout } from "./workspaces/restore";
 import { actionsIO, loadActions, saveActions, type ActionsFile } from "./ai/actions-store";
@@ -107,8 +107,7 @@ import { revealExplorerPath, setExplorerNotice, setExplorerReviewPaths } from ".
 import { showDiagnosticsSheet } from "./perf/diagnostics-sheet";
 import { explorerDropDirectory, logicalDropPoint, type DropPoint } from "./file-drop";
 import {
-  getInitialFile,
-  openFile,
+  pickOpenPath,
   pickExportPath,
   pickSavePath,
   writeFile,
@@ -131,7 +130,7 @@ import { windowTitle } from "./window-title";
 import { lineMatchRange } from "./line-match";
 import { openBinaryHistoryPanel, openHistoryPanel } from "./historyview";
 import { markdownOutline } from "./outline";
-import { addRecent, loadRecent, onRecentSaved, saveRecent } from "./recent";
+import { recentLocation, rememberRecentLocation, addRecent, loadRecent, onRecentSaved, saveRecent } from "./recent";
 import { breadcrumbsPath, joinPath, parentPath, relativePath } from "./paths";
 import { createFromTemplate } from "./templates/library";
 import { dailyNotePlan } from "./notes/daily";
@@ -151,8 +150,9 @@ import {
   type ExportFormat,
   type ExportItem,
 } from "./export-options";
-import { applySidebarWidth, initResize } from "./resize";
+import { applySidebarWidth, initialSidebarWidth, initResize } from "./resize";
 import { clearPdfEditDraft, hasPdfEditDraft } from "./pdfview";
+import { pdfDraftIsDurable } from "./pdf-draft-store";
 import {
   applySettings,
   DEFAULT_APP_ICON,
@@ -198,17 +198,20 @@ import {
   scheduleDraft,
   snapshotOnSave,
   writeDraftNow,
+  readRecordedStat,
+  restoreRecordedStat,
 } from "./recovery";
 import { draftIdFor, mayReloadTab, type DraftRecord } from "./recovery-policy";
-import { completeSave, runSerialized, type SaveBinding } from "./save-binding";
+import { saveQueued, completeSave, runSerialized, type SaveBinding } from "./save-binding";
 import { cleanText } from "./clean-text";
 import { showRecoveryReview } from "./recovery-review";
 import { appFeedVersion, createUpdateCheck, displayVersion, startDailyUpdateChecks, type UpdateSource } from "./updater";
 import {
   freshState,
-  loadState,
-  saveState,
   type ViewMode,
+  type UIState,
+  validateLegacySession,
+  firstCorruptLegacyWarning,
 } from "./state";
 import {
   getState,
@@ -252,6 +255,12 @@ import { loadProperties, propertiesModule } from "./properties/loader";
 import { createLiveStatus } from "./lifecycle/live-status";
 // Workbench shell overrides: imported last so they win over older shell rules.
 import "./workbench.css";
+import "./simple-window.css";
+import { chooseTransferWindow, connectTabTransfer, handOffTab } from "./tab-transfer";
+import { mountSimpleWindow } from "./simple-window";
+import { withoutProjectCommands } from "./simple-commands";
+import { connectWindowOpening, routePaths, type Launch, type WindowKind } from "./window-opening";
+import { eligibleSessions, hasDocuments, migrateWindowSession, readWindowSessions, removeWindowSession, saveWindowSession, sessionKind } from "./window-sessions";
 
 const workspaceIndex = createWorkspaceIndex(() => currentAISettings.context.exclude);
 const diagnostics = createDiagnostics();
@@ -284,8 +293,11 @@ const listenScoped: typeof listen = currentNativeWindow
   ? (currentNativeWindow.listen.bind(currentNativeWindow) as typeof listen)
   : listen;
 const isPrimaryNativeWindow = nativeWindowLabel === "main";
-const startupUi = isPrimaryNativeWindow ? loadState() : freshState();
-let ui = { ...startupUi, aiVisible: false };
+const legacySession = validateLegacySession();
+let ui = { ...freshState(), explorerWidth: initialSidebarWidth(window.innerWidth), aiVisible: false };
+let windowKind: WindowKind = "workspace";
+let simpleShell: ReturnType<typeof mountSimpleWindow> | undefined;
+const simpleModes = new Map<string, ViewMode>();
 const hoverCard = createHoverCard();
 let outlineKey = "";
 const outlineView = createOutlineView(document.getElementById("outline-panel")!, (line) => activeView().jumpToLine(line), () => activeView().editor.focus(), (tab) => {
@@ -352,7 +364,7 @@ let openingDocuments = 1; // Startup restore may open a document asynchronously.
 let firstRunHint: ReturnType<typeof createFirstRunHint> | null = null;
 const onboarding = createOnboarding({ get: () => currentSettings, set: settings => { currentSettings = settings; }, write: writeSettings, toast: showToast, refresh: refreshFirstRunHint });
 function refreshFirstRunHint(): void {
-  firstRunHint?.update(shouldShowHint({ dismissed: onboarding.dismissed(), folder: getState().folder, tabCount: getState().windows.reduce((n, w) => n + w.tabs.length, 0), loading: openingDocuments > 0, settingsOpen: document.body.classList.contains("settings-active"), recoveryOpen: !!document.querySelector(".recovery-scrim") }));
+  firstRunHint?.update(windowKind !== "simple" && shouldShowHint({ dismissed: onboarding.dismissed(), folder: getState().folder, tabCount: getState().windows.reduce((n, w) => n + w.tabs.length, 0), loading: openingDocuments > 0, settingsOpen: document.body.classList.contains("settings-active"), recoveryOpen: !!document.querySelector(".recovery-scrim") }));
 }
 function markOnboarded(): void { onboarding.mark(); }
 let settingsPath = "";
@@ -377,8 +389,7 @@ let fileList: string[] = [];
 /** The folder `fileList` was listed from; it lags behind a folder switch. */
 let fileListFolder: string | null = null;
 let indexedFolder: string | null = null;
-let tabSeq = 0;
-const nextId = () => `t${++tabSeq}`;
+const nextId = () => `t${crypto.randomUUID()}`;
 const cleanReloads = new Set<string>();
 const recoveredDraftIds = new Map<string, string>();
 let largeFolder = false;
@@ -386,20 +397,53 @@ let nativeFocused = document.hasFocus();
 let lastFullAt = 0;
 
 let sessionReady = false;
+let sessionId = crypto.randomUUID() as string;
+let sessionFocus = Date.now();
+let sessionClosed = false;
 let persistTimer: number | undefined;
 const readingPositions = createPositionTracker(persistUiState);
-function flushUiState(): void {
-  if (!isPrimaryNativeWindow || !sessionReady) return;
-  for (const view of views.values()) view.captureReadingPosition();
+let missingLayout: { layout: WorkspaceLayout; files: Set<string>; folder: string | null } | null = null;
+
+function capturedLayout(): WorkspaceLayout {
   const layout = captureLayout(getState(), ui, readingPositions.snapshot());
-  ui.windows = layout.panes.map(pane => ({ files: pane.files, activePath: pane.active, mode: pane.mode }));
-  saveState(ui);
+  return missingLayout ? retainMissingFiles(layout, missingLayout.layout, missingLayout.files) : layout;
+}
+
+function showMissingLayout(workspaceId: string | null, layout: WorkspaceLayout, plan: {
+  missingFiles: string[]; missingFolder: string | null;
+}): void {
+  if (!plan.missingFiles.length && !plan.missingFolder) return;
+  missingLayout = { layout, files: new Set(plan.missingFiles), folder: plan.missingFolder };
+  windowsHost.before(missingStrip(workspacesIO(nativeWindowLabel), workspaceId, plan.missingFiles, plan.missingFolder, async () => {
+    missingLayout = null;
+    await workspaceController.flush();
+    await flushUiState();
+  }));
+}
+async function flushUiState(): Promise<void> {
+  if (!sessionReady || sessionClosed || receivingTransfer) return;
+  for (const view of views.values()) view.captureReadingPosition();
+  const state = getState();
+  const layout = capturedLayout();
+  ui.windows = layout.panes.map((pane, index) => ({
+    files: pane.files.map(file => {
+      const tab = state.windows[index]?.tabs.find(item => item.path === file.path);
+      const mode = tab && windowKind === "simple" ? simpleModes.get(tab.id) : undefined;
+      rememberRecentLocation(file.path, { cursor: file.cursor, topLine: file.topLine, page: file.page, mode: mode ?? pane.mode });
+      return mode ? { ...file, mode } : file;
+    }),
+    activePath: pane.active, mode: pane.mode,
+  }));
+  const snapshot = { id: sessionId, kind: windowKind, focusedAt: sessionFocus, ui: { ...ui, folder: ui.folder ?? missingLayout?.folder ?? null } };
+  await runSerialized("window-session", () => windowKind === "simple" && !hasDocuments(snapshot.ui)
+    ? removeWindowSession(sessionId) : saveWindowSession(snapshot));
 }
 function persistUiState(): void {
+  if (receivingTransfer) return;
   workspaceController.changed();
-  if (!isPrimaryNativeWindow || !sessionReady) return;
+  if (!sessionReady) return;
   window.clearTimeout(persistTimer);
-  persistTimer = window.setTimeout(flushUiState, 300);
+  persistTimer = window.setTimeout(() => { void flushUiState().catch(() => {}); }, 300);
 }
 let workspaceDisplayName: string | null = null;
 let shownWindowTitle = "";
@@ -407,14 +451,14 @@ const workspaceController = createWorkspaceController({
   io: workspacesIO(nativeWindowLabel),
   capture: () => {
     for (const view of views.values()) view.captureReadingPosition();
-    return { folder: getState().folder, layout: captureLayout(getState(), ui, readingPositions.snapshot()) };
+    return { folder: getState().folder ?? missingLayout?.folder ?? null, layout: capturedLayout() };
   },
   claim: id => invoke<string | null>("workspace_claim", { id }),
   release: () => invoke<void>("workspace_release"),
   activeChanged: (previous, next) => {
     // The primary window reopens its workspace through bugtext.ui; secondary windows are listed in "reopen".
-    if (isPrimaryNativeWindow) { ui = { ...ui, activeWorkspaceId: next }; persistUiState(); }
-    else void updateReopen(workspacesIO(nativeWindowLabel), previous, next).catch(() => {});
+    ui = { ...ui, activeWorkspaceId: next }; persistUiState();
+    if (!isPrimaryNativeWindow) void updateReopen(workspacesIO(nativeWindowLabel), previous, next).catch(() => {});
   },
   display: name => {
     queueMicrotask(() => void refreshPinnedMenu());
@@ -432,20 +476,77 @@ async function refreshPinnedMenu(): Promise<void> {
   await syncPinnedWorkspaces(workspacesIO(nativeWindowLabel), workspaceController.activeId(),
     (items, checkedId) => invoke("set_pinned_workspaces", { items, checkedId })).catch(() => {});
 }
-window.addEventListener("focus", () => void refreshPinnedMenu());
-function saveWorkspace(): void { showSaveWorkspaceSheet(getState().folder, workspaceController.save); }
-window.addEventListener("pagehide", flushUiState);
-window.addEventListener("beforeunload", flushUiState);
+window.addEventListener("focus", () => { if (windowKind === "workspace") void refreshPinnedMenu(); });
+function saveWorkspace(): void { if (windowKind === "simple") { openFolderDialog(); return; } showSaveWorkspaceSheet(getState().folder, workspaceController.save); }
 // Best effort: the pending auto-save is otherwise lost when the window goes away.
 window.addEventListener("pagehide", () => void workspaceController.flush().catch(() => {}));
-// App quit: Rust holds the exit briefly and asks every window to save its session and workspace.
-void listen("bugtext://before-quit", () => { flushUiState(); void workspaceController.flush().catch(() => {}); });
-// Closing a secondary window by hand (not quitting) means it should not come back at startup.
-if (!isPrimaryNativeWindow) void currentNativeWindow?.onCloseRequested(async () => {
-  const id = workspaceController.activeId();
-  if (!id) return;
-  await workspaceController.flush().catch(() => {});
-  await updateReopen(workspacesIO(nativeWindowLabel), id, null).catch(() => {});
+let closing: "manual" | number | null = null;
+
+async function protectOpenDocuments(): Promise<void> {
+  const tabs = getState().windows.flatMap(pane => pane.tabs.map(tab => ({ pane, tab })));
+  if (tabs.some(({ tab }) => saveQueued(`tab:${tab.id}`) || (tab.path && saveQueued(tab.path)))) {
+    throw new Error("A document is still saving. Try closing again once the save finishes.");
+  }
+  const pending = tabs.filter(({ tab }) => tab.dirty).map(({ pane, tab }) => {
+    const editor = views.get(pane.id)!.editor;
+    return { pane, tab, editor, revision: editor.revision(tab.id) };
+  });
+  for (const { pane, tab, editor } of pending) {
+    if (isPdfFile(tab.path ?? tab.name)) {
+      if (!tab.path || !(await pdfDraftIsDurable(tab.path))) throw new Error("Save the pending PDF edits before closing.");
+      continue;
+    }
+    await writeDraftNow({ windowId: pane.id, tabId: tab.id, path: tab.path, name: tab.name,
+      contents: editor.getText(tab.id), replacedDraftId: recoveredDraftIds.get(tab.id) });
+  }
+  await workspaceController.flush();
+  await flushUiState();
+  const dirtyAfter = getState().windows.flatMap(pane => pane.tabs.filter(tab => tab.dirty));
+  if (dirtyAfter.some(tab => !pending.some(saved => saved.tab.id === tab.id && saved.tab.path === tab.path)) ||
+      pending.some(({ pane, tab, editor, revision }) =>
+        !getWindow(pane.id)?.tabs.some(current => current.id === tab.id && current.path === tab.path) || editor.revision(tab.id) !== revision)) {
+    throw new Error("A document changed while recovery was being saved. Try again.");
+  }
+}
+
+void listenScoped<number>("bugtext://before-quit", async ({ payload }) => {
+  if (!sessionReady || closing !== null || movingTab || receivingTransfer) {
+    await invoke("window_quit_ack", { generation: payload, saved: false });
+    return;
+  }
+  closing = payload;
+  document.getElementById("app")!.inert = true;
+  try {
+    await protectOpenDocuments();
+    if (closing === payload) await invoke("window_quit_ack", { generation: payload, saved: true });
+  } catch (error) {
+    await invoke("window_quit_ack", { generation: payload, saved: false }).catch(() => {});
+    showToast(String(error), 9000);
+  }
+});
+void listen<number>("bugtext://quit-cancelled", ({ payload }) => {
+  if (closing !== payload) return;
+  closing = null;
+  document.getElementById("app")!.inert = false;
+  showToast("Quit paused. Your windows are still open. Try quitting again.");
+});
+void listenScoped("bugtext://close-document", async () => {
+  if (closing !== null || movingTab || receivingTransfer) return;
+  closing = "manual";
+  document.getElementById("app")!.inert = true;
+  try {
+    await protectOpenDocuments();
+    const id = workspaceController.activeId();
+    if (id) await updateReopen(workspacesIO(nativeWindowLabel), id, null);
+    sessionClosed = true;
+    await runSerialized("window-session", () => removeWindowSession(sessionId));
+    await invoke("finish_document_close");
+  } catch (error) {
+    sessionClosed = false;
+    closing = null;
+    document.getElementById("app")!.inert = false;
+    showToast(String(error), 9000);
+  }
 });
 
 function refreshWindowTitle(): void {
@@ -458,6 +559,8 @@ function refreshWindowTitle(): void {
     folderName: s.folder ? basename(s.folder) : null,
     workspaceName: workspaceDisplayName,
   });
+  simpleShell?.render(tab?.name ?? "", tab?.dirty ?? false, s.windows.reduce((count, pane) => count + pane.tabs.length, 0),
+    !!tab && !isPdfFile(tab.path ?? tab.name));
   if (title === shownWindowTitle) return;
   shownWindowTitle = title;
   const workspaceLabel = document.getElementById("titlebar-workspace");
@@ -657,9 +760,11 @@ const mcpHandler = createMcpHandler({
     return editorForTab(id).getText(id);
   },
   applyChanges(id, changes) {
+    if (movingTab === id || closing !== null) throw new Error("The tab is being moved or closed.");
     editorForTab(id).applyChanges(id, changes);
   },
   async saveTab(id) {
+    if (movingTab === id || closing !== null) throw new Error("The tab is being moved or closed.");
     const windowState = getState().windows.find((item) => item.tabs.some((tab) => tab.id === id));
     const tab = windowState?.tabs.find((item) => item.id === id);
     const view = windowState && views.get(windowState.id);
@@ -751,8 +856,12 @@ function broadcastSettingsChange(file: SettingsFile): void {
 
 function writeSettings(next: Settings): Promise<void> {
   if (!settingsPath) return Promise.reject(new Error("Settings unavailable"));
-  return writeFile(settingsPath, JSON.stringify(next, null, 2))
-    .then(() => { syncMcpEnabled(); broadcastSettingsChange("settings"); });
+  return runSerialized("settings-write", async () => {
+    const { contents } = await getSettingsFile(FRESH_SETTINGS_JSON);
+    const previous = JSON.parse(contents);
+    if (!previous || typeof previous !== "object" || Array.isArray(previous)) throw new Error("Settings must be a JSON object.");
+    await writeFile(settingsPath, JSON.stringify({ ...previous, ...next }, null, 2));
+  }).then(() => { syncMcpEnabled(); broadcastSettingsChange("settings"); });
 }
 
 function writeAISettings(next: AISettings): void {
@@ -773,14 +882,22 @@ function writeAISettings(next: AISettings): void {
   );
 }
 
+function inheritSimpleRestore(raw: string, parsed: Settings): Settings {
+  if (!legacySession || sessionKind(legacySession) !== "simple" || !hasDocuments(legacySession)) return parsed;
+  const fromDisk = tryParseSettings(raw);
+  if (!fromDisk || Object.prototype.hasOwnProperty.call(JSON.parse(raw), "restoreSimpleWindows")) return parsed;
+  return { ...parsed, restoreSimpleWindows: parsed.restoreSession };
+}
+
 async function loadSettings(): Promise<void> {
   try {
     const file = await getSettingsFile(FRESH_SETTINGS_JSON);
     settingsPath = file.path;
-    currentSettings = parseSettings(file.contents);
+    currentSettings = inheritSimpleRestore(file.contents, parseSettings(file.contents));
   } catch {
     currentSettings = parseSettings("{}");
   }
+  void invoke("window_open_preference", { active: currentSettings.fileOpenTarget === "active" }).catch(() => {});
   hoverCard.setEnabled(currentSettings.links.hoverPreview);
   applySettings(currentSettings);
   syncReviewTracking();
@@ -887,7 +1004,8 @@ async function reloadSettingsFromDisk(file: SettingsFile): Promise<void> {
       const themeChanged = next.theme !== currentSettings.theme || next.darkTheme !== currentSettings.darkTheme || next.lightTheme !== currentSettings.lightTheme;
       const hoverChanged = next.links.hoverPreview !== currentSettings.links.hoverPreview;
       const gitVisibilityChanged = next.git.showSourceControl !== currentSettings.git.showSourceControl;
-      currentSettings = next;
+      currentSettings = inheritSimpleRestore(raw.contents, next);
+      void invoke("window_open_preference", { active: next.fileOpenTarget === "active" }).catch(() => {});
       if (gitVisibilityChanged) void refreshGitAvailability();
       if (hoverChanged) { hoverCard.setEnabled(currentSettings.links.hoverPreview); refreshPreviewLinks(); renderAll(); }
       refreshFirstRunHint();
@@ -1006,6 +1124,7 @@ function saveSettingsFromPanel(settings: Settings): void {
   const themeChanged = settings.theme !== currentSettings.theme || settings.darkTheme !== currentSettings.darkTheme || settings.lightTheme !== currentSettings.lightTheme;
   const gitVisibilityChanged = settings.git.showSourceControl !== currentSettings.git.showSourceControl;
   currentSettings = settings;
+  void invoke("window_open_preference", { active: settings.fileOpenTarget === "active" }).catch(() => {});
   if (gitVisibilityChanged) void refreshGitAvailability();
   if (hoverChanged) { hoverCard.setEnabled(currentSettings.links.hoverPreview); refreshPreviewLinks(); renderAll(); }
   applySettings(currentSettings);
@@ -1033,6 +1152,11 @@ function saveAISettingsFromPanel(settings: AISettings): void {
 }
 
 function commandItems(): PaletteItem[] {
+  const items = allCommandItems();
+  return windowKind === "simple" ? withoutProjectCommands(items) : items;
+}
+
+function allCommandItems(): PaletteItem[] {
   const command = (
     id: string,
     label: string,
@@ -1067,18 +1191,11 @@ function commandItems(): PaletteItem[] {
     command("newFromTemplate", "New from Template…", () => templateActions.newFromTemplate()),
     command("quickNote", "Quick Note…", () => templateActions.quickNote()),
     command("open", "Open File…", () => void doOpen()),
-    command("openFolder", "Open Folder…", () => {
-      void pickFolder().then(async (folder) => {
-        if (!folder) return;
-        await openFolder(folder);
-        const recentItems = loadRecent();
-        saveRecent({
-          ...recentItems,
-          folders: addRecent(recentItems.folders, folder),
-        });
-        await refreshFileList();
-      });
-    }),
+    ...(activeMeta() ? (windowKind === "simple" ? [
+      command("open_beside", "Open Beside…", () => { const tab = activeMeta(); if (tab) void transferTab(activeWindow().id, tab.id, "workspace", true); }),
+      command("move_workspace", "Move to Workspace…", () => { const tab = activeMeta(); if (tab) void transferTab(activeWindow().id, tab.id, "workspace"); }),
+    ] : [command("move_simple", "Move to Simple Window…", () => { const tab = activeMeta(); if (tab) void transferTab(activeWindow().id, tab.id, "simple"); })]) : []),
+    command("openFolder", "Open Folder…", openFolderDialog),
     command("save", "Save", () => void doSave(false)),
     command("saveAs", "Save As…", () => void doSave(true)),
     command("file.switch_workspace", "Switch Workspace…", () => void showSwitcher()),
@@ -1128,7 +1245,7 @@ function commandItems(): PaletteItem[] {
     ),
     ...recent.files.map((path) =>
       command(`recent-file:${path}`, `Open Recent File: ${basename(path)}`, () =>
-        void doOpenPath(path),
+        void routePaths([path]).catch(showOpenError),
       ),
     ),
     ...recent.folders.map((folder) =>
@@ -1136,11 +1253,7 @@ function commandItems(): PaletteItem[] {
         `recent-folder:${folder}`,
         `Open Recent Folder: ${basename(folder)}`,
         () =>
-          void openFolder(folder).then(() => {
-            const items = loadRecent();
-            saveRecent({ ...items, folders: addRecent(items.folders, folder) });
-            return refreshFileList();
-          }),
+          void routePaths([folder]).catch(showOpenError),
       ),
     ),
   ];
@@ -1288,6 +1401,11 @@ function setPendingDrafts(count: number): void {
   chip.setAttribute("aria-label", `Review ${count} recovered unsaved ${count === 1 ? "document" : "documents"}`);
 }
 document.getElementById("titlebar-recovery")?.addEventListener("click", () => openRecoveryReview());
+
+async function presentRecovery(): Promise<void> {
+  await restoreDrafts({ review: () => openRecoveryReview(), restoreAll: () => openRecoveryReview(true),
+    onPending: setPendingDrafts, host: windowsHost.querySelector<HTMLElement>('.window[data-window-id="main"]')! });
+}
 
 let lastMarkdownFocus: { windowId: string; tabId: string } | null = null;
 
@@ -1555,6 +1673,130 @@ function pinTab(windowId: string, tabId: string): void {
   renderAll();
 }
 
+let movingTab: string | null = null;
+let receivingTransfer = false;
+
+async function transferTab(windowId: string, tabId: string, kind: WindowKind, compare = false): Promise<void> {
+  const tab = getWindow(windowId)?.tabs.find(item => item.id === tabId);
+  const view = views.get(windowId);
+  if (!tab || !view || isVirtualTab(tab) || closing !== null || movingTab || receivingTransfer) return;
+  if (tab.dirty && isPdfFile(tab.path ?? tab.name) || view.hasPdfOrganizer() || saveQueued(`tab:${tabId}`) || (tab.path && saveQueued(tab.path))) {
+    showToast("Finish the current save or PDF edit before moving this tab.");
+    return;
+  }
+  try {
+    const destination = await chooseTransferWindow(kind, compare);
+    if (!destination || closing !== null || movingTab || receivingTransfer) return;
+    const pane = getWindow(windowId);
+    const live = pane?.tabs.find(item => item.id === tabId);
+    if (!live || !pane || live.path !== tab.path || saveQueued(`tab:${tabId}`) || (live.path && saveQueued(live.path)) || view.hasPdfOrganizer() ||
+        (live.dirty && isPdfFile(live.path ?? live.name))) throw new Error("The document changed. Try moving it again.");
+    const revision = view.editor.revision(tabId);
+    const stillCurrent = () => {
+      const current = getWindow(windowId)?.tabs.find(item => item.id === tabId);
+      return current?.path === live.path && current.dirty === live.dirty && view.editor.revision(tabId) === revision && !saveQueued(`tab:${tabId}`) && !(live.path && saveQueued(live.path));
+    };
+    movingTab = tabId;
+    document.getElementById("app")!.inert = true;
+    await handOffTab(destination, compare, live.path, async () => {
+      if (live.path && await hasDiskChanged(live.path)) throw new Error("Resolve the changed file on disk before moving this tab.");
+      view.captureReadingPosition();
+      const text = view.editor.getText(tabId);
+      if (live.dirty) {
+        await writeDraftNow({ windowId, tabId, path: live.path, name: live.name,
+          contents: text, replacedDraftId: recoveredDraftIds.get(tabId) });
+      }
+      return { tab: live, text, clean: cleanText.get(tabId), disk: live.path ? await readRecordedStat(live.path) : null,
+        recoveredId: recoveredDraftIds.get(tabId), position: readingPositions.get(tabId), mode: simpleModes.get(tabId) ?? pane.mode };
+    }, stillCurrent);
+    const source = getWindow(windowId);
+    if (!source) return;
+    const next = nextActiveAfterClose(source.tabs, tabId, source.activeTabId);
+    patchWindow(windowId, { tabs: source.tabs.filter(item => item.id !== tabId), activeTabId: next });
+    view.editor.closeState(tabId);
+    cleanText.forget(tabId);
+    readingPositions.forget(tabId);
+    simpleModes.delete(tabId);
+    recoveredDraftIds.delete(tabId);
+    if (live.path) forgetStat(live.path);
+    if (next) activateTab(windowId, next);
+    else { view.renderPreview(""); renderAll(); }
+    reportWindow();
+    if (windowKind === "simple" && !getState().windows.some(pane => pane.tabs.length)) {
+      sessionClosed = true;
+      await runSerialized("window-session", () => removeWindowSession(sessionId));
+      await invoke("finish_document_close");
+    }
+  } catch (error) {
+    showToast(String(error), 9000);
+  } finally {
+    if (movingTab === tabId) {
+      movingTab = null;
+      document.getElementById("app")!.inert = false;
+    }
+  }
+}
+
+function stageTransferredTab(compare: boolean, doc: import("./tab-transfer").TransferDocument): (keep: boolean) => void {
+  const windowId = compare ? "sub" : "main";
+  const previousWindow = getState().activeWindowId;
+  const previousPane = getWindow(windowId);
+  const app = document.getElementById("app")!;
+  const tab = doc.tab;
+  receivingTransfer = true;
+  workspaceController.pause(true);
+  app.inert = true;
+
+  function finish(keep: boolean): void {
+    receivingTransfer = false;
+    workspaceController.pause(false);
+    app.inert = false;
+    if (keep) {
+      persistUiState();
+      views.get(windowId)?.focus();
+      void views.get(windowId)?.restoreReadingPosition();
+      reportWindow();
+      void invoke("workspace_focus", { label: nativeWindowLabel }).catch(() => {});
+      return;
+    }
+    const view = views.get(windowId);
+    if (view) view.editor.closeState(tab.id);
+    cleanText.forget(tab.id);
+    recoveredDraftIds.delete(tab.id);
+    readingPositions.forget(tab.id);
+    simpleModes.delete(tab.id);
+    if (tab.path) forgetStat(tab.path);
+    if (previousPane) {
+      patchWindow(windowId, previousPane);
+    } else if (view) {
+      view.destroy();
+      views.delete(windowId);
+      setState({ windows: getState().windows.filter(pane => pane.id !== windowId) });
+      removeSplitter();
+    }
+    const active = getWindow(previousWindow)?.activeTabId;
+    if (active) activateTab(previousWindow, active, false, true);
+    else { setState({ activeWindowId: previousWindow }); renderAll(); }
+  }
+
+  try {
+    if (compare) ensureSubWindow();
+    const pane = getWindow(windowId)!;
+    views.get(windowId)!.editor.openState(tab.id, doc.text, editorKind(tab.path ?? tab.name));
+    if (doc.clean !== undefined) cleanText.set(tab.id, doc.clean);
+    if (doc.recoveredId) recoveredDraftIds.set(tab.id, doc.recoveredId);
+    if (tab.path) restoreRecordedStat(tab.path, doc.disk);
+    if (doc.position) readingPositions.remember(tab.id, doc.position);
+    if (windowKind === "simple") simpleModes.set(tab.id, doc.mode);
+    patchWindow(windowId, { tabs: [...pane.tabs, tab], activeTabId: tab.id, mode: doc.mode });
+    activateTab(windowId, tab.id, false, true);
+    return finish;
+  } catch (error) {
+    finish(false);
+    throw error;
+  }
+}
+
 function showTabContextMenu(
   windowId: string,
   tabId: string,
@@ -1585,6 +1827,10 @@ function showTabContextMenu(
       ]
     : [];
   showContextMenu(x, y, [
+    ...(!isVirtualTab(tab) ? windowKind === "simple" ? [
+      { label: "Open Beside…", action: () => void transferTab(windowId, tabId, "workspace", true) },
+      { label: "Move to Workspace…", action: () => void transferTab(windowId, tabId, "workspace") },
+    ] : [{ label: "Move to Simple Window…", action: () => void transferTab(windowId, tabId, "simple") }] : []),
     ...(tab.path
       ? [
           {
@@ -2008,7 +2254,7 @@ function activateTab(windowId: string, tabId: string, recordNavigation = true, o
   const windowState = getWindow(windowId);
   const mode = normalizeDocumentViewMode(
     tab?.path ?? tab?.name,
-    windowState?.mode ?? "editor",
+    windowKind === "simple" ? simpleModes.get(tabId) ?? (tab?.path && editorKind(tab.path) === "markdown" ? "preview" : "editor") : windowState?.mode ?? "editor",
   );
   if (windowState && mode !== windowState.mode) {
     patchWindow(windowId, { mode });
@@ -2049,7 +2295,14 @@ function openInWindow(windowId: string, opts: { path: string | null; name: strin
       opts.text,
       editorKind(opts.path ?? opts.name),
     );
-  if (opts.path) { cleanText.set(id, opts.text); void recordStat(opts.path); }
+  if (opts.path) {
+    cleanText.set(id, opts.text); void recordStat(opts.path);
+    const position = recentLocation(opts.path);
+    if (position) {
+      readingPositions.remember(id, position);
+      if (windowKind === "simple" && position.mode) simpleModes.set(id, position.mode);
+    }
+  }
   activateTab(windowId, id, recordNavigation);
 }
 
@@ -2101,7 +2354,14 @@ async function closeTab(windowId: string, tabId: string): Promise<boolean> {
   const now = getWindow(windowId);
   if (!now?.tabs.some((x) => x.id === tabId)) return true;
   if (t.path && isPdfFile(t.path)) void clearPdfEditDraft(t.path);
-  if (t.path) forgetStat(t.path);
+  if (t.path) {
+    views.get(windowId)?.captureReadingPosition();
+    const position = readingPositions.get(tabId);
+    if (position) rememberRecentLocation(t.path, { ...position, mode: simpleModes.get(tabId) ?? now.mode });
+    forgetStat(t.path);
+  }
+  simpleModes.delete(tabId);
+  readingPositions.forget(tabId);
   const next = nextActiveAfterClose(now.tabs, tabId, now.activeTabId);
   views.get(windowId)!.editor.closeState(tabId);
   cleanText.forget(tabId);
@@ -2238,26 +2498,45 @@ async function openDailyNote(): Promise<void> {
 async function doOpenPath(
   path: string,
   windowId = getState().activeWindowId,
-  forceNewTab = false,
+  _forceNewTab = false,
   confinedFolder?: string | null,
 ): Promise<void> {
   openingDocuments++; refreshFirstRunHint();
+  let claimed = false;
+  let opened = false;
   try {
-  const recent = loadRecent();
-  saveRecent({ ...recent, files: addRecent(recent.files, path) });
-  if (isPdfFile(path)) {
-    openPdf(windowId, path);
-    return;
-  }
-  try {
-    const contents = await invoke<string>("read_file", { path, ...(confinedFolder ? { folder: confinedFolder } : {}) });
-    if (confinedFolder && getState().folder !== confinedFolder) return;
-    openInWindow(windowId, { path, name: basename(path), text: contents }, true, forceNewTab);
+    const existing = findTabByPath(getState().windows, path);
+    if (existing) { activateTab(existing.windowId, existing.tab.id); return; }
+    const target = await invoke<{ path: string; local: boolean; owned: boolean }>("window_claim_document", {
+      path, redirect: !confinedFolder,
+    });
+    if (!target.local) return;
+    path = target.path;
+    claimed = !target.owned;
+    const owned = findTabByPath(getState().windows, path);
+    if (owned) { activateTab(owned.windowId, owned.tab.id); return; }
+    const view = views.get(windowId);
+    if (view?.hasPdfOrganizer() && !(await view.requestPdfOrganizerClose())) return;
+    if (isPdfFile(path)) {
+      await invoke("file_stat", { path });
+      openPdf(windowId, path);
+    } else {
+      const contents = await invoke<string>("read_file", { path, ...(confinedFolder ? { folder: confinedFolder } : {}) });
+      if (confinedFolder && getState().folder !== confinedFolder) return;
+      openInWindow(windowId, { path, name: basename(path), text: contents }, true, false, true);
+    }
+    opened = Boolean(findTabByPath(getState().windows, path));
+    if (opened) {
+      const recent = loadRecent();
+      saveRecent({ ...recent, files: addRecent(recent.files, path) });
+    }
   } catch (error) {
     if (confinedFolder) showToast("Could not open note.");
     else await showOpenError(error);
+  } finally {
+    if (claimed) await invoke("window_finish_document", { path, opened }).catch(() => {});
+    openingDocuments--; refreshFirstRunHint();
   }
-  } finally { openingDocuments--; refreshFirstRunHint(); }
 }
 
 type ExplorerDropTarget = {
@@ -2453,28 +2732,18 @@ async function initNativeFileDrop(): Promise<void> {
       const at = views.get(imageDrop.windowId)?.editor.posAtPoint(point.x, point.y) ?? null;
       void noteImages.drop(imageDrop.windowId, imageDrop.tabId, imageDrop.images, at);
     }
-    for (const path of event.payload.paths) {
-      if (imageDrop?.images.includes(path)) continue;
-      void doOpenPath(path, windowId);
-    }
+    const dropped = event.payload.paths.filter(path => !imageDrop?.images.includes(path));
+    void invoke<string[]>("route_dropped_folders", { paths: dropped }).then(async files => {
+      for (const path of files) await doOpenPath(path, windowId);
+    }).catch(showOpenError);
   });
 }
 
 async function doOpen(): Promise<void> {
   openingDocuments++; refreshFirstRunHint();
   try {
-    const result = await openFile();
-    if (result) {
-      if (isPdfFile(result.path)) {
-        openPdf(getState().activeWindowId, result.path);
-        return;
-      }
-      openInWindow(getState().activeWindowId, {
-        path: result.path,
-        name: basename(result.path),
-        text: result.contents,
-      });
-    }
+    const path = await pickOpenPath();
+    if (path) await routePaths([path]);
   } catch (error) {
     await showOpenError(error);
   } finally { openingDocuments--; refreshFirstRunHint(); }
@@ -2552,6 +2821,7 @@ async function finishBoundSave(binding: SaveBinding, target: string): Promise<vo
   patchWindow(windowState.id, { tabs: windowState.tabs.map((item) => item.id === tab.id
     ? { ...item, path: target, name: basename(target), dirty: !clean } : item) });
   view.editor.setDocumentKind(tab.id, editorKind(target));
+  reportWindow();
   if (windowState.activeTabId === tab.id) view.renderPreview(view.editor.getText(tab.id), target);
   if (clean) {
     cleanText.set(tab.id, view.editor.getText(tab.id));
@@ -2569,7 +2839,7 @@ async function finishBoundSave(binding: SaveBinding, target: string): Promise<vo
 
 async function doSave(saveAs = false): Promise<boolean> {
   const t = activeMeta();
-  if (!t || isVirtualTab(t)) return false;
+  if (!t || isVirtualTab(t) || movingTab === t.id) return false;
   const view = activeView();
   if (isPdfFile(t.path ?? t.name)) {
     if (saveAs) {
@@ -2590,6 +2860,10 @@ async function doSave(saveAs = false): Promise<boolean> {
     if (!target) {
       target = await pickSavePath();
       if (!target) return false;
+      if (await invoke<boolean>("document_owned_elsewhere", { path: target })) {
+        await message("That file is already open in another BugText window.", { title: "Save As", kind: "warning" });
+        return false;
+      }
 
       const found = findTabByPath(getState().windows, target);
       if (found) {
@@ -2632,7 +2906,8 @@ async function doSave(saveAs = false): Promise<boolean> {
     void snapshotOnSave(target, text);
     if (target === settingsPath) {
       const previous = currentSettings;
-      currentSettings = tryParseSettings(text) ?? previous;
+      currentSettings = inheritSimpleRestore(text, tryParseSettings(text) ?? previous);
+      void invoke("window_open_preference", { active: currentSettings.fileOpenTarget === "active" }).catch(() => {});
       if (currentSettings.git.showSourceControl !== previous.git.showSourceControl) void refreshGitAvailability();
       if (currentSettings.links.hoverPreview !== previous.links.hoverPreview) { hoverCard.setEnabled(currentSettings.links.hoverPreview); refreshPreviewLinks(); renderAll(); }
       applySettings(currentSettings);
@@ -2911,6 +3186,7 @@ function openRecoveryReview(restoreAll = false): void {
       return found ? { dirty: found.tab.dirty, text: editorForTab(found.tab.id).getText(found.tab.id) } : null;
     },
     restore: openDraft,
+    mayChange: async path => !(await invoke<boolean>("document_owned_elsewhere", { path })),
     preserveOpen: async (path) => {
       const found = findTabByPath(getState().windows, path);
       if (!found?.tab.dirty) return;
@@ -3222,6 +3498,7 @@ function setMode(windowId: string, mode: ViewMode): void {
   const windowState = getWindow(windowId);
   const tab = windowState?.tabs.find((item) => item.id === windowState.activeTabId);
   const nextMode = normalizeDocumentViewMode(tab?.path ?? tab?.name, mode);
+  if (windowKind === "simple" && tab) simpleModes.set(tab.id, nextMode);
   patchWindow(windowId, { mode: nextMode });
   const view = views.get(windowId)!;
   view.render();
@@ -4738,7 +5015,9 @@ outlineView.selectTab(ui.outlineTab === "links" || ui.outlineTab === "filter" ? 
 
 let reportTimer: number | undefined;
 function reportWindow(): void {
+  if (receivingTransfer) return;
   const state = getState();
+  void invoke("window_report_paths", { paths: state.windows.flatMap(pane => pane.tabs.flatMap(tab => tab.path ? [tab.path] : [])) }).catch(() => {});
   void invoke<void>("mcp_report_window", {
     folder: state.folder,
     openTabs: state.windows.flatMap((windowState) => windowState.tabs.flatMap((tab) => tab.path ? [{
@@ -4750,6 +5029,7 @@ function reportWindow(): void {
 }
 
 function scheduleWindowReport(): void {
+  if (receivingTransfer || movingTab) return;
   if (reportTimer !== undefined) window.clearTimeout(reportTimer);
   reportTimer = window.setTimeout(() => { reportTimer = undefined; reportWindow(); }, 200);
 }
@@ -4797,7 +5077,7 @@ const refreshOnFocus = createFocusDeduper(() => {
   if (gitAvailable) void gitPanel.refresh();
   // A failed repository check is retried when the window comes back.
   else if (gitAvailability.kind === "error") void refreshGitAvailability();
-  void refreshRunner.request("full", "focus");
+  if (windowKind === "workspace") void refreshRunner.request("full", "focus");
   void checkActiveForExternalChange(getState().activeWindowId);
 });
 
@@ -4806,7 +5086,7 @@ window.addEventListener("focus", refreshOnFocus);
 // focus, so listen on the native window too.
 void currentNativeWindow?.onFocusChanged(({ payload: focused }) => {
   nativeFocused = focused;
-  if (focused) { syncViewMenu(); refreshOnFocus(); }
+  if (focused) { sessionFocus = Date.now(); persistUiState(); syncViewMenu(); refreshOnFocus(); }
 });
 
 window.setInterval(() => {
@@ -4815,21 +5095,13 @@ window.setInterval(() => {
 }, BASE_MS);
 
 function openFolderDialog(): void {
-  return void pickFolder().then(async (directory) => {
-        if (!directory) return;
-        await openFolder(directory);
-        const recentItems = loadRecent();
-        saveRecent({
-          ...recentItems,
-          folders: addRecent(recentItems.folders, directory),
-        });
-        await refreshFileList();
-      });
+  void pickFolder().then(directory => directory ? routePaths([directory]) : undefined).catch(showOpenError);
 }
 
 listenScoped<string>("menu", (event) => {
   const wid = getState().activeWindowId;
   const id = event.payload;
+  if (movingTab || receivingTransfer || closing !== null) return;
   if (presentController?.active() && id !== "view.present" && id !== "view.present_here") return;
   if (id.startsWith("workspace.open:")) {
     const workspaceId = id.slice("workspace.open:".length);
@@ -5127,13 +5399,23 @@ function layoutRestoreDeps(layout: WorkspaceLayout): Parameters<typeof restoreLa
     },
     async open(index, file) {
       const windowId = index === 0 ? "main" : "sub";
-      if (isPdfFile(file.path)) openPdf(windowId, file.path);
-      else {
-        const contents = await invoke<string>("read_file", { path: file.path });
-        openInWindow(windowId, { path: file.path, name: basename(file.path), text: contents });
+      const claim = await invoke<{ path: string; local: boolean; owned: boolean }>("window_claim_document", { path: file.path, redirect: false }).catch(() => null);
+      if (!claim?.local || claim.owned) return;
+      try {
+        if (isPdfFile(file.path)) openPdf(windowId, file.path);
+        else {
+          const contents = await invoke<string>("read_file", { path: file.path });
+          openInWindow(windowId, { path: file.path, name: basename(file.path), text: contents });
+        }
+      } finally {
+        await invoke("window_finish_document", { path: file.path, opened: !!findTabByPath(getState().windows, file.path) }).catch(() => {});
       }
       const found = findTabByPath(getState().windows, file.path);
       if (found) {
+        if (windowKind === "simple") {
+          const mode = file.mode === "editor" || file.mode === "split" || file.mode === "preview" ? file.mode : layout.panes[index].mode;
+          simpleModes.set(found.tab.id, mode);
+        }
         readingPositions.remember(found.tab.id, file);
         await views.get(found.windowId)!.restoreReadingPosition();
       }
@@ -5163,7 +5445,12 @@ async function saveAllForSwitch(): Promise<boolean> {
 }
 
 async function switchWorkspace(workspace: Workspace): Promise<void> {
+  if (windowKind === "simple") return openWorkspaceWindow(workspace);
   if (workspace.id === workspaceController.activeId()) return;
+  if (workspace.folder) {
+    const folderOwner = await invoke<string | null>("workspace_folder_owner", { folder: workspace.folder }).catch(() => null);
+    if (folderOwner && folderOwner !== nativeWindowLabel) return openWorkspaceWindow(workspace);
+  }
   const owner = await invoke<string | null>("workspace_owner", { id: workspace.id }).catch(() => null);
   if (owner && owner !== nativeWindowLabel) { await invoke("workspace_focus", { label: owner }).catch(() => {}); return; }
   const dirty = getState().windows.flatMap(w => w.tabs).filter(t => t.dirty);
@@ -5183,6 +5470,7 @@ async function switchWorkspace(workspace: Workspace): Promise<void> {
     const held = await workspaceController.adopt(workspace.id);
     if (held) { await invoke("workspace_focus", { label: held }).catch(() => {}); return; }
     document.querySelector(".workspace-missing-strip")?.remove();
+    missingLayout = null;
     const { sidebar } = workspace.layout;
     ui = { ...ui, sidebarView: sidebar.view === "outline" ? "outline" : "explorer", outlineTab: sidebar.outlineTab === "links" || sidebar.outlineTab === "filter" ? sidebar.outlineTab : "outline" };
     setState({ explorerVisible: sidebar.visible, explorerWidth: sidebar.width });
@@ -5192,9 +5480,7 @@ async function switchWorkspace(workspace: Workspace): Promise<void> {
     outlineView.selectTab(ui.outlineTab ?? "outline");
     setAIVisible(workspace.layout.aiVisible);
     const plan = await restoreLayout(workspace.layout, workspace.folder, layoutRestoreDeps(workspace.layout));
-    if (plan.missingFiles.length || plan.missingFolder) {
-      windowsHost.before(missingStrip(workspacesIO(nativeWindowLabel), workspace.id, plan.missingFiles, plan.missingFolder ? workspace.folder : null));
-    }
+    showMissingLayout(workspace.id, workspace.layout, plan);
     requestWindowMeasure();
   } finally {
     workspaceController.pause(false);
@@ -5214,24 +5500,6 @@ onRecentSaved(items => syncDockFolders(items.folders));
 window.addEventListener("focus", () => syncDockFolders());
 syncDockFolders();
 
-/** A window opened from a Dock recent folder opens that folder. */
-async function openPendingFolder(): Promise<void> {
-  const folder = await invoke<string | null>("take_window_folder").catch(() => null);
-  if (!folder) return;
-  await openFolder(folder);
-  const items = loadRecent();
-  saveRecent({ ...items, folders: addRecent(items.folders, folder) });
-  await refreshFileList();
-}
-
-async function openPendingWorkspace(): Promise<void> {
-  const id = await invoke<string | null>("take_window_workspace").catch(() => null);
-  if (!id) return;
-  const workspace = (await loadWorkspaces(workspacesIO(nativeWindowLabel))).file?.workspaces.find(item => item.id === id);
-  if (workspace) await switchWorkspace(workspace);
-  else await invoke("workspace_release").catch(() => {});
-}
-
 let workspacesPath = "";
 async function showSwitcher(): Promise<void> {
   if (!workspacesPath) workspacesPath = await join(await appConfigDir(), "workspaces.json");
@@ -5241,61 +5509,194 @@ async function showSwitcher(): Promise<void> {
     home: await homeDir().catch(() => null),
     open: workspace => void switchWorkspace(workspace),
     openInNewWindow: workspace => void openWorkspaceWindow(workspace),
-    openFolder: folder => void openFolder(folder).then(() => refreshFileList()),
+    openFolder: folder => void routePaths([folder]).catch(showOpenError),
     // Nothing changes until Save: opening the folder first would auto-save it into this window's current workspace.
-    saveFolder: folder => showSaveWorkspaceSheet(folder, async (name, pinned) => {
+    saveFolder: folder => {
+      if (windowKind === "simple") { void routePaths([folder]).catch(showOpenError); return; }
+      showSaveWorkspaceSheet(folder, async (name, pinned) => {
       await workspaceController.close();
       await openFolder(folder); await refreshFileList();
       await workspaceController.save(name, pinned);
-    }),
+      });
+    },
     openFile: () => void doOpenPath(workspacesPath),
     changed: () => void workspaceController.reload().then(refreshPinnedMenu),
   });
 }
 
-/** Startup with Restore last session on: the primary window's workspace, else the plain session; then workspace windows. */
-async function restoreWindows(): Promise<void> {
-  const file = (await loadWorkspaces(workspacesIO(nativeWindowLabel))).file;
-  const workspace = startupWorkspace(file?.workspaces ?? [], startupUi.activeWorkspaceId ?? null);
+function applySessionUi(snapshot: UIState): void {
+  ui = { ...snapshot };
+  applyZoom(ui.zoom);
+  setState({ explorerVisible: ui.explorerVisible, explorerWidth: ui.explorerWidth });
+  document.body.classList.toggle("explorer-hidden", !ui.explorerVisible);
+  applySidebarWidth(ui.explorerWidth);
+  applySidebarView();
+}
+
+async function restoreWindows(snapshot: UIState, file: Awaited<ReturnType<typeof loadWorkspaces>>["file"]): Promise<void> {
+  const workspace = startupWorkspace(file?.workspaces ?? [], snapshot.activeWorkspaceId ?? null);
   if (workspace) await switchWorkspace(workspace);
   else {
-    const layout = sessionLayout(startupUi);
-    await restoreLayout(layout, startupUi.folder, layoutRestoreDeps(layout));
+    ui.activeWorkspaceId = null;
+    const layout = sessionLayout(snapshot);
+    const plan = await restoreLayout(layout, snapshot.folder, layoutRestoreDeps(layout));
+    showMissingLayout(null, layout, plan);
   }
-  if (file && currentSettings.reopenWorkspaceWindows) {
-    for (const id of file.reopen) {
-      const other = startupWorkspace(file.workspaces, id);
-      if (other && other.id !== workspace?.id) await openWorkspaceWindow(other);
-    }
-  }
+}
 
-  const result = isPrimaryNativeWindow ? await getInitialFile() : null;
-  if (result) {
-    if (isPdfFile(result.path)) {
-      openPdf(getState().activeWindowId, result.path);
-    } else {
-      openInWindow(getState().activeWindowId, { path: result.path, name: basename(result.path), text: result.contents });
-    }
+async function openRoutedDocument(path: string): Promise<boolean> {
+  const windowId = getState().activeWindowId;
+  const existing = findTabByPath(getState().windows, path);
+  const view = views.get(existing?.windowId ?? windowId);
+  if (view?.hasPdfOrganizer() && !(await view.requestPdfOrganizerClose())) return false;
+  if (existing) {
+    activateTab(existing.windowId, existing.tab.id, false, true);
+  } else {
+    await doOpenPath(path, windowId);
   }
-
-  renderAll();
+  const opened = Boolean(findTabByPath(getState().windows, path));
+  if (opened && currentNativeWindow) {
+    await invoke("workspace_focus", { label: nativeWindowLabel }).catch(() => {});
+    reportWindow();
+  }
+  return opened;
 }
 
 async function boot(): Promise<void> {
-  await refreshPinnedMenu();
   await loadSettings();
-  await refreshGitAvailability();
-  await refreshMcpStatus();
-  reportWindow();
-  // The Dock forgets a custom icon on quit; re-apply it (app-wide, idempotent).
-  if (isMac && currentSettings.appIcon !== DEFAULT_APP_ICON) {
-    void invoke<void>("set_dock_icon", { id: currentSettings.appIcon }).catch(() => {});
+  const drain = await connectWindowOpening(listenScoped, openRoutedDocument, error => { void showOpenError(error); })
+    .catch(() => async () => {});
+  const launchIntent = (seal: boolean) => invoke<Launch>("window_launch", { seal })
+    .catch(() => ({ items: [], errors: [] }));
+  const preview = await launchIntent(false);
+  const pendingFolder = await invoke<string | null>("take_window_folder").catch(() => null);
+  const pendingWorkspace = await invoke<string | null>("take_window_workspace").catch(() => null);
+  const isExplicit = (launch: Launch) => launch.items.length > 0 || launch.errors.length > 0 || !!pendingFolder || !!pendingWorkspace;
+  const sessionHandoff = await invoke<string | null>("take_window_session").catch(() => null);
+  if (isPrimaryNativeWindow) {
+    try {
+      if (legacySession) await migrateWindowSession(legacySession);
+      else if (firstCorruptLegacyWarning()) showToast("The previous window layout could not be read. Its original data was kept.");
+    } catch { showToast("The previous window session could not be migrated."); }
   }
-  await loadAISettings();
-  await reloadActions();
-  applyAIVisibility();
-  await rescanClis();
-  modelsCache = await loadModelsCache();
+  const readLayouts = () => readWindowSessions().catch(() => { showToast("Window layouts could not be read."); return []; });
+  let sessions = (sessionHandoff || pendingFolder || preview.items.some(item => item.folder) || (!isExplicit(preview) && isPrimaryNativeWindow))
+    ? await readLayouts() : [];
+  const startup = await launchIntent(true);
+  const explicit = isExplicit(startup);
+  if (!sessions.length && !preview.items.some(item => item.folder) && startup.items.some(item => item.folder)) {
+    sessions = await readLayouts();
+  }
+  const eligible = !explicit && !sessionHandoff && isPrimaryNativeWindow ? eligibleSessions(sessions, currentSettings) : [];
+  const restoring = sessionHandoff ? sessions.find(session => session.id === sessionHandoff) : eligible.shift();
+  if (restoring) sessionId = restoring.id;
+  const savedWorkspace = restoring?.kind === "workspace" ? restoring.ui : null;
+  const savedSimple = restoring?.kind === "simple" ? restoring.ui : null;
+  const files = startup.items.filter(item => !item.folder);
+  const folders = startup.items.filter(item => item.folder);
+  const initialFolder = pendingFolder ?? (!files.length ? folders.shift()?.path : null);
+  const workspaceFile = windowKind === "workspace" && (savedWorkspace || pendingWorkspace || initialFolder ||
+    (!explicit && isPrimaryNativeWindow && currentSettings.restoreSession && currentSettings.reopenWorkspaceWindows))
+    ? (await loadWorkspaces(workspacesIO(nativeWindowLabel))).file : null;
+  const restoredNamed = new Set([savedWorkspace?.activeWorkspaceId, ...eligible.map(session => session.ui.activeWorkspaceId)]);
+  const additional = !explicit && isPrimaryNativeWindow && currentSettings.restoreSession && currentSettings.reopenWorkspaceWindows
+    ? (workspaceFile?.reopen ?? []).filter(id => !restoredNamed.has(id)) : [];
+  const initialWorkspace = pendingWorkspace ?? (!savedWorkspace && !savedSimple ? additional[0] : null);
+  windowKind = initialFolder || initialWorkspace || savedWorkspace ? "workspace" : "simple";
+  document.body.dataset.windowKind = windowKind;
+  await invoke("window_start", { kind: windowKind }).catch(() => {});
+  if (windowKind === "simple") {
+    simpleShell = mountSimpleWindow({
+      newNote: newDoc, openFile: () => void doOpen(), openFolder: openFolderDialog,
+      openRecent: path => void doOpenPath(path),
+      closeTab: () => { const pane = activeWindow(); if (pane.activeTabId) void closeTab(pane.id, pane.activeTabId); },
+      save: () => void doSave(false), saveAs: () => void doSave(true), find: () => activeView().openFind(),
+      wrap: cycleSoftWrap,
+      compare: () => { const tab = activeMeta(); if (tab) void transferTab(activeWindow().id, tab.id, "workspace", true); },
+      moveToWorkspace: () => { const tab = activeMeta(); if (tab) void transferTab(activeWindow().id, tab.id, "workspace"); },
+      tabActions: () => {
+        const pane = activeWindow();
+        if (pane.activeTabId) showTabContextMenu(pane.id, pane.activeTabId, window.innerWidth - 220, 48);
+      },
+    });
+    refreshWindowTitle();
+  }
+  if (savedWorkspace) {
+    applySessionUi(savedWorkspace);
+    await restoreWindows(savedWorkspace, workspaceFile);
+  } else if (initialWorkspace) {
+    const workspace = startupWorkspace(workspaceFile?.workspaces ?? [], initialWorkspace);
+    if (workspace) await switchWorkspace(workspace);
+    else await invoke("workspace_release").catch(() => {});
+  } else if (initialFolder) {
+    try {
+      const compatible = (workspaceFile?.workspaces ?? []).filter(item => item.folder === initialFolder)
+        .sort((left, right) => right.openedAt - left.openedAt)[0];
+      if (compatible) {
+        const saved = sessions.find(session => session.ui.activeWorkspaceId === compatible.id);
+        if (saved) sessionId = saved.id;
+        await switchWorkspace(compatible);
+      } else {
+        const saved = sessions.find(session => session.kind === "workspace" && !session.ui.activeWorkspaceId && session.ui.folder === initialFolder);
+        if (saved) {
+          sessionId = saved.id;
+          applySessionUi(saved.ui);
+          await restoreWindows(saved.ui, workspaceFile);
+        } else {
+          await openFolder(initialFolder);
+          await refreshFileList();
+        }
+      }
+      const items = loadRecent();
+      saveRecent({ ...items, folders: addRecent(items.folders, initialFolder) });
+    } finally { await invoke("finish_window_folder").catch(() => {}); }
+  } else if (savedSimple) {
+    applySessionUi(savedSimple);
+    await restoreWindows(savedSimple, null);
+  }
+  for (const item of files) await openRoutedDocument(item.path);
+  if (folders.length) await routePaths(folders.map(item => item.path));
+  if (startup.errors.length) void showOpenError(startup.errors.join("\n"));
+  for (const id of additional) {
+    const workspace = startupWorkspace(workspaceFile?.workspaces ?? [], id);
+    if (workspace && workspace.id !== workspaceController.activeId()) await openWorkspaceWindow(workspace);
+  }
+
+  await listenScoped<string>("bugtext://switch-workspace", async ({ payload: id }) => {
+    if (closing !== null || movingTab || receivingTransfer || workspaceController.activeId() === id) return;
+    const workspace = (await loadWorkspaces(workspacesIO(nativeWindowLabel))).file?.workspaces.find(item => item.id === id);
+    if (workspace && await confirm(`Switch this window to “${workspace.name}”?`, { title: "Switch Workspace" })) {
+      await switchWorkspace(workspace);
+    }
+  }).catch(() => {});
+  await connectTabTransfer(listenScoped, offer =>
+    closing === null && !movingTab && !receivingTransfer && (!offer.compare || !!mainWindow().activeTabId) &&
+    !(offer.path && findTabByPath(getState().windows, offer.path)) &&
+    !views.get(offer.compare ? "sub" : "main")?.hasPdfOrganizer(),
+    (offer, doc) => stageTransferredTab(offer.compare, doc)).catch(() => {});
+  await listenScoped("bugtext://present-recovery", () => void presentRecovery()).catch(() => {});
+  sessionReady = true;
+  persistUiState();
+  const presentsRecovery = await invoke<boolean>("window_ready", { kind: windowKind, active: currentSettings.fileOpenTarget === "active" }).catch(() => false);
+  reportWindow();
+  await drain();
+  for (const session of eligible) {
+    try {
+      const label = await invoke<string>("open_session_window", { id: session.id });
+      const deadline = performance.now() + 8000;
+      while (performance.now() < deadline && !(await invoke<boolean>("transfer_destination_ready", { label }))) {
+        await new Promise(resolve => setTimeout(resolve, 60));
+      }
+    } catch (error) { void showOpenError(error); }
+  }
+  if (restoring && eligible.length) {
+    const mostRecent = [restoring, ...eligible].sort((a, b) => b.focusedAt - a.focusedAt)[0];
+    if (mostRecent === restoring) void invoke("workspace_focus", { label: nativeWindowLabel }).catch(() => {});
+  }
+  renderAll();
+  if (isMac && currentSettings.appIcon !== DEFAULT_APP_ICON && isPrimaryNativeWindow) {
+    void invoke("set_dock_icon", { id: currentSettings.appIcon }).catch(() => {});
+  }
   if (isPrimaryNativeWindow) {
     startDailyUpdateChecks(() => currentSettings.updateMode === "auto", updateSource, (update) => {
       const text = `BugText ${displayVersion(update.version)} is available.`;
@@ -5303,42 +5704,26 @@ async function boot(): Promise<void> {
       showToast(text, 15000, url ? { label: "Download", run: () => void openReleasePage(url) } : undefined);
     });
   }
-
-  if (isPrimaryNativeWindow && currentSettings.restoreSession) {
-    await restoreWindows();
+  if (presentsRecovery) await presentRecovery();
+  if (windowKind === "workspace") {
+    await refreshPinnedMenu();
+    await refreshGitAvailability();
+    await loadAIState();
   } else {
-    const result = isPrimaryNativeWindow ? await getInitialFile() : null;
-    if (result) {
-      if (isPdfFile(result.path)) {
-        openPdf(getState().activeWindowId, result.path);
-      } else {
-        openInWindow(getState().activeWindowId, {
-          path: result.path,
-          name: basename(result.path),
-          text: result.contents,
-        });
-      }
-    }
-    renderAll();
-  }
-  sessionReady = true;
-  persistUiState();
-  if (!isPrimaryNativeWindow) await openPendingWorkspace();
-  await openPendingFolder();
-  if (isPrimaryNativeWindow) {
-    await restoreDrafts({ review: () => openRecoveryReview(), restoreAll: () => openRecoveryReview(true), onPending: setPendingDrafts, host: windowsHost.querySelector<HTMLElement>('.window[data-window-id="main"]')! });
+    // Simple windows skip project work, but Settings → AI and selection actions
+    // still need the saved AI state; load it once the document is on screen.
+    window.setTimeout(() => void loadAIState().catch(() => {}), 1500);
   }
 }
 
-void listenScoped<string>("open-path", (event) => {
-  void doOpenPath(event.payload);
-}).then(() =>
-  invoke<string[]>("take_open_paths").then((paths) => {
-    for (const path of paths) {
-      void doOpenPath(path);
-    }
-  }),
-).catch(() => {});
+async function loadAIState(): Promise<void> {
+  await refreshMcpStatus();
+  await loadAISettings();
+  await reloadActions();
+  applyAIVisibility();
+  await rescanClis();
+  modelsCache = await loadModelsCache();
+}
 
 void initNativeFileDrop().catch((error) => {
   console.warn("Native file drag and drop unavailable:", error);

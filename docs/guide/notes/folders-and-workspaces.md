@@ -3,7 +3,9 @@ title: Folders, windows and workspaces
 summary: Work in a folder of notes, split the window, open more windows, and save layouts as workspaces.
 ---
 
-BugText works on folders. Each window shows one folder in the Explorer, holds its own tabs, and can be split in two. A workspace remembers a folder together with the tabs and layout you had open.
+Open a loose file in a **Simple** window to read or edit it. **Continue** lists up to three recent files. Open a folder in a **Workspace** window for the Explorer, folder search, and Main/Sub panes. A named workspace remembers its folder, tabs and layout.
+
+Files open in Simple by default. To send new files to the current document window, choose **Open files in the active window** under **Settings → General → Windows and startup**.
 
 ## When to use it
 
@@ -35,7 +37,7 @@ The **Files** button at the top left shows or hides the sidebar. In a narrow win
 
 ### More windows
 
-**File** ▸ **New Window** (<kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>N</kbd>), or right-click BugText in the Dock, opens another window with its own folder and tabs. **Window** ▸ **Move to Left Half** and **Move to Right Half** tile it on the current screen.
+**File** ▸ **New Window** (<kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>N</kbd>), or right-click BugText in the Dock, opens a fresh Simple window. **Window** ▸ **Move to Left Half** and **Move to Right Half** tile it on the current screen.
 
 Each window is named after its file and folder, for example `Project plan.md — Cafe Website`, so the Dock and the **Window** menu tell windows apart. Right-clicking BugText in the Dock also lists your recent folders: choosing one brings forward the window that has it open, or opens it in a new window.
 
@@ -46,7 +48,9 @@ Each window is named after its file and folder, for example `Project plan.md —
 3. **Switch Workspace…** (<kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>O</kbd>) lists pinned workspaces, saved workspaces and recent folders. <kbd>⌘</kbd> <kbd>Return</kbd> opens the choice in a new window.
 4. **Close Workspace** closes it and its tabs.
 
-Pinned workspaces also appear in the Dock menu. If files a workspace remembers have gone missing, a strip at the top says so. Settings ▸ General ▸ Session reopens your workspace windows at launch.
+Pinned workspaces also appear in the Dock menu. If files a workspace remembers have gone missing, a strip at the top says so. **Settings → General → Windows and startup** controls which windows reopen on a regular launch. Opening a file or folder directly starts with the requested items. Unsaved drafts are available from **File → Recover Unsaved Documents…**.
+
+Use **Open Beside…** in a Simple tab’s More menu or context menu to move the tab into a Workspace’s Sub pane. **Move to Workspace…** puts it in Main. **Move to Simple Window…** returns it to a Simple window. A move keeps the file at its current path and retains unsaved text. The editor’s undo history resets.
 
 ### Move around
 

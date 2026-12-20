@@ -901,11 +901,6 @@ pub fn backup_file(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn get_initial_file() -> Option<String> {
-    std::env::args().nth(1).filter(|p| Path::new(p).is_file())
-}
-
-#[tauri::command]
 pub fn create_file(path: String) -> Result<(), String> {
     create_file_at(&path)
 }

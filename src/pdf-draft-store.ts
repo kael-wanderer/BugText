@@ -25,6 +25,7 @@ type WriteQueue = {
 };
 
 const queues = new Map<string, WriteQueue>();
+const failedPaths = new Set<string>();
 
 /** Reads the stored draft text for `path`, or null when there is none. */
 export async function readPdfDraft(path: string): Promise<string | null> {
@@ -64,8 +65,16 @@ export function writePdfDraft(path: string, contents: string | null): Promise<bo
       );
     }
     queues.delete(path);
+    if (ok) failedPaths.delete(path); else failedPaths.add(path);
     return ok;
   })();
   queues.set(path, state);
   return state.running;
+}
+
+/** Quit must observe completion of the queued write, not its in-memory payload. */
+export async function pdfDraftIsDurable(path: string): Promise<boolean> {
+  const queue = queues.get(path);
+  if (queue && !(await queue.running)) return false;
+  return !failedPaths.has(path) && Boolean(await invoke<string | null>("pdf_draft_read", { path }));
 }

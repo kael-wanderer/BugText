@@ -106,10 +106,12 @@ export const SETTING_ENTRIES: SettingEntry[] = [
   {
     id: "restore-session",
     page: "general",
-    label: "Restore last session",
+    label: "Restore last workspace",
     keywords: "reopen folder tabs split startup",
   },
-  { id: "reopen-workspace-windows", page: "general", label: "Reopen workspace windows", keywords: "session startup secondary windows" },
+  { id: "file-open-target", page: "general", label: "Open files", keywords: "window separate active routing" },
+  { id: "restore-simple-windows", page: "general", label: "Restore Simple windows", keywords: "session startup loose documents" },
+  { id: "reopen-workspace-windows", page: "general", label: "Reopen other workspace windows", keywords: "session startup secondary windows" },
   { id: "manage-workspaces", page: "general", label: "Manage workspaces", keywords: "session switch workspaces" },
   {
     id: "update-mode",

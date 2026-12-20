@@ -21,7 +21,7 @@ The agent can then:
 
 | Tool | Does |
 |---|---|
-| `list_files` | List the notes in open folders and the open tabs |
+| `list_files` | List the notes in open folders and eligible open tabs |
 | `search` | Search notes in open folders, or in one folder inside them |
 | `get_selection` | Read what you have selected in the focused tab |
 | `read_note` | Read a note in an open folder or an open tab, including unsaved typing |
@@ -40,7 +40,7 @@ Every refusal carries a `code` next to the message, so an agent can act on it:
 
 | Code | Means |
 |---|---|
-| `outside_folder` | The path is not in an open folder or open tab, or is hidden. It does not say whether the file exists. |
+| `outside_folder` | The path is outside the accessible folders and tabs, or is hidden. The response keeps file existence private. |
 | `not_found` | No note at that path inside an open folder |
 | `extension` | Not a `.md`, `.markdown` or `.txt` note |
 | `too_large` | The note, or the result of the edit, is over 1,000,000 bytes |
@@ -59,7 +59,7 @@ After `timeout` or `unknown_outcome`, a change may or may not have been made. Re
 
 ## What it will not do
 
-- Agents reach notes in the folders open in BugText, plus any note open in a tab, even one outside those folders (for example a file you opened from Finder). Close the tab to take that access away. `list_files` and `search` cover the open folders; `get_selection` reads the focused tab.
+- Agents reach notes in open folders and loose notes open in Simple. A Workspace tab outside the project's roots stays outside that project's automation scope. `list_files` reports eligible open tabs and folders. `search` covers the open folders. `get_selection` reads an eligible focused tab.
 - An agent never writes underneath an open tab. It edits through the tab, as one undo step, then saves, and BugText shows a notice. Before an agent's edit, open or closed, BugText takes a snapshot you can restore from version history. If that snapshot cannot be saved, the edit is refused and the note stays as it was.
 - Changes made by an agent are listed in the [Review queue](../reading/review-queue.md).
 - **Remove** unregisters a client; turning off **Allow agents to connect** stops all of them.

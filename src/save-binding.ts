@@ -2,6 +2,8 @@ export type SaveBinding = { windowId: string; tabId: string; path: string | null
 
 const queues = new Map<string, Promise<unknown>>();
 
+export function saveQueued(key: string): boolean { return queues.has(key); }
+
 export function runSerialized<T>(key: string, task: (queued: boolean) => Promise<T>): Promise<T> {
   const queued = queues.has(key);
   const previous = queues.get(key) ?? Promise.resolve();

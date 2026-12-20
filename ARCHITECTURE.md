@@ -17,16 +17,20 @@ Soft Wrap and Font/Size/Theme submenus drive `settings.json` (and `sync_view_men
 reflects settings back into the menu checks), and the command/file palette is **`⌘K`
 only** — `⌘P` is the preview toggle.
 
-BugText supports multiple independent native Tauri windows. View ▸ New Window and the
-macOS Dock context menu create fresh workspaces; menu and Finder-open events route to
-the focused native window. Only the original `main` native window writes the persisted
-restore-session snapshot. Each native window can still use the in-window Main/Sub split.
+BugText has two stable native document window types. Simple shows loose documents
+with the existing editor, isolated HTML preview, Mermaid and PDF engines. Its shell
+is scoped by `data-window-kind` in `simple-window.ts` and `simple-window.css`.
+Workspace keeps the Workbench and its project root. Each native window can still
+contain Main and Sub panes. The label `main` is the first native window.
 
-The macOS bundle declares Markdown, plain-text, HTML, and PDF document types. Finder opens
-arrive through Tauri's opened event, are queued until the frontend listener is ready,
-then use the same document-opening workflow as File ▸ Open. A folder path (from `open -a`)
-skips that queue and goes to `recent_folders::open_folder_window`, like the Dock's recent folders. The application menu can
-register BugText as the Markdown/text editor or PDF viewer through LaunchServices.
+`window_router.rs` collects argv and macOS Opened paths through the first native
+event pass. An explicit launch bypasses unrelated restoration. Warm file opens
+prefer an existing canonical owner, then the most recently focused Simple window.
+General's Active option uses the focused eligible document window instead.
+Folder opens use the Dock folder handoff and named-workspace claims. File requests
+stay in per-window queues until the scoped consumer in `window-opening.ts` acknowledges
+them. Explorer, links and document drops retain their local entry points.
+The application menu still offers the system file-association commands.
 
 Editor settings live at `<app config dir>/settings.json`. AI settings live in
 `<app config dir>/agent.json` version 2: `connections`, per-feature `enabled` and
@@ -52,14 +56,37 @@ connection presets, model discovery and text-model tests. UI key badges use
 `has_secret`; key inputs are never prefilled. Connection addresses require HTTPS,
 except loopback HTTP. Changing an address clears its key and cached models.
 
-Named workspaces are stored in the fixed `<app config dir>/workspaces.json` managed by Rust; every change uses `updateWorkspaces`, which re-reads the file before writing. A native window registry tracks claims, owners and pending workspace windows. Last-session and workspace restores share `restoreLayout`; the `reopen` list tracks secondary workspace windows. On quit, `bugtext://before-quit` requests pending saves and the native shell holds exit for 400 ms.
+Named workspaces are stored in the fixed `<app config dir>/workspaces.json` managed by Rust; every change uses `updateWorkspaces`, which re-reads the file before writing. A native window registry tracks claims, owners and pending workspace windows. Last-session and named workspace restores share `restoreLayout`. The serialized,
+versioned `window-sessions.json` stores window membership, layout references and
+focus order. Migration leaves `bugtext.ui` intact. The old named-workspace `reopen`
+list remains a compatibility input. Explicit native closes remove window membership.
+General controls Workspace and Simple restoration independently. Recent files keep
+bounded reading history, which is removed with the corresponding recent entry.
+
+`window_quit.rs` waits for document windows to acknowledge recovery writes and
+session flushes before quitting. On macOS the application delegate defers native
+termination until the barrier finishes. Only windows that declared readiness are
+asked; one that is still starting holds no edits and is skipped, and a window
+destroyed during the wait stops counting. A failed write or a timeout cancels the
+attempt so the user can retry. Opens queued for a window that closes before
+acknowledging them are reported as failures. Simple windows load AI settings
+shortly after their first document appears.
+The native window registry elects one ready document window to present recovery
+and hands presentation to a surviving document window when the owner closes.
+Cross-window tab moves use a target-scoped transaction in `tab_transfer.rs` and
+preserve the tab ID, draft, clean baseline, view and reading position. The source
+keeps its buffer until the recipient installs the tab and acknowledges ownership.
+The recipient rolls back a staged tab if acknowledgement fails. Dirty text is
+persisted to Recovery before commit. Pending saves and PDF
+editing block a move, and the chooser warns about editor undo history.
 
 The MCP bridge runs as `--mcp` on stdio and forwards tool calls over a private
 Unix socket to the running app. It sends a request again only if it never reached the
 app, or if the tool only reads (`replay_safe`); a broken connection after an
 `update_note` or `create_note` was sent returns `unknown_outcome`. Rust confines every
-path to reported open folders and reported open tabs (a tab outside the folders stays
-reachable while it is open), routes requests to the owning native window, and answers
+path to reported open folders and eligible open tabs. A loose tab in Simple is
+eligible while open. A Workbench tab outside its project's roots stays outside
+that project's automation scope. The bridge routes to the owning native window and answers
 file listings one page at a time (`mcp_list.rs`, opaque `cursor` / `next_cursor`).
 Webviews read live tabs (`read_note` can return a line range, `line-range.ts`),
 snapshot and save edits, and report recent activity. An edit to an open tab is applied

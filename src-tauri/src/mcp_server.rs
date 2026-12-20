@@ -243,9 +243,29 @@ fn emit_status(app: &tauri::AppHandle, state: &McpState) {
 #[tauri::command]
 pub fn mcp_status(state: State<'_, McpState>) -> McpStatus { current_status(&state) }
 
+/// A tab opened beside a project does not add its path to project automation scope.
+fn scoped_window_report(folder: Option<PathBuf>, mut open_tabs: Vec<TabReport>) -> WindowReport {
+    if let Some(folder) = &folder {
+        let root = canonical(folder);
+        open_tabs.retain(|tab| root.as_ref().is_some_and(|root|
+            canonical(Path::new(&tab.path)).is_some_and(|path| path.starts_with(root))));
+    }
+    WindowReport { folder, open_tabs }
+}
+
+fn scoped_selection(result: Value, folder: Option<&Path>) -> Value {
+    let Some(folder) = folder else { return result };
+    let Some(path) = result.get("path").and_then(Value::as_str) else { return result };
+    if canonical(folder).is_some_and(|root| canonical(Path::new(path)).is_some_and(|file| file.starts_with(root))) {
+        result
+    } else {
+        empty_selection()
+    }
+}
+
 #[tauri::command]
 pub fn mcp_report_window(window: tauri::WebviewWindow, folder: Option<String>, open_tabs: Vec<TabReport>, state: State<'_, McpState>) {
-    let report = WindowReport { folder: folder.map(PathBuf::from), open_tabs };
+    let report = scoped_window_report(folder.map(PathBuf::from), open_tabs);
     state.core.lock().expect("MCP state poisoned").windows.insert(window.label().to_string(), report);
 }
 
@@ -396,7 +416,11 @@ fn dispatch(app: &tauri::AppHandle, state: &McpState, request: SocketRequest) ->
     let result = match request.tool.as_str() {
         "list_files" => dispatch_list(&windows, &request.args),
         "get_selection" => match focused.as_deref() {
-            Some(label) => forward(app, state, label, &request.client, &request.tool, request.args.clone()),
+            Some(label) => {
+                let folder = windows.iter().find(|(owner, _)| owner == label).and_then(|(_, report)| report.folder.as_deref());
+                forward(app, state, label, &request.client, &request.tool, request.args.clone())
+                    .map(|result| scoped_selection(result, folder))
+            }
             None => Ok(empty_selection()),
         },
         "search" => dispatch_search(app, state, &windows, &request),
@@ -486,7 +510,7 @@ fn emit_activity(app: &tauri::AppHandle, client: &str, tool: &str, args: &Value,
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{accept_blocking, accept_error_is_transient, accept_peer, Connected, activity_text, checked_note_path, empty_selection, owner, reported_tab_path, Access, McpCore, Roots, TabReport, WindowReport};
+    use super::{accept_blocking, accept_error_is_transient, accept_peer, Connected, activity_text, checked_note_path, empty_selection, owner, reported_tab_path, scoped_selection, scoped_window_report, Access, McpCore, Roots, TabReport, WindowReport};
     use serde_json::json;
     use std::fs;
     use std::path::PathBuf;
@@ -519,6 +543,26 @@ mod tests {
     impl Drop for TempDir { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); } }
 
     fn report(folder: Option<PathBuf>, open_tabs: Vec<TabReport>) -> WindowReport { WindowReport { folder, open_tabs } }
+
+    #[test]
+    fn external_workspace_tabs_do_not_extend_automation_scope() {
+        let dir = TempDir::new("workspace-external");
+        let root = dir.0.join("workspace");
+        fs::create_dir_all(&root).unwrap();
+        let local = root.join("in.md");
+        let external = dir.0.join("outside.md");
+        fs::write(&local, "local").unwrap();
+        fs::write(&external, "external").unwrap();
+        let tabs = [&local, &external].map(|path| TabReport {
+            path: path.to_string_lossy().into_owned(), dirty: false, active: true,
+        }).to_vec();
+        let report = scoped_window_report(Some(root.clone()), tabs.clone());
+        assert_eq!(report.open_tabs.len(), 1);
+        assert_eq!(scoped_window_report(None, tabs).open_tabs.len(), 2);
+        let outside = json!({"path":external,"selections":["example"]});
+        assert_eq!(scoped_selection(outside.clone(), Some(&root)), empty_selection());
+        assert_eq!(scoped_selection(outside.clone(), None), outside);
+    }
 
     #[test]
     fn owner_prefers_open_tab() {
