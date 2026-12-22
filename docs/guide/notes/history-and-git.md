@@ -23,7 +23,7 @@ While you edit, BugText keeps a draft of every unsaved tab outside the file itse
 
 ### Version history
 
-Each time you save a changed note, BugText keeps a snapshot. It also takes one before any change made behind your back: an AI edit, a replace across files, a task ticked in a closed note.
+Each time you save a changed note, BugText keeps a snapshot. It also takes one before any change made behind your back: an AI edit, a replace across files, a task ticked in a closed note. If you save over a version another app wrote, that version is kept too, as "Before overwrite".
 
 1. Press <kbd>⌘</kbd> <kbd>K</kbd> and choose **Show Version History**.
 2. Pick a snapshot. **Compare** shows how it differs from the note now.

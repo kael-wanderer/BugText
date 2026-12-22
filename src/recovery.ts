@@ -391,6 +391,25 @@ export async function snapshotOnSave(
   await writeSnapshot(path, contents);
 }
 
+/**
+ * Before a save replaces a file version the tab never loaded, puts that version in the
+ * history. `known` is the text the tab last loaded or saved. Throws when the copy cannot
+ * be stored, so the save stops and nothing is lost.
+ */
+export async function keepReplacedFile(path: string, known: string | undefined, next: string): Promise<void> {
+  if ((await statOf(path)) === null) return;
+  try {
+    const onDisk = await invoke<string>("read_file", { path });
+    if (onDisk === known || onDisk === next) return;
+    // Typing during a save leaves `known` one save behind; that save is already in the history.
+    if (lastSnapshotHashes.get(fileIdFor(path)) === hashText(onDisk)) return;
+    await writeSnapshot(path, onDisk, "Before overwrite", true);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`BugText could not keep a copy of the version on disk, so the note was not saved. Try again, or use Save As to keep both. (${reason})`);
+  }
+}
+
 export async function manualSnapshot(
   path: string,
   contents: string,

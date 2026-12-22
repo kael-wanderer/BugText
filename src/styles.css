@@ -3703,6 +3703,8 @@ body.settings-active #outline-panel { visibility: hidden; pointer-events: none; 
 .recovery-sheet details { padding: 12px 18px; }
 .recovery-sheet details div { display: flex; justify-content: space-between; padding-top: 8px; }
 .recovery-scrim ~ .compare-view { position: fixed; z-index: 110; }
+/* This one covers the title row, so its left title makes room for the macOS window buttons. */
+body.overlay-titlebar .recovery-scrim ~ .compare-view .compare-header > div:first-child { padding-left: 84px; }
 .compare-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 10px; border-top: 1px solid var(--border); }
 .app-toast button { pointer-events: auto; border: 0; color: var(--accent-text); background: transparent; font: inherit; cursor: pointer; }
 .recovery-state { color: var(--accent-text); white-space: nowrap; }

@@ -73,6 +73,8 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-065 | 2026-12-22 | Windows / Recovery | Major | VM test of build 296 | A window came back empty after its web page stopped, without its tabs and without mentioning the waiting draft | fixed (build 298) |
 | BUG-066 | 2026-12-22 | MCP | Major | Code reading (BUG-064) | An MCP edit to an open note overwrote a change another app had made to the file | fixed (build 298) |
 | BUG-067 | 2026-12-22 | Recovery | Major | VM check of BUG-065 | Typing in or saving a note replaced or cleared its older draft that was still waiting for review | fixed (build 298) |
+| BUG-068 | 2026-12-22 | Save / Recovery | Minor | VM test of build 298 | Saving over a file another app had changed (Overwrite, or Use draft) kept no copy of the replaced version | fixed (unreleased) |
+| BUG-069 | 2026-12-22 | Recovery | Cosmetic | VM check of BUG-065 | The macOS window buttons covered the left title of the draft comparison | fixed (unreleased) |
 
 > Delete the example row once real bugs are logged.
 
@@ -709,3 +711,27 @@ Copy this template for each new bug:
 - **Actual:** It was gone; the new draft was stored under the same id (from the file path), and saving cleared that id.
 - **Fix:** a page overwrites or clears only drafts it wrote, restored or received with a moved tab (`ownDrafts` in `recovery.ts`). Any other draft under the id gets an id of its own first (`set_aside_draft_at` in `recovery.rs`).
 - **Status:** fixed (build 298). Checked in a macOS 27.2.1 VM.
+
+### BUG-068 — No copy of a file version replaced by a save
+
+- **Feature / test case:** Save, Recovery ▸ Review ▸ Use draft
+- **Severity:** Minor (the person chooses to replace it, after a question or a comparison)
+- **Environment:** build 298 and earlier
+- **Steps to reproduce:**
+  1. Leave unsaved text in a note and change its file in another app.
+  2. Save and choose Overwrite; or restore the draft with Use draft, then save.
+- **Expected:** Version History holds the other app's version, as it does for PDFs.
+- **Actual:** Only BugText's own saved text was in the history.
+- **Fix:** before writing, `keepReplacedFile` in `recovery.ts` compares the file with the text the tab last loaded or saved and stores an unknown version as "Before overwrite". A copy that cannot be stored stops the save. Save As onto another file is not covered: macOS asks about that file itself.
+- **Status:** fixed (unreleased). Checked in a macOS 27.2.1 VM.
+
+### BUG-069 — Window buttons cover the draft comparison's title
+
+- **Feature / test case:** Recovery ▸ Review ▸ Compare
+- **Severity:** Cosmetic
+- **Environment:** build 298 and earlier, macOS
+- **Expected:** The left title ("On disk") is readable.
+- **Actual:** The red, yellow and green buttons sat on top of it.
+- **Cause:** this comparison covers the whole window, including the title row the app draws under the buttons.
+- **Fix:** the left heading starts after the buttons (`styles.css`).
+- **Status:** fixed (unreleased). Checked in a macOS 27.2.1 VM.

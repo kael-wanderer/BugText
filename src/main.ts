@@ -191,6 +191,7 @@ import {
   forgetStat,
   adoptDraft,
   hasDiskChanged,
+  keepReplacedFile,
   manualBinarySnapshot,
   manualSnapshot,
   recordStat,
@@ -2730,6 +2731,7 @@ async function doSave(saveAs = false): Promise<boolean> {
       if (!overwrite) return false;
     }
     const previousPath = t.path;
+    if (!saveAs && currentTab?.path === saveTarget) await keepReplacedFile(saveTarget, cleanText.get(t.id), text);
     await writeFile(target, text);
     if (saveAs && previousPath && dirOf(previousPath) !== dirOf(target) && isMarkdownFile(target)) {
       await offerImageCopy(previousPath, target, localImageLinks(text));
