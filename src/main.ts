@@ -201,7 +201,7 @@ import {
   writeDraftNow,
 } from "./recovery";
 import { draftIdFor, mayReloadTab, type DraftRecord } from "./recovery-policy";
-import { completeSave, runSerialized, type SaveBinding } from "./save-binding";
+import { alreadySettled, completeSave, runSerialized, type SaveBinding } from "./save-binding";
 import { cleanText } from "./clean-text";
 import { showRecoveryReview } from "./recovery-review";
 import { appFeedVersion, createUpdateCheck, displayVersion, startDailyUpdateChecks, type UpdateSource } from "./updater";
@@ -2717,7 +2717,7 @@ async function doSave(saveAs = false): Promise<boolean> {
     return await runSerialized(saveTarget, async (queued) => {
     const currentWindow = getState().windows.find((item) => item.tabs.some((tab) => tab.id === t.id));
     const currentTab = currentWindow?.tabs.find((tab) => tab.id === t.id);
-    if (queued && currentTab && !currentTab.dirty && editorForTab(t.id).revision(t.id) === binding.revision && currentTab.path === saveTarget) return true;
+    if (alreadySettled(queued, currentTab, saveTarget)) return true;
     if (t.path && (await hasDiskChanged(t.path))) {
       const overwrite = await confirm(
         `"${t.path}" changed on disk since you opened it. Overwrite it with your version?`,
@@ -2885,16 +2885,16 @@ function showActiveHistory(): void {
   });
 }
 
-async function checkActiveForExternalChange(
-  windowId: string,
-  tabId?: string,
-): Promise<void> {
+/** Takes its turn with saves of the same file, so only one question about it is open at a time. */
+async function checkActiveForExternalChange(windowId: string, tabId?: string): Promise<void> {
   const windowState = getWindow(windowId);
-  if (!windowState) return;
-  const tab = windowState.tabs.find(
-    (item) => item.id === (tabId ?? windowState.activeTabId),
-  );
-  if (!tab?.path || isPdfFile(tab.path)) return;
+  const tab = windowState?.tabs.find((item) => item.id === (tabId ?? windowState.activeTabId));
+  if (tab?.path && !isPdfFile(tab.path)) await runSerialized(tab.path, () => checkTabForExternalChange(windowId, tab.id));
+}
+
+async function checkTabForExternalChange(windowId: string, tabId: string): Promise<void> {
+  const tab = getWindow(windowId)?.tabs.find((item) => item.id === tabId);
+  if (!tab?.path) return;
   const view = views.get(windowId);
   if (!view) return;
   const changeKey = `${windowId}:${tab.id}`;

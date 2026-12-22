@@ -16,3 +16,11 @@ export function runSerialized<T>(key: string, task: (queued: boolean) => Promise
 export function completeSave(binding: SaveBinding, liveRevision: number): "clean" | "still-dirty" {
   return binding.revision === liveRevision ? "clean" : "still-dirty";
 }
+
+/**
+ * A save that waited for its file's turn has nothing left to write when the tab is clean by then:
+ * an earlier save took the text, or the person reloaded the file. Its captured text is out of date.
+ */
+export function alreadySettled(queued: boolean, tab: { dirty: boolean; path: string | null } | undefined, target: string): boolean {
+  return queued && tab !== undefined && !tab.dirty && tab.path === target;
+}

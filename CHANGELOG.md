@@ -123,6 +123,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Only one question about a changed file is open at a time. Before, choosing Overwrite could bring up "File changed on disk" straight after, which took the next keystrokes, and ⌘S during that question could later save older text over a file you had just reloaded. (BUG-070)
 - Saving a note over a version another app wrote, after Overwrite or Use draft, puts that version in Version History first ("Before overwrite"). Before, it was gone. If the copy cannot be stored, the note is not saved and BugText says so. (BUG-068)
 - The draft comparison's left title is no longer covered by the macOS window buttons. (BUG-069)
 - A window whose page stops (macOS can end a web page's process) comes back with its documents and shows waiting drafts right away. Before, it came back without its tabs and its unsaved text was not mentioned until the next launch. If it stops again within a minute it starts empty, since one of the documents may be the cause. (BUG-065)

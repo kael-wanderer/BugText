@@ -545,7 +545,7 @@ Explicit (one value):
 - Palette text lookup: `TextLookup` in `palette.ts` (`idle | waiting | loading | done | error`), keyed by folder, query and filter; a result is used only while `stillLoading(key)`.
 - Sidebar panel beside the explorer: `SidebarPanel` in `main.ts` (`none | git | search | review`), changed only by `setSidebarPanel`; `setGitActive`, `setSearchActive` and `setReviewActive` are shorthands for it.
 - Folder file list: `createFileListLoader` in `file-list.ts`. The newest listing wins; a failed listing keeps the last good list of the same folder.
-- External file change on an open tab: `changeDecision` in `recovery-policy.ts` (`unchanged | reload | conflict | deleted`); `checkExternalChange` records a disk version as seen only when the tab accepted the reload (`mayReloadTab`). Before a save writes, `keepReplacedFile` in `recovery.ts` puts a disk version the tab never loaded in Version History; if it cannot, the save stops.
+- External file change on an open tab: `changeDecision` in `recovery-policy.ts` (`unchanged | reload | conflict | deleted`); `checkExternalChange` records a disk version as seen only when the tab accepted the reload (`mayReloadTab`). Checks and saves of one file share the `runSerialized` queue, so only one question about it is open. Before a save writes, `keepReplacedFile` in `recovery.ts` puts a disk version the tab never loaded in Version History; if it cannot, the save stops.
 
 Hand-rolled but guarded (one owner each; keep the guard when changing them):
 
