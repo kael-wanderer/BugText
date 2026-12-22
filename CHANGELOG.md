@@ -123,6 +123,8 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- An edit from an MCP client could disappear when it arrived just as its note's tab moved to another window: it was written to the file, then overwritten by the next edit (a copy stayed in Version History). Edits now follow the tab as it changes windows, and one that arrives too late is refused so the client can retry.
+- A Simple window that could not close after its last tab moved away keeps saving its layout.
 - Native macOS Quit waits for pending recovery writes, including edits made immediately before quitting. A failed flush keeps the windows open.
 - A cross-window move keeps the source tab until the destination has installed it. A failed installation rolls back the destination and keeps the source and its recovery draft.
 - Quit no longer waits on, or is cancelled by, a window that is still starting or never finished starting. A window closed while Quit waits no longer holds it up for 15 seconds.

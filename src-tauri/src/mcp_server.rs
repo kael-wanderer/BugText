@@ -183,6 +183,20 @@ pub fn owner(path: &Path, windows: &[(String, WindowReport)], focused: Option<&s
     candidates.first().map(|candidate| candidate.0.clone())
 }
 
+/// The window a note request goes to, and the path its tab is open by. `holder` is the native
+/// ownership record: window reports lag behind it while a tab moves, and a request sent to the
+/// old window would change the file under the new one's editor.
+fn route(path: &Path, windows: &[(String, WindowReport)], focused: Option<&str>, holder: Option<(String, String)>) -> Option<(String, Option<String>)> {
+    let Some((label, tab_path)) = holder else {
+        let label = owner(path, windows, focused)?;
+        let tab_path = windows.iter().find(|(window, _)| *window == label).and_then(|(_, report)| reported_tab_path(path, report));
+        return Some((label, tab_path));
+    };
+    let in_open_folder = windows.iter().any(|(_, report)| report.folder.as_ref().and_then(|folder| canonical(folder)).is_some_and(|root| path.starts_with(root)));
+    let loose_in_simple = windows.iter().any(|(window, report)| *window == label && report.folder.is_none());
+    (in_open_folder || loose_in_simple).then_some((label, Some(tab_path)))
+}
+
 fn reported_tab_path(path: &Path, report: &WindowReport) -> Option<String> {
     let canonical_path = canonical_even_if_missing(path)?;
     report.open_tabs.iter().find_map(|tab| {
@@ -434,14 +448,11 @@ fn dispatch(app: &tauri::AppHandle, state: &McpState, request: SocketRequest) ->
             };
             let access = match request.tool.as_str() { "read_note" => Access::Read, "update_note" => Access::Write, _ => Access::Create };
             checked_note_path(path, &roots, access).map_err(ToolError::from).and_then(|canonical| {
-                let owner = owner(&canonical, &windows, focused.as_deref()).ok_or_else(|| ToolError::from_message(OUTSIDE))?;
+                let holder = crate::window_router::document_holder(app, &canonical);
+                let (owner, tab_path) = route(&canonical, &windows, focused.as_deref(), holder).ok_or_else(|| ToolError::from_message(OUTSIDE))?;
                 let mut args = request.args.clone();
                 args["path"] = Value::String(canonical.to_string_lossy().into_owned());
-                if let Some(reported) = windows.iter().find(|(label, _)| label == &owner)
-                    .and_then(|(_, report)| reported_tab_path(&canonical, report))
-                {
-                    args["tabPath"] = Value::String(reported);
-                }
+                if let Some(tab_path) = tab_path { args["tabPath"] = Value::String(tab_path); }
                 forward(app, state, &owner, &request.client, &request.tool, args)
             })
         }
@@ -510,7 +521,7 @@ fn emit_activity(app: &tauri::AppHandle, client: &str, tool: &str, args: &Value,
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{accept_blocking, accept_error_is_transient, accept_peer, Connected, activity_text, checked_note_path, empty_selection, owner, reported_tab_path, scoped_selection, scoped_window_report, Access, McpCore, Roots, TabReport, WindowReport};
+    use super::{accept_blocking, accept_error_is_transient, accept_peer, Connected, activity_text, checked_note_path, empty_selection, owner, reported_tab_path, route, scoped_selection, scoped_window_report, Access, McpCore, Roots, TabReport, WindowReport};
     use serde_json::json;
     use std::fs;
     use std::path::PathBuf;
@@ -562,6 +573,34 @@ mod tests {
         let outside = json!({"path":external,"selections":["example"]});
         assert_eq!(scoped_selection(outside.clone(), Some(&root)), empty_selection());
         assert_eq!(scoped_selection(outside.clone(), None), outside);
+    }
+
+    #[test]
+    fn requests_follow_a_moved_tab_before_the_windows_report_it() {
+        let dir = TempDir::new("route-moved");
+        let root = dir.0.join("root");
+        fs::create_dir_all(&root).unwrap();
+        let (inside, loose) = (root.join("in.md"), dir.0.join("loose.md"));
+        fs::write(&inside, "in").unwrap();
+        fs::write(&loose, "loose").unwrap();
+        // Requests carry resolved paths; the temporary folder is behind a symlink on macOS.
+        let (inside, loose) = (inside.canonicalize().unwrap(), loose.canonicalize().unwrap());
+        let tab = |path: &std::path::Path| TabReport { path: path.to_string_lossy().into(), dirty: false, active: true };
+        let holder = |label: &str, path: &std::path::Path| Some((label.to_string(), path.to_string_lossy().into_owned()));
+
+        // The project note moved to Simple; the project still reports it.
+        let windows = vec![("project".into(), report(Some(root.clone()), vec![tab(&inside)])), ("simple".into(), report(None, vec![]))];
+        assert_eq!(route(&inside, &windows, Some("project"), holder("simple", &inside)), Some(("simple".into(), Some(inside.to_string_lossy().into_owned()))));
+        // Neither window reports it: still the holder, never the folder's window.
+        let silent = vec![("project".into(), report(Some(root.clone()), vec![])), ("simple".into(), report(None, vec![]))];
+        assert_eq!(route(&inside, &silent, Some("project"), holder("simple", &inside)).unwrap().0, "simple");
+
+        // A loose note moved into the project left the automation scope, whatever Simple still reports.
+        let windows = vec![("project".into(), report(Some(root), vec![])), ("simple".into(), report(None, vec![tab(&loose)]))];
+        assert_eq!(route(&loose, &windows, None, holder("project", &loose)), None);
+        assert_eq!(route(&loose, &windows, None, holder("simple", &loose)).unwrap().0, "simple");
+        // Not open anywhere: the folder's window, without a tab path.
+        assert_eq!(route(&inside, &windows, None, None), Some(("project".into(), None)));
     }
 
     #[test]

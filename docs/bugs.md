@@ -69,6 +69,7 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-061 | 2026-12-18 | Presentation | Minor | VM test of build 280 | Escape pressed within about half a second of starting a presentation was lost while the window animated into full screen | fixed (unreleased) |
 | BUG-062 | 2026-12-18 | Presentation | Minor | VM test of build 280 | After leaving a presentation the editor took no keys (⌘K, Escape) until the window was clicked | fixed (unreleased) |
 | BUG-063 | 2026-12-18 | Open file / folders | Minor | VM test of build 280 | On the very first launch (fresh profile), `open -a BugText <folder>` showed an empty window with "No folder"; the same command with the app running opened the folder | fixed (build 283) |
+| BUG-064 | 2026-12-22 | MCP / tab moves | Major | A10 (window-modes), VM test of build 296 | An MCP edit accepted while its note's tab moved between windows was lost from the note | fixed (unreleased) |
 
 > Delete the example row once real bugs are logged.
 
@@ -651,3 +652,17 @@ Copy this template for each new bug:
 - **Cause:** not a lost folder. At a cold launch the folder did open, in a second window (`window-1`) created by the `Opened` event, but the first window from `tauri.conf.json` was created empty and ended up in front of it, 28 points lower. Reproduced on build 282 in a fresh VM: minimizing the empty window showed the folder's window behind it.
 - **Fix:** `recent_folders::FolderHandoff`. The `Opened` event comes before any window exists (logged in the VM: `windows=[]`, then `window-1` and `main` asked 2.7 s later). When a folder arrives before `main` exists or before it has asked for its folder, `main` takes it and no second window is made. A folder that arrives later still opens in its own window. A second folder at launch gets its own window.
 - **Status:** fixed (build 283).
+
+### BUG-064 — MCP edit lost while its tab moves between windows
+
+- **Feature / test case:** A10, Move to Workspace / Move to Simple Window while an MCP client edits the note
+- **Severity:** Major
+- **Environment:** build 296, macOS 27.2.1 VM
+- **Steps to reproduce:**
+  1. Open a project and move one of its notes back and forth between the Workspace and a Simple window.
+  2. Meanwhile let an MCP client send `update_note` edits to that note with random gaps of 30 to 300 ms.
+- **Expected:** Every accepted edit is in the note.
+- **Actual:** 1 of 259 accepted edits was missing. Recovery held it in a "disk version" snapshot.
+- **Cause:** requests were routed by the tabs each window last reported, which lags behind a move. The old window no longer had the tab, took the note as closed and wrote the file under the new window's editor. The next edit was applied to that editor's older text and overwrote the file.
+- **Fix:** `route` in `mcp_server.rs` follows the native ownership record, which changes hands in one step during a move. A window that is sent a request for an open tab it no longer has answers `conflict` instead of writing the file (`mcp/handler.ts`).
+- **Status:** fixed (unreleased). In the VM: 3 rounds, about 26 moves, 1,215 accepted edits, none lost.

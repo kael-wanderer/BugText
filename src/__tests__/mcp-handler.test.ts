@@ -72,6 +72,14 @@ describe("MCP webview handler", () => {
     expect(f.deps.snapshot).toHaveBeenCalledWith(reportedPath, "before", "Before Claude Code edit");
   });
 
+  it("never writes under a tab that has just moved to another window", async () => {
+    const f = fixture({ open: false, disk: "before" });
+    const edit = { path, edits: [{ old: "before", new: "after" }] };
+    await expect(f.handler.handle(request("update_note", { ...edit, tabPath: path }))).resolves.toMatchObject({ ok: false, code: "conflict" });
+    expect(f.deps.writeDiskAtomic).not.toHaveBeenCalled();
+    await expect(f.handler.handle(request("update_note", edit))).resolves.toMatchObject({ ok: true });
+  });
+
   it("snapshots and applies one open-tab edit, saves, then shows Undo", async () => {
     const f = fixture({ text: "before" });
     const result = await f.handler.handle(request("update_note", { path, edits: [{ old: "before", new: "after" }] }));

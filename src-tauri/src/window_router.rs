@@ -118,6 +118,15 @@ impl Router {
             })
     }
 
+    /// The window a document is open in, with the path that window opened it by.
+    fn holder(&self, key: &str) -> Option<(String, String)> {
+        self.windows
+            .iter()
+            .filter_map(|(label, window)| Some((window.focus_order, label, window.paths.get(key)?)))
+            .max_by_key(|(focus_order, label, _)| (*focus_order, std::cmp::Reverse(label.as_str())))
+            .map(|(_, label, path)| (label.clone(), path.clone()))
+    }
+
     pub fn enqueue(&mut self, label: &str, path: String) {
         let Some(window) = self.windows.get_mut(label) else {
             return;
@@ -503,6 +512,13 @@ pub fn transfer_ownership(app: &AppHandle, source: &str, target: &str, path: &st
         original.opening.remove(&key);
     }
     true
+}
+
+/// Changes hands in one step when a tab moves, unlike the paths each window reports.
+pub fn document_holder(app: &AppHandle, canonical_path: &Path) -> Option<(String, String)> {
+    let state = app.state::<WindowRouting>();
+    let holder = state.0.lock().unwrap().router.holder(canonical_path.to_str()?);
+    holder
 }
 
 fn canonical(path: &str) -> Result<String, String> {

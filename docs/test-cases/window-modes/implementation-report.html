@@ -128,7 +128,12 @@ figcaption { font-size: .92em; margin-top: 6px; }
 <li><strong>Timing:</strong> process launch to first document window on screen, 5 runs each: build 295 median 395 ms (368–480), candidate 398 ms (354–423). This measures the window, not the first caret.</li>
 <li><strong>Fixed:</strong> the empty header strip above a single PDF in Simple is gone. The Simple palette leaves out project-only commands (<code>src/simple-commands.ts</code>).</li>
 </ul>
-<p><strong>Not verified natively:</strong> the A10 in-memory revision race and a destination crash after installation are covered by the transfer state tests and code review only. Live MCP scope is covered by the MCP report unit test only.</p>
+<p><strong>Third native round, 22 December 2026</strong> (OSMates VM, build 296, then the <code>refactor/main-ts</code> build):</p>
+<ul>
+<li><strong>A10 revision race:</strong> failed on build 296. An MCP edit accepted during a move was lost from the note (BUG-064). Fixed; then about 26 moves and 1,215 accepted edits with none lost.</li>
+<li><strong>A10 destination crash after installation:</strong> passed on both builds. The destination's web process was killed right after a dirty tab moved, then the app was killed. The draft survived and the next launch offered it. The reloaded window itself does not mention the draft.</li>
+<li><strong>A14 live MCP scope:</strong> passed on both builds with the windows open; on build 296 also after a move. A loose tab is reachable while open in Simple and refused after it moves to a Workspace; unopened neighbours and new files beside it are refused.</li>
+</ul>
 <p><strong>Recommendation:</strong> <code>main.ts</code> grew by about 760 lines. Moving boot and tab-transfer orchestration into modules is a follow-up refactor.</p>
 </main>
 </html>

@@ -117,6 +117,9 @@ export function createMcpHandler(deps: HandlerDeps): {
     if (typeof path !== "string" || !isTextPath(path)) return extension();
     const tabPath = typeof req.args?.tabPath === "string" ? req.args.tabPath : path;
     const tab = deps.findOpenTab(tabPath);
+    // The native side sent this here because the tab was open here. It has moved or closed
+    // since, and may be open in another window: writing the file would bypass that editor.
+    if (!tab && typeof req.args?.tabPath === "string") return conflict();
     const operationPath = tab ? tabPath : path;
     if (tab?.kind === "other") return extension();
     const before = tab ? deps.getText(tab.id) : await deps.readDisk(path);
