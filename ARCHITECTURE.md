@@ -173,7 +173,7 @@ Trust and resume (`src/lifecycle/`, `src/task-inbox/`, `src/overview/`): a note'
 or Markdown link) and `review_by` (YYYY-MM-DD) are read by `lifecycle/model.ts`, the one
 piece loaded at startup. `main.ts` keeps `statusByPath` from the link index for the chip
 after a tab's name (`lifecycle/chip.ts`, also on the properties card) and for AI folder
-search. The Reading view bar (`bar.ts`) says "Superseded by <name>" with Open
+search. The Reading view bar (`bar.ts`, kept current per window by `bars.ts`) says "Superseded by <name>" with Open
 (`open.ts` opens only `.md` notes inside the folder) and "Review was due <date>".
 Mark as Superseded By… (`mark.ts`, lazy) writes `status` and `superseded_by` as one
 change: through the editor for an open tab, else after a "Before mark superseded"
@@ -419,7 +419,7 @@ Document PDF/DOCX export requires Pandoc and Typst:
 brew install pandoc typst
 ```
 
-Export is document-aware: Markdown/plain documents offer rendered PDF/DOCX plus
+Export (`export/document-export.ts`) is document-aware: Markdown/plain documents offer rendered PDF/DOCX plus
 PNG/SVG; HTML offers PNG/SVG; PDF is read-only.
 Document export renders KaTeX and Mermaid before conversion. DOCX rasterizes SVG
 diagrams as a best-effort compatibility step while retaining MathML for equations.
@@ -535,7 +535,7 @@ Explicit (one value):
 - Update check: `UpdateCheckState` in `updater.ts` (`idle | checking | up-to-date | update | failed`).
 - Folder search: `SearchPhase` in `search-run.ts` (`idle | text | pdf | done | stopped | error`).
 - Link hover card content: `CardState` in `links/hover-state.ts`.
-- AI settings load: `AISettingsLoad` in `ai/aisettings-write-guard.ts` (`loading | unreadable | keys-not-moved | ready`). Only `ready` may write `agent.json`; another window's change to the file reruns the full load when not `ready`.
+- AI settings load: `AISettingsLoad` in `ai/aisettings-write-guard.ts` (`loading | unreadable | keys-not-moved | ready`), held and changed only by `createAISettingsStore` in `ai/aisettings-store.ts`, which also owns the settings in use. Only `ready` may write `agent.json`; another window's change to the file reruns the full load when not `ready`.
 - Lazily loaded panels and modules: `lazyLoad` in `lazy-load.ts` (not started, loading, loaded; a failed load goes back to not started). Used for the Filter panel and the Replace flow.
 - AI request: `activeRequest` in `ai/panel.ts`, changed only through `setActiveRequest`, which also sets the Send/Cancel button. Chat and quick actions share it.
 - Source Control availability: `GitAvailability` in `git/availability.ts` (`off | checking | none | error | repo`), changed only by `setGitAvailability` in `main.ts`. A known repository stays offered while rechecked and after one failed check; `error` is retried on window focus.

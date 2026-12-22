@@ -59,8 +59,8 @@ export function createDocumentExport(deps: DocumentExportDeps) {
     const tab = deps.activeTab();
     if (!tab) return;
     try {
-      const { showExportSheet } = await import("../export/export-sheet");
-      const { missingImages, exportTitle, exportDate, fontAvailable } = await import("../export/checks");
+      const { showExportSheet } = await import("./export-sheet");
+      const { missingImages, exportTitle, exportDate, fontAvailable } = await import("./checks");
       const text = deps.activeView().editor.getText(tab.id);
       const missing = await missingImages(text, tab.path, path => invoke("file_stat", { path }));
       const citation = await citationExportContext(tab, text);

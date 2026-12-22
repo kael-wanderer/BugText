@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { EditorState } from "@codemirror/state";
+import { EditorState, type EditorStateConfig } from "@codemirror/state";
+import { syntaxTreeAvailable } from "@codemirror/language";
 import { markdown } from "@codemirror/lang-markdown";
 import { liveBuild, liveDecorations } from "../editor-live-preview/extension";
 import { promoteTab, reusablePreviewTab, restorableTabs } from "../tabops";
@@ -16,17 +17,26 @@ describe("temporary tab safety", () => {
   });
 });
 
+/** CodeMirror gives a new state 20 ms to parse, which a busy machine can use up; the app redraws later, a test cannot. */
+function parsedState(config: EditorStateConfig): EditorState {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const state = EditorState.create(config);
+    if (syntaxTreeAvailable(state, state.doc.length)) return state;
+  }
+  throw new Error("The document was never parsed in time.");
+}
+
 describe("source-preserving live preview", () => {
   const doc = "# Heading\n\n**bold** and *italic* and `code` and [label](note.md)\n\nend";
   it("decorates inactive Markdown without changing document bytes", () => {
-    const state = EditorState.create({ doc, selection: { anchor: doc.length }, extensions: markdown() });
+    const state = parsedState({ doc, selection: { anchor: doc.length }, extensions: markdown() });
     const ranges = liveDecorations(state); expect(ranges.size).toBeGreaterThan(4);
     expect(state.doc.toString()).toBe(doc);
   });
   it("leaves selected syntax literal and ignores code fences", () => {
-    const state = EditorState.create({ doc: "**bold**", selection: { anchor: 3 }, extensions: markdown() });
+    const state = parsedState({ doc: "**bold**", selection: { anchor: 3 }, extensions: markdown() });
     expect(liveDecorations(state).size).toBe(0);
-    const fenced = EditorState.create({ doc: "```\n**bold**\n```\nend", selection: { anchor: 20 }, extensions: markdown() });
+    const fenced = parsedState({ doc: "```\n**bold**\n```\nend", selection: { anchor: 20 }, extensions: markdown() });
     // Fence lines get a tint (line classes) but nothing inside is hidden or styled.
     const built = liveBuild(fenced);
     expect(built.hidden.size).toBe(0);

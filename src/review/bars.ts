@@ -1,6 +1,5 @@
 /** Review bar and change marks over a queued note in Reading view, with its diff and AI explanation. */
-import { actionEngine } from "../ai/actions";
-import type { RunnableAction } from "../ai/actions";
+import { actionEngine, type RunnableAction } from "../ai/actions";
 import type { AISettings } from "../ai/aisettings";
 import type { CliInfo } from "../ai/engines";
 import type { QuickActionDeps } from "../ai/quick-actions";
@@ -66,7 +65,7 @@ export function createReviewBars(deps: ReviewBarsDeps) {
       showDiff: () => void showDiff(wid),
       explain: () => void explain(wid),
       step: direction => step(wid, direction),
-      canExplain: canExplain,
+      canExplain,
       dirty: () => !!getWindow(wid)?.tabs.find(t => t.id === tab.id)?.dirty,
       marks: () => marked.length,
     });
