@@ -32,3 +32,8 @@ export function breadcrumbsPath(root: string | null, path: string): string {
   const value = root ? relativePath(root, path) : path;
   return value.split(/[\\/]/).filter(Boolean).join(" › ");
 }
+
+/** The last part of a path, with either separator. */
+export function basename(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
