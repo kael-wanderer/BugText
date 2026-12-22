@@ -2962,7 +2962,7 @@ function openDraft(draft: DraftRecord): void {
 const documentExport = createDocumentExport({
   activeTab: activeMeta, activeView,
   settings: () => currentSettings, saveSettings: saveSettingsFromPanel,
-  openExportSettings: () => settingsScreen.open("export"),
+  openExportSettings: () => settingsScreen.open("export"), toast: showToast,
 });
 
 function openHelp(): void {

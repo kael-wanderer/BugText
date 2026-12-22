@@ -432,6 +432,8 @@ diagrams as a best-effort compatibility step while retaining MathML for equation
 PDF/DOCX callouts fall back to blockquotes with bold labels; image captures retain
 the styled callout. Export footnotes keep static reference numbers and note text;
 in-page reference links and return arrows are removed.
+Task marks are ☐ / ☑ text, except in PDF, where they are drawn as inline SVG pictures (Typst has no
+font with ☐ on macOS).
 Export presets and last-used choices live in `settings.json` under `export`; Settings ▸
 Export manages presets and tool diagnostics. A sheet checks Pandoc, Typst, fonts and
 missing local images before the save dialog. Rust validates preset values again and

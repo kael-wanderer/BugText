@@ -17,7 +17,7 @@ When a note has to leave BugText — as a report, a handout or a picture for a c
 
 1. Open the note and choose **File** ▸ **Export** ▸ **Document** ▸ **PDF…** or **Word (DOCX)…**.
 2. The export sheet shows the preset and checks that everything is ready: the export tools, the fonts, and every image the note links to.
-3. Pick a preset — **Standard**, **Handout** or **Report** — or one of your own, and click export to choose where to save.
+3. Pick a preset — **Standard**, **Handout** or **Report** — or one of your own, and click export to choose where to save. A short message names the file when it is done.
 
 ![The Export as PDF sheet with the Standard preset and checks for Pandoc, Typst and images](../images/writing/export/export-sheet.png)
 

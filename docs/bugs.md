@@ -85,6 +85,7 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-077 | 2026-12-22 | Settings / MCP | Minor | VM check of BUG-071 to 076 | The MCP server page was wider than a narrow window, so the Register buttons were cut off | fixed (build 300) |
 | BUG-078 | 2026-12-22 | Files panel | Minor | Review during save-path checks, step 2 | Creating, renaming, duplicating or copying to a name held by a link that leads nowhere did not see the name as taken, so the write could create a file outside the folder | fixed (build 302) |
 | BUG-079 | 2026-12-22 | MCP | Minor | Rust test `closed_without_reply_says_not_running`, about 1 run in 50 | A request sent just as BugText closed failed with "couldn't complete the request" instead of "isn't running", and was not tried again | fixed (build 303) |
+| BUG-080 | 2026-12-22 | Export / PDF | Minor | Any note with `- [ ]`, exported as PDF on macOS | An open task printed as a boxed "?" and a done one as a colour emoji | fixed (unreleased) |
 
 > Delete the example row once real bugs are logged.
 
@@ -781,3 +782,10 @@ Copy this template for each new bug:
 - **Cause:** macOS answers `EINVAL` when a time limit is set on a socket whose other side has closed. The bridge took that for a general failure.
 - **Fix:** `with_timeouts` in `mcp_bridge.rs` treats it as a hang-up before anything was sent: tried once more, then "isn't running". Test: `closed_right_after_connecting_says_not_running`.
 - **Status:** fixed (build 303).
+
+### BUG-080 — Task checkboxes wrong in PDF exports
+
+- **Found:** 2026-12-22, exporting a test note from build 303 in a VM; the same on the Mac.
+- **Cause:** tasks were written as ☐ / ☑. Typst finds no font with ☐ on macOS and falls back to LastResort; ☑ came from the emoji font.
+- **Fix:** for PDF, `staticTaskMarks` in `preview-tasks.ts` draws the box as a small inline SVG picture that scales with the text. Word and image exports keep the characters. Tests: `preview-tasks.test.ts`, `document-export-file.test.ts`.
+- **Status:** fixed (unreleased).

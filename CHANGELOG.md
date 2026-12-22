@@ -125,6 +125,8 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- PDF export: an open task prints as an empty checkbox instead of a boxed "?", and a done one as a matching ticked box instead of an emoji. (BUG-080)
+- After a PDF, Word or image export, a short message names the file that was saved.
 - MCP: an agent whose request arrives just as BugText closes is told that BugText isn't running, instead of "BugText couldn't complete the request." (BUG-079)
 - Creating, renaming, duplicating or copying a file no longer writes through a link that leads nowhere, which could create a file outside the folder. (BUG-078)
 - Review queue: with a folder and one of its subfolders open in two windows, a save in BugText counts as yours in both. Before, one of them could list your own save as a change from outside. (BUG-071)

@@ -61,10 +61,26 @@ export function enhancePreviewTasks(root: ParentNode, onToggle: ((line: number) 
   }
 }
 
-/** Export keeps tasks as plain ☐ / ☑ marks. */
-export function staticTaskMarks(root: ParentNode): void {
+/** A task box as a picture, sized with the text around it (Pandoc reads the `em` height). */
+function drawnBox(checked: boolean): HTMLImageElement {
+  const tick = '<path d="M4.2 8.3 7 11l4.9-6" fill="none" stroke="#333" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">'
+    + `<rect x="1" y="1" width="14" height="14" rx="2.5" fill="none" stroke="#333" stroke-width="1.5"/>${checked ? tick : ""}</svg>`;
+  const image = document.createElement("img");
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  image.alt = checked ? "Done" : "To do";
+  image.setAttribute("height", "0.75em");
+  return image;
+}
+
+/**
+ * Export keeps tasks as plain ☐ / ☑ marks. `drawn` makes them pictures instead, for PDF:
+ * Typst finds no font with ☐ on macOS and prints a boxed "?".
+ */
+export function staticTaskMarks(root: ParentNode, drawn = false): void {
   for (const { node, checked } of taskItems(root)) {
     stripMarker(node);
-    node.data = `${checked ? "☑" : "☐"} ${node.data}`;
+    if (drawn) node.before(drawnBox(checked));
+    node.data = `${drawn ? "" : checked ? "☑" : "☐"} ${node.data}`;
   }
 }

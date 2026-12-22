@@ -16,11 +16,12 @@ import type { WindowView } from "../windowview";
 const tab = (path: string): TabMeta => ({ id: "t1", path, name: path.slice(1), dirty: false });
 function setup(active?: TabMeta) {
   const savePdfAs = vi.fn();
+  const toast = vi.fn();
   const view = { savePdfAs, editor: { getText: () => "<p>Hi</p>" } } as unknown as WindowView;
   const documentExport = createDocumentExport({
-    activeTab: () => active, activeView: () => view, settings: () => parseSettings("{}"), saveSettings: vi.fn(), openExportSettings: vi.fn(),
+    activeTab: () => active, activeView: () => view, settings: () => parseSettings("{}"), saveSettings: vi.fn(), openExportSettings: vi.fn(), toast,
   });
-  return { ...documentExport, savePdfAs };
+  return { ...documentExport, savePdfAs, toast };
 }
 
 describe("document export", () => {
@@ -42,21 +43,25 @@ describe("document export", () => {
   });
 
   it("writes an SVG to the chosen file, and nothing when the dialog is cancelled", async () => {
-    const { runFromMenu } = setup(tab("/a.html"));
+    const { runFromMenu, toast } = setup(tab("/a.html"));
     mocks.svg.mockResolvedValue("<svg/>");
     mocks.pick.mockResolvedValueOnce(null).mockResolvedValueOnce("/out.svg");
     await runFromMenu("img-svg");
     await vi.waitFor(() => expect(mocks.pick).toHaveBeenCalledOnce());
     expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
     await runFromMenu("img-svg");
     await vi.waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith("save_file", { path: "/out.svg", contents: "<svg/>" }));
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledExactlyOnceWith("Exported out.svg"));
   });
 
   it("shows why an export failed", async () => {
     mocks.svg.mockRejectedValue(new Error("No room"));
     mocks.pick.mockResolvedValue("/out.svg");
-    await setup(tab("/a.html")).runFromMenu("img-svg");
+    const { runFromMenu, toast } = setup(tab("/a.html"));
+    await runFromMenu("img-svg");
     await vi.waitFor(() => expect(mocks.message).toHaveBeenCalledWith("No room", { title: "Export", kind: "error" }));
+    expect(toast).not.toHaveBeenCalled();
     expect(errorText("plain")).toBe("plain");
   });
 

@@ -8,6 +8,7 @@ import { readFileBytes } from "../file-bytes";
 import { pickExportPath } from "../files";
 import { copyText } from "../filesys";
 import { dirOf } from "../image-insert";
+import { basename } from "../paths";
 import type { Settings } from "../settings";
 import { getState } from "../store";
 import type { TabMeta } from "../tabops";
@@ -20,6 +21,7 @@ type DocumentExportDeps = {
   settings(): Settings;
   saveSettings(settings: Settings): void;
   openExportSettings(): void;
+  toast(text: string): void;
 };
 
 export function errorText(error: unknown): string {
@@ -89,6 +91,7 @@ export function createDocumentExport(deps: DocumentExportDeps) {
         html, out, resourceDir: tab.path ? dirOf(tab.path) : null, preset: standard ? null : safePreset, meta,
         citations: citation.result.status === "ok" && citation.cited.length && citation.folder ? { bibliography: citation.result.library.path, folder: citation.folder, style: citation.style } : null,
       });
+      deps.toast(`Exported ${basename(out)}`);
       deps.saveSettings({ ...deps.settings(), export: rememberLast(deps.settings().export, kind, preset.id) });
     } catch (error) {
       await message(errorText(error), { title: "Export", kind: "error" });
@@ -138,6 +141,7 @@ export function createDocumentExport(deps: DocumentExportDeps) {
         const bytes = dataUrlToBytes(canvas.toDataURL("image/png"));
         await invoke("save_bytes", { path: out, bytes: Array.from(bytes) });
       }
+      deps.toast(`Exported ${basename(out)}`);
     } catch (error) {
       await message(errorText(error), { title: "Export", kind: "error" });
     }

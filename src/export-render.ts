@@ -171,7 +171,7 @@ export async function buildExportHtml(
     // become the top level, so numbering reads "1 Summary" rather than "0.1 Summary".
     if (heading?.tagName === "H1" && !host.querySelector("h1")) promoteHeadings(host);
   }
-  staticTaskMarks(host);
+  staticTaskMarks(host, options.svgAsImage);
   staticFootnotes(host);
   if (options.calloutFallback) plainCallouts(host);
   document.body.appendChild(host);

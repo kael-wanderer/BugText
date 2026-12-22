@@ -59,4 +59,16 @@ describe("preview tasks", () => {
     staticTaskMarks(root);
     expect(Array.from(root.querySelectorAll("li"), (li) => li.textContent)).toEqual(["☐ open", "☑ closed"]);
   });
+
+  it("draws the marks for PDF, whose fonts have no empty box", () => {
+    const root = render("- [ ] open\n- [x] closed\n- plain\n\n1. [ ] <b>raw</b> \"quoted\"");
+    staticTaskMarks(root, true);
+    const boxes = Array.from(root.querySelectorAll("img"));
+    expect(boxes.map((box) => box.alt)).toEqual(["To do", "Done", "To do"]);
+    expect(boxes.every((box) => box.src.startsWith("data:image/svg+xml") && box.getAttribute("height") === "0.75em")).toBe(true);
+    expect(boxes[0].src).not.toBe(boxes[1].src);
+    for (const box of boxes) expect(new DOMParser().parseFromString(decodeURIComponent(box.src.split(",")[1]), "image/svg+xml").querySelector("parsererror")).toBeNull();
+    expect(root.textContent).not.toMatch(/[☐☑]|\[[ x]\]/);
+    expect(Array.from(root.querySelectorAll("ul li"), (li) => li.textContent)).toEqual([" open", " closed", "plain"]);
+  });
 });
