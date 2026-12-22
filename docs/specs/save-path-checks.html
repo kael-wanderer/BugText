@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BugText · Spec · Limit where BugText can save</title>
+<style>
+:root{--bg:#fbfbf9;--fg:#20241f;--muted:#5f665e;--line:#d9dcd4;--card:#fff;--accent:#2b6a4d;--soft:#eaf2ec;--warn:#8a4b12;--code:#f0f1ec}
+@media (prefers-color-scheme:dark){:root{--bg:#191b1a;--fg:#e6e8e3;--muted:#a2a99f;--line:#373b37;--card:#222523;--accent:#7cc79f;--soft:#233029;--warn:#e2a66b;--code:#2b2f2c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:44px 22px 90px}
+h1{font-size:32px;line-height:1.2;margin:0 0 8px;letter-spacing:-.01em}
+h2{font-size:22px;margin:46px 0 10px}
+h3{font-size:17px;margin:26px 0 6px}
+p,ul,ol{margin:0 0 14px}li{margin:4px 0}
+.meta{color:var(--muted);font-size:14px;margin-bottom:26px}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font:13.5px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.lead{background:var(--soft);border-radius:10px;padding:16px 20px}
+.lead p:last-child{margin:0}
+.scroll{overflow-x:auto;margin:0 0 16px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
+td:first-child{min-width:84px}th{color:var(--muted);font-weight:600;font-size:13.5px}
+figure{margin:18px 0 22px}
+figcaption{color:var(--muted);font-size:14px;margin-top:8px}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--fg);font:14px -apple-system,system-ui,sans-serif}
+svg .m{fill:var(--muted);font-size:12.5px}
+svg .b{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+svg .g{fill:var(--soft);stroke:var(--accent);stroke-width:1.5}
+svg .l{stroke:var(--muted);stroke-width:1.5;fill:none}
+.stage{background:#8b9a92;border-radius:12px;padding:34px 16px;display:flex;justify-content:center}
+.dlg{width:290px;background:#f3f3f1;color:#1d1d1d;border-radius:20px;padding:20px 18px 16px;box-shadow:0 18px 50px #0006;font-size:13px;line-height:1.4}
+.dlg.dark{background:#2d2f2e;color:#ececea}
+.dlg img,.dlg .ic{width:50px;height:50px;border-radius:12px;background:#1f2421;color:#c6ef5b;display:grid;place-items:center;font-weight:700;font-size:20px;margin-bottom:12px}
+.dlg b{display:block;font-size:14px;margin-bottom:5px}
+.dlg .p{font-family:ui-monospace,Menlo,monospace;font-size:12px;overflow-wrap:anywhere;margin:6px 0}
+.dlg .row{display:flex;gap:8px;margin-top:14px}
+.dlg button{flex:1;border:0;border-radius:9px;padding:8px;font:inherit;font-weight:500;background:#dcdcd9;color:inherit}
+.dlg.dark button{background:#484b49}
+.dlg button.d{background:#0062cc;color:#fff}
+.pair{display:flex;gap:22px;flex-wrap:wrap;justify-content:center}
+.toast{background:#2a2d2b;color:#ececea;border:1px solid #474b48;border-radius:9px;padding:10px 15px;font-size:13.5px;align-self:center}
+.q{border-left:3px solid var(--accent);padding:2px 0 2px 16px;margin:0 0 18px}
+.q p{margin:0 0 5px}
+</style>
+<main>
+<h1>Limit where BugText can save</h1>
+<p class="meta">Spec for owner review · 22 December 2026 · based on build 300 (<code>96e408d</code>) · nothing built yet</p>
+
+<div class="lead">
+<p><strong>Proposal:</strong> the Rust side keeps its own list of files and folders you have chosen. Every command that changes a file checks that list. A path that isn't on it brings up a macOS question, once, and nothing is written until you allow it.</p>
+<p>You should almost never see that question. It is a second wall: no known bug lets a document write files today.</p>
+</div>
+
+<h2>Why</h2>
+<p>The BugText window is a web page. It shows Markdown and HTML that other people may have written. Two defences keep that content from running as code: the sanitizer and the strict content policy. If both failed, the code could ask Rust to write any file you can write, such as <code>~/.zshrc</code>, because <code>save_file</code> and its siblings accept any path.</p>
+<p>Checking against "open tabs and open folders" as the window reports them would not help. The window is the part we stop trusting in this case, and it could report anything. So the list has to be filled by Rust, from things only you can do.</p>
+
+<figure>
+<svg viewBox="0 0 860 270" role="img" aria-label="Your choices fill a list held in Rust. The window asks Rust to write; Rust checks the list, then writes or asks you.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="currentColor" style="color:var(--muted)"/></marker></defs>
+<rect class="b" x="10" y="20" width="230" height="92" rx="9"/><text x="26" y="47">You choose</text><text class="m" x="26" y="69">Open and Save panels, Finder,</text><text class="m" x="26" y="88">drag and drop</text>
+<rect class="g" x="330" y="20" width="220" height="92" rx="9"/><text x="346" y="47">Allowed list (Rust)</text><text class="m" x="346" y="69">Files and folders,</text><text class="m" x="346" y="88">kept between launches</text>
+<rect class="b" x="10" y="160" width="230" height="78" rx="9"/><text x="26" y="188">BugText window</text><text class="m" x="26" y="210">Asks to save, rename, export…</text>
+<rect class="g" x="330" y="160" width="220" height="78" rx="9"/><text x="346" y="188">Check</text><text class="m" x="346" y="210">Resolves links, then looks it up</text>
+<rect class="b" x="640" y="130" width="210" height="50" rx="9"/><text x="656" y="160">On the list: write</text>
+<rect class="b" x="640" y="205" width="210" height="50" rx="9"/><text x="656" y="235">Not on it: ask you</text>
+<path class="l" d="M240 66H326" marker-end="url(#a)"/><path class="l" d="M240 199H326" marker-end="url(#a)"/><path class="l" d="M440 112V156" marker-end="url(#a)"/><path class="l" d="M550 190 636 158" marker-end="url(#a)"/><path class="l" d="M550 208 636 228" marker-end="url(#a)"/>
+</svg>
+<figcaption>The window never adds to the list. It can only ask.</figcaption>
+</figure>
+
+<h2>What you see</h2>
+<p>The question is a native macOS dialog opened by Rust, so page content cannot fake or press it.</p>
+<figure>
+<div class="stage"><div class="pair">
+<div class="dlg"><div class="ic">bT</div><b>Save changes to this file?</b>It is outside the files and folders you opened in BugText.<div class="p">~/Documents/Shared/budget.md</div><div class="row"><button>Don’t Save</button><button class="d">Allow</button></div></div>
+<div class="dlg dark"><div class="ic">bT</div><b>Save changes to this file?</b>It is outside the files and folders you opened in BugText.<div class="p">~/Documents/Shared/budget.md</div><div class="row"><button>Don’t Save</button><button class="d">Allow</button></div></div>
+</div></div>
+<figcaption>Mockup, light and dark. The verb follows the action: “Move this file to the Trash?”, “Rename this file?”, “Create a file here?”. The path is where the write really lands, after following links.</figcaption>
+</figure>
+<figure>
+<div class="stage"><div class="toast">Not saved. budget.md still has unsaved changes.</div></div>
+<figcaption>After Don’t Save. The tab stays unsaved and its recovery draft stays.</figcaption>
+</figure>
+<p><strong>Allow</strong> adds that one file to the list for good. The same file is not asked about again. There is no new settings page.</p>
+
+<h2>What goes on the list</h2>
+<div class="scroll"><table>
+<tr><th>What you do</th><th>What is allowed</th><th>How long</th></tr>
+<tr><td>Open a folder (panel, Finder, drop, Dock)</td><td>Everything inside it</td><td>Kept</td></tr>
+<tr><td>Open a file (panel, Finder, drop)</td><td>That file</td><td>Kept</td></tr>
+<tr><td>Save As, or save a new note</td><td>That file</td><td>Kept</td></tr>
+<tr><td>Export</td><td>The chosen output file</td><td>Until quit</td></tr>
+<tr><td>Allow in the question above</td><td>That file</td><td>Kept</td></tr>
+<tr><td>Rename or move an allowed file</td><td>The new path replaces the old one</td><td>Same as before</td></tr>
+</table></div>
+<p>Two extra places come with an allowed file: new images in the image folder set for a note and <code>.bugtext-pdf-backups</code> beside a PDF.</p>
+<p>BugText's own settings folder is always refused on these commands, even inside an allowed folder. Settings, recovery and chats are saved through their own commands, which take no path.</p>
+<p>The list is a file in that settings folder, <code>path-grants.json</code>, written only by Rust. It holds up to 2,000 entries, dropping the least recently used. A dropped file that is opened again from Recents asks once.</p>
+
+<h2>Commands that get the check</h2>
+<div class="scroll"><table>
+<tr><th>Group</th><th>Commands</th><th>Today</th></tr>
+<tr><td>Save</td><td><code>save_file</code> <code>save_bytes</code> <code>write_file_atomic</code> <code>backup_file</code></td><td>Any path. <code>write_file_atomic</code> checks a folder, but the window names the folder.</td></tr>
+<tr><td>Files panel</td><td><code>create_file</code> <code>create_dir</code> <code>rename_path</code> <code>delete_to_trash</code> <code>duplicate_path</code> <code>copy_into_folder</code></td><td>Any path</td></tr>
+<tr><td>Export</td><td><code>export_pdf</code> <code>export_docx</code> <code>export_pdf_html</code> <code>export_docx_html</code></td><td>Any output path</td></tr>
+<tr><td>Notes in a folder</td><td><code>create_from_template</code> <code>append_note</code> <code>create_link_note</code> <code>import_copy_original</code> <code>save_note_image</code> <code>copy_note_image</code> <code>copy_note_images</code></td><td>Kept inside a folder, but the window names the folder</td></tr>
+<tr><td>Agents and Git</td><td><code>mcp_write_note</code> <code>mcp_create_note</code> <code>git_action</code></td><td>MCP is limited to folders and tabs the window reports. Git checks the repository.</td></tr>
+</table></div>
+<p>Agent writes never bring up the question. A path that is not on the list is refused with the message agents get today, "That path is outside the folders open in BugText."</p>
+
+<h2>How it is built</h2>
+<ol>
+<li><strong>One module, <code>path_grants.rs</code>.</strong> <code>authorize(path, action)</code> resolves links (for a new file, its nearest existing parent) and returns the resolved path. The write uses that returned path, so nothing can be swapped between check and write. The resolving code already exists in <code>mcp_paths.rs</code> and moves here.</li>
+<li><strong>Open and Save panels move to Rust.</strong> New commands <code>pick_open</code>, <code>pick_folder</code> and <code>pick_save</code> show the panel and record the choice. The window loses <code>dialog:allow-open</code> and <code>dialog:allow-save</code>; it keeps plain messages.</li>
+<li><strong>Finder and drops are recorded in Rust.</strong> Finder already arrives there (<code>window_router::opened</code>). Tauri also reports drops to Rust; whether that comes before the window's own drop event must be confirmed first.</li>
+<li><strong>Restored windows add nothing.</strong> Session, Recents and Workspaces files are written by the window, so they cannot grant access. Their paths are already on the list from when you first opened them.</li>
+<li><strong>First launch after the update</strong> fills the list once from the existing session, Recents, Workspaces and recovery drafts, so you are not asked about files you already use.</li>
+</ol>
+
+<h2>Order of work</h2>
+<p>Each step ships alone and leaves the app working.</p>
+<div class="scroll"><table>
+<tr><th>Step</th><th>Change</th><th>Done when</th></tr>
+<tr><td>1. Watch</td><td>Panels and drops in Rust, the list, and the check in every command. A miss is only logged on this Mac: action and path, no contents.</td><td>You have used it for about a week and every miss is explained</td></tr>
+<tr><td>2. Ask</td><td>A miss brings up the question. Agents are refused.</td><td>The tests below pass, and a VM check</td></tr>
+<tr><td>3. Close</td><td>Remove the log and the window's dialog permission.</td><td>Release build checked, since permissions apply there</td></tr>
+</table></div>
+
+<h2>Tests</h2>
+<ul>
+<li>Each command in the table refuses a path off the list and leaves the disk untouched. One test walks the registered commands, so a new write command without the check fails the build.</li>
+<li>A link inside an allowed folder that points outside it is treated as outside. So is <code>..</code>, and a folder whose name only starts the same (<code>/a/notes</code> and <code>/a/notes-old</code>).</li>
+<li>A folder swapped for a link after the check does not redirect the write.</li>
+<li>Save As, export, rename, drop, quit and relaunch, and Recents bring up no question.</li>
+<li>Don't Save keeps the text, the unsaved mark and the recovery draft.</li>
+<li>Saving a 1 MB note is not measurably slower.</li>
+<li>In a VM: from the web inspector of a debug build, <code>save_file("~/.zshrc")</code> brings up the question and writes nothing.</li>
+</ul>
+
+<h2>What it does not cover</h2>
+<ul>
+<li><strong>Reading.</strong> Code in the window could still read files and send them out: the content policy allows any HTTPS address, because AI connections need it. This is the larger remaining risk. Limiting reads touches links, images and previews, so it needs its own spec, and it could use the same list.</li>
+<li><strong>Files inside a folder you opened.</strong> If you open your whole home folder, nearly everything is allowed.</li>
+<li><strong>Coding CLIs.</strong> They have their own sandbox.</li>
+</ul>
+
+<h2>Decisions for you</h2>
+<div class="q"><p><strong>1. Ask, or refuse?</strong></p><p>Recommended: ask. Links in notes can open files outside your folders, and refusing would leave those unsavable.</p></div>
+<div class="q"><p><strong>2. A link in your folder that points outside it: ask once?</strong></p><p>Recommended: yes. Today such a save goes through silently. The cost is one question per linked file.</p></div>
+<div class="q"><p><strong>3. Start with the watch-only build?</strong></p><p>Recommended: yes. About 25 commands change, and a missed case would otherwise interrupt a save. The cost is one extra build before any protection starts.</p></div>
+</main>
+</html>
