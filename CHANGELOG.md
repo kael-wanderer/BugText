@@ -97,7 +97,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
   and Later; discarded drafts can be brought back for seven days or undone from a toast.
 
 ### Changed
-- First step of limiting where BugText can save (`docs/specs/save-path-checks.html`): BugText keeps a list of the files and folders you opened or saved to, and notes a write anywhere else in `path-grants-log.jsonl` in its settings folder on this Mac (time, action and path; never contents). Nothing is refused or asked yet.
+- BugText asks before it changes a file outside the files and folders you opened or saved to (`docs/specs/save-path-checks.html`), for example a note you reached through a link. The question is a macOS dialog that shows where the change really lands. Allow remembers that one file; Don't Save (or Esc) writes nothing and keeps your text and its recovery draft; Return does nothing, so typing cannot allow it. Agents are refused instead of asking, and BugText's own settings folder cannot be written from a document. Changes outside the list are also noted in `path-grants-log.jsonl` in the settings folder on this Mac (time, action and path; never contents).
 - An HTML page has its own companion notes file, `page.html.notes.md`, apart from the notes of `page.md` beside it. A page whose notes are already in `page.notes.md` keeps using that file; nothing is moved or renamed.
 - Settings: the pages are a row at the top with Back, the title and a search across every page; pages are centred up to 1150 px. AI's own pages are listed on the left of the AI page. General shows App, File Explorer, Editor and Sub Editor fonts in one table of font and size. Settings opens from the title row instead of the activity bar.
 - Each pane's path and file-type line now sits under its tab strip, and the preview text is set in a column about 800 px wide.
@@ -125,6 +125,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Creating, renaming, duplicating or copying a file no longer writes through a link that leads nowhere, which could create a file outside the folder. (BUG-078)
 - Review queue: with a folder and one of its subfolders open in two windows, a save in BugText counts as yours in both. Before, one of them could list your own save as a change from outside. (BUG-071)
 - Review queue: a note another app saves by deleting and writing it again keeps its reviewed state, a folder whose first listing comes back empty no longer queues every note as new, an MCP write that fails no longer labels the next change "MCP", and an older state that arrives late no longer replaces a newer one. (BUG-071)
 - Saving an excerpt or task to a note that is a link to a file outside the folder no longer copies that file's text into Recovery before the save is refused. (BUG-072)

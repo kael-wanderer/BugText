@@ -1,15 +1,18 @@
 //! The files and folders the owner chose, kept in Rust so page content cannot add to them
 //! (docs/specs/save-path-checks.html). Only native events add entries: the Open and Save
-//! panels, Finder, drops and, once, the first launch after this list was introduced.
+//! panels, Finder, drops, Allow in the question below and, once, the first launch after this
+//! list was introduced.
 //!
-//! Step 1 (watch): every command that changes a file is checked, and a path off the list
-//! is only written to a local log. Nothing is refused yet.
+//! Every command that changes a file at a path from the window calls `authorize`, on a
+//! blocking thread, and writes to the path it returns. A path off the list asks the owner in a
+//! native dialog; an agent's write is refused instead. Misses are also logged on this Mac.
 use crate::mcp_paths::canonical_for_create;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
 const FILE: &str = "path-grants.json";
 const LOG: &str = "path-grants-log.jsonl";
@@ -17,6 +20,10 @@ const LIMIT: usize = 2_000;
 const LOG_LIMIT: u64 = 256 * 1024;
 /// How stale a "last used" time may get before it is written again.
 const TOUCH_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// The window shows its own text for this one (`NOT_ALLOWED` in src/files.ts).
+pub const NOT_ALLOWED: &str = "Not allowed. This is outside the files and folders you opened in BugText.";
+const OWN_FOLDER: &str = "BugText keeps its own settings there, so nothing else can be changed in that folder.";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 struct Entry { path: PathBuf, folder: bool, used: u64 }
@@ -28,7 +35,71 @@ struct Store { version: u8, seeded: bool, entries: Vec<Entry> }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum On { Target, Entry }
 
-pub struct Grants { config: PathBuf, store: Store, session: HashSet<PathBuf>, logged: HashSet<(String, PathBuf)> }
+/// What a command wants to do. It words the question and decides how long Allow lasts.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Action {
+    Save, Create, CreateFolder, Rename, MoveHere, Trash, Duplicate, AddImages, Export,
+    /// Adds files to the folder.
+    AddTo,
+    /// Runs Git in the folder.
+    Git,
+}
+
+impl Action {
+    fn on(self) -> On {
+        match self {
+            Self::Rename | Self::MoveHere | Self::Trash | Self::Duplicate | Self::AddImages => On::Entry,
+            _ => On::Target,
+        }
+    }
+    /// Allow covers only this action in the folder, until quit.
+    fn is_for_folder(self) -> bool { matches!(self, Self::AddTo | Self::Git) }
+
+    fn title(self, folder: bool) -> String {
+        let item = if folder { "folder" } else { "file" };
+        match self {
+            Self::Save => "Save changes to this file?".into(),
+            Self::Create => "Create a file here?".into(),
+            Self::CreateFolder => "Create a folder here?".into(),
+            Self::Rename => format!("Rename or move this {item}?"),
+            Self::MoveHere => "Move it here?".into(),
+            Self::Trash => format!("Move this {item} to the Trash?"),
+            Self::Duplicate => format!("Duplicate this {item}?"),
+            Self::AddImages => "Add images beside this note?".into(),
+            Self::Export => "Export to this file?".into(),
+            Self::AddTo => "Add files to this folder?".into(),
+            Self::Git => "Let Git change this folder?".into(),
+        }
+    }
+}
+
+/// The question about one path off the list. `path` is where the write lands.
+pub struct Question { pub title: String, pub path: PathBuf, pub saving: bool, pub until_quit: bool }
+
+/// The path as the question shows it: the home folder as `~`, and characters that could
+/// break or reorder the text replaced.
+pub fn shown(path: &Path, home: Option<&Path>) -> String {
+    let text = match home.and_then(|home| path.strip_prefix(home).ok()) {
+        Some(rest) => Path::new("~").join(rest),
+        None => path.to_path_buf(),
+    };
+    let hidden = |c: char| c.is_control() || matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
+    text.to_string_lossy().chars().map(|c| if hidden(c) { '\u{fffd}' } else { c }).collect()
+}
+
+pub struct Grants {
+    config: PathBuf,
+    store: Store,
+    session: HashSet<PathBuf>,
+    session_folders: HashSet<(Action, PathBuf)>,
+    logged: HashSet<(String, PathBuf)>,
+}
+
+/// No folder on the way to `path` is a link, `path` itself left out.
+fn folders_are_real(path: &Path) -> bool {
+    path.ancestors().skip(1).all(|part| !is_link(part))
+}
+fn is_link(path: &Path) -> bool { fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) }
 
 /// Where a write to `path` lands: links followed; for a missing file, its nearest existing
 /// folder followed. None for a relative path, or `..` in the missing part.
@@ -50,7 +121,7 @@ impl Grants {
             .and_then(|bytes| serde_json::from_slice::<Store>(&bytes).ok())
             .filter(|store| store.version == 1)
             .unwrap_or(Store { version: 1, seeded: false, entries: Vec::new() });
-        Self { config: config.to_path_buf(), store, session: HashSet::new(), logged: HashSet::new() }
+        Self { config: config.to_path_buf(), store, session: HashSet::new(), session_folders: HashSet::new(), logged: HashSet::new() }
     }
 
     fn save(&self) {
@@ -92,9 +163,8 @@ impl Grants {
     }
 
     fn allows_resolved(&mut self, path: &Path, now: u64) -> bool {
-        // Settings, recovery and this list are written by commands that take no path.
-        let config = self.config.canonicalize().unwrap_or_else(|_| self.config.clone());
-        if path.starts_with(&config) { return path.starts_with(config.join("templates")); }
+        if self.is_own(path, On::Target) { return false; }
+        if path.starts_with(self.config.canonicalize().unwrap_or_else(|_| self.config.clone())) { return true; }
         if self.session.contains(path) { return true; }
         let Some(entry) = self.store.entries.iter_mut()
             .find(|entry| entry.path == path || (entry.folder && path.starts_with(&entry.path))) else { return false };
@@ -141,12 +211,24 @@ impl Grants {
         true
     }
 
-    /// Step 1: writes a path off the list to the local log, once per launch.
-    pub fn watch(&mut self, action: &str, path: &Path, on: On, now: u64) {
-        let resolved = resolve(path, on);
-        if resolved.as_ref().is_some_and(|path| self.allows_resolved(path, now)) { return; }
-        let path = resolved.unwrap_or_else(|| path.to_path_buf());
-        if !self.logged.insert((action.to_string(), path.clone())) { return; }
+    /// BugText's own folder, except its templates: written only by commands that take no path.
+    /// Renaming or trashing a folder that holds it counts too.
+    fn is_own(&self, path: &Path, on: On) -> bool {
+        let config = self.config.canonicalize().unwrap_or_else(|_| self.config.clone());
+        (path.starts_with(&config) && !path.starts_with(config.join("templates")))
+            || (on == On::Entry && config.starts_with(path))
+    }
+
+    /// Keeps what Allow stands for: that one path, never what is inside it.
+    fn allow(&mut self, action: Action, path: PathBuf, now: u64) {
+        if action.is_for_folder() { self.session_folders.insert((action, path)); }
+        else if action == Action::Export { self.session.insert(path); }
+        else { self.insert(path, false, now); self.save(); }
+    }
+
+    /// Writes a path off the list to the local log, once per launch.
+    fn log(&mut self, action: &str, path: &Path, now: u64) {
+        if !self.logged.insert((action.to_string(), path.to_path_buf())) { return; }
         let log = self.config.join(LOG);
         if fs::metadata(&log).is_ok_and(|meta| meta.len() >= LOG_LIMIT) { return; }
         let line = serde_json::json!({ "at": now, "action": action, "path": path });
@@ -173,31 +255,135 @@ fn saved_paths(value: &serde_json::Value, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// None until `init`, so tests of the commands run without a list.
-static GRANTS: Mutex<Option<Grants>> = Mutex::new(None);
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+/// The list and the one question that may be open. Until `init` every path is refused.
+struct Gate { grants: Mutex<Option<Grants>>, question: Mutex<()>, refusals: AtomicU64 }
+impl Gate {
+    const fn new() -> Self { Self { grants: Mutex::new(None), question: Mutex::new(()), refusals: AtomicU64::new(0) } }
+}
+static GATE: Gate = Gate::new();
+static WRITING: Mutex<()> = Mutex::new(());
 
 fn with(run: impl FnOnce(&mut Grants, u64)) {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    if let Ok(mut grants) = GRANTS.lock() {
-        if let Some(grants) = grants.as_mut() { run(grants, now); }
+    if let Ok(mut grants) = GATE.grants.lock() {
+        if let Some(grants) = grants.as_mut() { run(grants, now_ms()); }
     }
 }
 
 pub fn init(config: &Path) {
     let _ = fs::create_dir_all(config);
-    if let Ok(mut grants) = GRANTS.lock() { *grants = Some(Grants::open(config)); }
+    if let Ok(mut grants) = GATE.grants.lock() { *grants = Some(Grants::open(config)); }
 }
 
 /// The owner chose these: a panel, Finder or a drop. Never call it with paths the window sent.
 pub fn chosen(paths: &[PathBuf]) { if !paths.is_empty() { with(|g, now| g.add_all(paths, now)); } }
 pub fn chosen_until_quit(path: &Path) { with(|g, _| g.add_until_quit(path)); }
-pub fn moved(from: &str, to: &str) { with(|g, _| g.moved(Path::new(from), Path::new(to))); }
-pub fn copied(from: &str, to: &str) { with(|g, now| g.copied(Path::new(from), Path::new(to), now)); }
+pub fn moved(from: &Path, to: &Path) { with(|g, _| g.moved(from, to)); }
+pub fn copied(from: &Path, to: &Path) { with(|g, now| g.copied(from, to, now)); }
 
-/// Checks a command that writes the file (or into the folder) at `path`.
-pub fn check(action: &str, path: &str) { with(|g, now| g.watch(action, Path::new(path), On::Target, now)); }
-/// Checks a command that renames, trashes or copies the item at `path`, not what a link leads to.
-pub fn check_entry(action: &str, path: &str) { with(|g, now| g.watch(action, Path::new(path), On::Entry, now)); }
+enum Found { Listed(PathBuf), Missing(PathBuf), Refused(&'static str) }
+
+fn look(gate: &Gate, action: Action, path: &Path) -> Found {
+    let Ok(mut grants) = gate.grants.lock() else { return Found::Refused(NOT_ALLOWED) };
+    let Some(grants) = grants.as_mut() else { return Found::Refused(NOT_ALLOWED) };
+    let on = action.on();
+    let Some(target) = resolve(path, on) else { return Found::Refused(NOT_ALLOWED) };
+    // A link still left in the path leads nowhere yet; writing would follow it once it does.
+    if !folders_are_real(&target) || (on == On::Target && is_link(&target)) { return Found::Refused(NOT_ALLOWED); }
+    if grants.is_own(&target, on) { return Found::Refused(OWN_FOLDER); }
+    if grants.allows_resolved(&target, now_ms()) || grants.session_folders.contains(&(action, target.clone())) {
+        return Found::Listed(target);
+    }
+    Found::Missing(target)
+}
+
+fn authorize_in(gate: &Gate, action: Action, path: &str, ask: impl Fn(&Question) -> bool) -> Result<PathBuf, String> {
+    let path = Path::new(path);
+    match look(gate, action, path) {
+        Found::Listed(target) => return Ok(target),
+        Found::Refused(why) => return Err(why.into()),
+        Found::Missing(_) => {}
+    }
+    let refusals = gate.refusals.load(Ordering::SeqCst);
+    let _only_one = gate.question.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    // An earlier question may have settled this path.
+    let target = match look(gate, action, path) {
+        Found::Listed(target) => return Ok(target),
+        Found::Refused(why) => return Err(why.into()),
+        Found::Missing(target) => target,
+    };
+    // One refusal answers everything that was waiting behind it, so a burst asks once.
+    if gate.refusals.load(Ordering::SeqCst) != refusals { return Err(NOT_ALLOWED.into()); }
+    if let Ok(mut grants) = gate.grants.lock() {
+        if let Some(grants) = grants.as_mut() { grants.log(&format!("{action:?}"), &target, now_ms()); }
+    }
+    let folder = fs::symlink_metadata(&target).is_ok_and(|meta| meta.is_dir());
+    let question = Question {
+        title: action.title(folder), path: target.clone(),
+        saving: matches!(action, Action::Save | Action::Export),
+        until_quit: action.is_for_folder() || action == Action::Export,
+    };
+    if !ask(&question) {
+        gate.refusals.fetch_add(1, Ordering::SeqCst);
+        return Err(NOT_ALLOWED.into());
+    }
+    // The answer is for the path that was shown, not for what it leads to by now.
+    match look(gate, action, path) {
+        Found::Listed(now) | Found::Missing(now) if now == target => {}
+        _ => return Err(NOT_ALLOWED.into()),
+    }
+    if let Ok(mut grants) = gate.grants.lock() {
+        if let Some(grants) = grants.as_mut() { grants.allow(action, target.clone(), now_ms()); }
+    }
+    Ok(target)
+}
+
+fn authorize_agent_in(gate: &Gate, tool: &str, path: &str) -> Result<PathBuf, String> {
+    match look(gate, Action::Save, Path::new(path)) {
+        Found::Listed(target) => Ok(target),
+        Found::Missing(target) => {
+            if let Ok(mut grants) = gate.grants.lock() {
+                if let Some(grants) = grants.as_mut() { grants.log(tool, &target, now_ms()); }
+            }
+            Err(crate::mcp_error::OUTSIDE.into())
+        }
+        Found::Refused(_) => Err(crate::mcp_error::OUTSIDE.into()),
+    }
+}
+
+/// Clears a change at a path the window sent, asking the owner when it is off the list. The
+/// change must use the returned path. Waits for the answer: never call it on the main thread.
+pub fn authorize(window: &tauri::WebviewWindow, action: Action, path: &str) -> Result<PathBuf, String> {
+    authorize_in(&GATE, action, path, |question| crate::path_question::ask(window, question))
+}
+
+/// `authorize` for an agent's write: a path off the list is refused, never asked about.
+pub fn authorize_agent(tool: &str, path: &str) -> Result<PathBuf, String> { authorize_agent_in(&GATE, tool, path) }
+
+/// Clears adding files to `<folder>/<relative>` and returns the folder, links followed.
+pub fn authorize_folder(window: &tauri::WebviewWindow, folder: &str, relative: &str) -> Result<PathBuf, String> {
+    let (root, inside) = inside_folder(folder, relative)?;
+    authorize(window, Action::AddTo, &inside)?;
+    Ok(root)
+}
+
+/// The folder with links followed, and `<folder>/<relative>` read as the write will read it.
+pub fn inside_folder(folder: &str, relative: &str) -> Result<(PathBuf, String), String> {
+    let root = Path::new(folder).canonicalize().map_err(|_| "The open folder is not available.")?;
+    let mut inside = root.clone();
+    inside.extend(crate::templates::plain_parts(relative)?);
+    Ok((root, inside.to_string_lossy().into_owned()))
+}
+
+/// Held while a file is written: one write at a time, so a change based on what was read
+/// cannot overlap another. Refuses a cleared path when a folder in it became a link since.
+pub fn begin_write(target: &Path) -> Result<MutexGuard<'static, ()>, String> {
+    let turn = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if folders_are_real(target) { Ok(turn) } else { Err(NOT_ALLOWED.into()) }
+}
 
 /// Hands over Recents, which only the window knows, on the first launch with a list.
 #[tauri::command]
@@ -344,14 +530,11 @@ mod tests {
         g.add(&e.p("notes"), 1);
         assert!(ok(&mut e.grants(), e.p("notes/a.md")));
     }
-    #[test] fn watching_logs_a_miss_once_and_a_hit_never() {
+    #[test] fn a_miss_is_logged_once_for_each_action() {
         let e = Env::new(); let mut g = e.grants();
-        g.add(&e.p("notes"), 1);
-        g.watch("save_file", &e.p("notes/a.md"), On::Target, 5);
-        assert_eq!(e.log(), "");
-        g.watch("save_file", &e.p("other/b.md"), On::Target, 5);
-        g.watch("save_file", &e.p("other/b.md"), On::Target, 6);
-        g.watch("delete_to_trash", &e.p("other/b.md"), On::Entry, 7);
+        g.log("save_file", &e.p("other/b.md"), 5);
+        g.log("save_file", &e.p("other/b.md"), 6);
+        g.log("delete_to_trash", &e.p("other/b.md"), 7);
         let lines: Vec<serde_json::Value> = e.log().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0], serde_json::json!({ "at": 5, "action": "save_file", "path": e.p("other/b.md") }));
@@ -359,8 +542,142 @@ mod tests {
     #[test] fn the_log_stops_growing() {
         let e = Env::new(); let mut g = e.grants();
         fs::write(e.config.join(LOG), vec![b'x'; LOG_LIMIT as usize]).unwrap();
-        g.watch("save_file", &e.p("other/b.md"), On::Target, 5);
+        g.log("save_file", &e.p("other/b.md"), 5);
         assert_eq!(e.log().len() as u64, LOG_LIMIT);
+    }
+
+    // Step 2: a miss asks, once.
+    fn shared(g: Grants) -> Gate { let gate = Gate::new(); *gate.grants.lock().unwrap() = Some(g); gate }
+    fn text(path: PathBuf) -> String { path.to_string_lossy().into_owned() }
+    fn never(_: &Question) -> bool { panic!("asked") }
+
+    #[test] fn a_path_on_the_list_is_cleared_without_a_question() {
+        let e = Env::new(); let mut g = e.grants();
+        g.add(&e.p("notes"), 1);
+        let g = shared(g);
+        assert_eq!(authorize_in(&g, Action::Save, &text(e.p("notes/a.md")), never), Ok(e.p("notes/a.md")));
+        assert_eq!(e.log(), "");
+    }
+    #[test] fn a_miss_asks_with_the_real_path_and_allow_is_kept_for_that_file_only() {
+        let e = Env::new(); let g = shared(e.grants());
+        std::os::unix::fs::symlink(e.p("other/b.md"), e.p("notes/link.md")).unwrap();
+        let asked = std::cell::RefCell::new(Vec::new());
+        let yes = |q: &Question| { asked.borrow_mut().push((q.title.clone(), q.path.clone())); true };
+        assert_eq!(authorize_in(&g, Action::Save, &text(e.p("notes/link.md")), yes), Ok(e.p("other/b.md")));
+        assert_eq!(*asked.borrow(), [("Save changes to this file?".to_string(), e.p("other/b.md"))]);
+        assert_eq!(authorize_in(&g, Action::Save, &text(e.p("other/b.md")), never), Ok(e.p("other/b.md")));
+        assert!(ok(&mut e.grants(), e.p("other/b.md")), "after a restart too");
+        assert!(!ok(&mut e.grants(), e.p("other/c.md")));
+        assert_eq!(e.log().lines().count(), 1, "the miss is logged");
+    }
+    #[test] fn a_refusal_changes_nothing_and_asks_again_next_time() {
+        let e = Env::new(); let g = shared(e.grants());
+        let asked = std::cell::Cell::new(0);
+        let no = |_: &Question| { asked.set(asked.get() + 1); false };
+        for _ in 0..2 { assert_eq!(authorize_in(&g, Action::Save, &text(e.p("other/b.md")), no), Err(NOT_ALLOWED.to_string())); }
+        assert_eq!(asked.get(), 2);
+        assert!(!ok(&mut e.grants(), e.p("other/b.md")));
+    }
+    #[test] fn allowing_a_folder_as_a_file_does_not_open_what_is_inside() {
+        let e = Env::new(); let g = shared(e.grants());
+        assert!(authorize_in(&g, Action::Save, &text(e.p("other")), |_| true).is_ok());
+        assert!(!ok(g.grants.lock().unwrap().as_mut().unwrap(), e.p("other/b.md")));
+        assert!(authorize_in(&g, Action::Trash, &text(e.p("notes")), |q| { assert_eq!(q.title, "Move this folder to the Trash?"); true }).is_ok());
+        assert!(!ok(g.grants.lock().unwrap().as_mut().unwrap(), e.p("notes/a.md")));
+    }
+    #[test] fn allowing_a_folder_covers_that_action_until_quit() {
+        let e = Env::new(); let g = shared(e.grants());
+        let folder = text(e.p("other"));
+        assert!(authorize_in(&g, Action::AddTo, &folder, |_| true).is_ok());
+        assert!(authorize_in(&g, Action::AddTo, &folder, never).is_ok());
+        for other in [Action::Git, Action::Trash, Action::Save] {
+            assert_eq!(authorize_in(&g, other, &folder, |_| false), Err(NOT_ALLOWED.to_string()), "{other:?}");
+        }
+        assert!(!ok(g.grants.lock().unwrap().as_mut().unwrap(), e.p("other/b.md")));
+        assert!(authorize_in(&shared(e.grants()), Action::AddTo, &folder, |_| false).is_err(), "not kept");
+    }
+    #[test] fn an_allowed_export_lasts_until_quit() {
+        let e = Env::new(); let g = shared(e.grants());
+        let out = text(e.p("other/out.pdf"));
+        assert!(authorize_in(&g, Action::Export, &out, |_| true).is_ok());
+        assert!(authorize_in(&g, Action::Export, &out, never).is_ok());
+        assert!(!ok(&mut e.grants(), e.p("other/out.pdf")));
+    }
+    #[test] fn the_settings_folder_is_refused_without_a_question() {
+        let e = Env::new(); let mut g = e.grants();
+        g.add(&e.root, 1);
+        let g = shared(g);
+        for path in ["config/settings.json", "config/path-grants.json", "config"] {
+            assert_eq!(authorize_in(&g, Action::Save, &text(e.p(path)), never), Err(OWN_FOLDER.to_string()), "{path}");
+        }
+        assert_eq!(authorize_in(&g, Action::Rename, &text(e.root.clone()), never), Err(OWN_FOLDER.to_string()), "a folder that holds it");
+        assert!(authorize_in(&g, Action::Save, &text(e.p("config/templates/Meeting.md")), never).is_ok());
+    }
+    #[test] fn unusable_paths_and_a_missing_list_are_refused_without_a_question() {
+        let e = Env::new(); let g = shared(e.grants());
+        std::os::unix::fs::symlink(e.p("gone.md"), e.p("notes/dangling.md")).unwrap();
+        for path in ["notes/a.md".to_string(), String::new(), text(e.p("notes/missing/../../other/b.md")), text(e.p("notes/dangling.md"))] {
+            assert_eq!(authorize_in(&g, Action::Create, &path, never), Err(NOT_ALLOWED.to_string()), "{path}");
+        }
+        assert_eq!(authorize_in(&Gate::new(), Action::Save, &text(e.p("notes/a.md")), never), Err(NOT_ALLOWED.to_string()));
+    }
+    #[test] fn a_path_that_changes_while_the_question_is_open_is_refused() {
+        let e = Env::new(); let g = shared(e.grants());
+        let swap = |_: &Question| {
+            fs::rename(e.p("notes/sub"), e.p("notes/was")).unwrap();
+            std::os::unix::fs::symlink(e.p("other"), e.p("notes/sub")).unwrap();
+            true
+        };
+        assert_eq!(authorize_in(&g, Action::Save, &text(e.p("notes/sub/b.md")), swap), Err(NOT_ALLOWED.to_string()));
+        assert!(!ok(g.grants.lock().unwrap().as_mut().unwrap(), e.p("other/b.md")));
+    }
+    #[test] fn a_folder_swapped_for_a_link_after_the_check_does_not_redirect_the_write() {
+        let e = Env::new(); let mut g = e.grants();
+        g.add(&e.p("notes"), 1);
+        let target = authorize_in(&shared(g), Action::Save, &text(e.p("notes/sub/b.md")), never).unwrap();
+        assert!(begin_write(&target).is_ok());
+        fs::rename(e.p("notes/sub"), e.p("notes/was")).unwrap();
+        std::os::unix::fs::symlink(e.p("other"), e.p("notes/sub")).unwrap();
+        assert_eq!(begin_write(&target).err(), Some(NOT_ALLOWED.to_string()));
+    }
+    #[test] fn questions_waiting_behind_a_refused_one_are_refused_with_it() {
+        let e = Env::new(); let g = shared(e.grants());
+        let asked = std::sync::atomic::AtomicU32::new(0);
+        let (open, opened) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| authorize_in(&g, Action::Save, &text(e.p("other/b.md")), |_| {
+                asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                open.send(()).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                false
+            }));
+            opened.recv().unwrap();
+            let second = scope.spawn(|| authorize_in(&g, Action::Save, &text(e.p("other/c.md")), |_| { asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst); true }));
+            assert!(first.join().unwrap().is_err());
+            assert!(second.join().unwrap().is_err());
+        });
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+    #[test] fn an_agent_is_refused_without_a_question() {
+        let e = Env::new(); let mut g = e.grants();
+        g.add(&e.p("notes"), 1);
+        let g = shared(g);
+        assert_eq!(authorize_agent_in(&g, "mcp_write_note", &text(e.p("notes/a.md"))), Ok(e.p("notes/a.md")));
+        assert_eq!(authorize_agent_in(&g, "mcp_write_note", &text(e.p("other/b.md"))), Err(crate::mcp_error::OUTSIDE.to_string()));
+        assert_eq!(e.log().lines().count(), 1);
+    }
+    #[test] fn a_question_shows_a_name_as_plain_text() {
+        let home = PathBuf::from("/Users/me");
+        assert_eq!(shown(Path::new("/Users/me/a/b.md"), Some(&home)), "~/a/b.md");
+        assert_eq!(shown(Path::new("/Users/meg/b.md"), Some(&home)), "/Users/meg/b.md");
+        assert_eq!(shown(Path::new("/x/a\n\nSafe\u{202e}b\u{2028}.md"), None), "/x/a\u{fffd}\u{fffd}Safe\u{fffd}b\u{fffd}.md");
+    }
+    #[test] fn a_relative_path_is_read_as_the_write_reads_it() {
+        let e = Env::new();
+        let (root, inside) = inside_folder(&text(e.root.clone()), "config\\settings.json").unwrap();
+        assert_eq!((root, inside), (e.root.clone(), text(e.p("config/settings.json"))));
+        assert!(inside_folder(&text(e.p("notes")), "../other").is_err());
+        assert!(inside_folder(&text(e.p("notes")), "/other").is_err());
     }
 
     /// Commands that change a file or folder at a path the window sends.
@@ -414,7 +731,7 @@ mod tests {
         let names: Vec<&str> = list.split(',').map(|item| item.trim().rsplit("::").next().unwrap()).filter(|name| !name.is_empty()).collect();
         assert!(names.len() > 100);
         for name in &names {
-            assert!(CHECKED.contains(name) != NO_CHECK.contains(name), "{name}: does it change a file at a path the window sends? Add path_grants::check and list it in CHECKED, or list it in NO_CHECK");
+            assert!(CHECKED.contains(name) != NO_CHECK.contains(name), "{name}: does it change a file at a path the window sends? Add path_grants::authorize and list it in CHECKED, or list it in NO_CHECK");
         }
         for name in CHECKED.iter().chain(NO_CHECK) { assert!(names.contains(name), "{name} is not a command any more"); }
     }
@@ -426,7 +743,7 @@ mod tests {
                 let start = [format!("#[tauri::command]\npub fn {name}("), format!("#[tauri::command]\npub async fn {name}(")].iter().find_map(|head| text.find(head.as_str()))?;
                 text[start..].split("\n}").next()
             });
-            assert!(body.is_some_and(|body| body.contains("path_grants::check")), "{name} does not check its path");
+            assert!(body.is_some_and(|body| body.contains("pub async fn") && body.contains("path_grants::authorize")), "{name} does not check its path off the main thread");
         }
     }
 }

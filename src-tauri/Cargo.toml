@@ -40,5 +40,5 @@ ignore = "0.4"
 core-foundation = "0.10"
 objc2 = "0.6"
 block2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSEvent", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSRunningApplication", "NSSpellChecker", "NSWindow", "NSWorkspace", "block2", "libc"] }
+objc2-app-kit = { version = "0.3", features = ["NSAlert", "NSApplication", "NSButton", "NSControl", "NSEvent", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSRunningApplication", "NSSpellChecker", "NSView", "NSWindow", "NSWorkspace", "block2", "libc"] }
 objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSRange", "NSArray", "NSTextCheckingResult", "NSOrthography", "NSDictionary"] }

@@ -447,7 +447,12 @@ fn dispatch(app: &tauri::AppHandle, state: &McpState, request: SocketRequest) ->
                 config_dir: config_dir(),
             };
             let access = match request.tool.as_str() { "read_note" => Access::Read, "update_note" => Access::Write, _ => Access::Create };
-            checked_note_path(path, &roots, access).map_err(ToolError::from).and_then(|canonical| {
+            let cleared = checked_note_path(path, &roots, access).and_then(|canonical| {
+                // Refused here, before the window changes an open tab it could not save.
+                if access == Access::Write { crate::path_grants::authorize_agent("update_note", &canonical.to_string_lossy())?; }
+                Ok(canonical)
+            });
+            cleared.map_err(ToolError::from).and_then(|canonical| {
                 let holder = crate::window_router::document_holder(app, &canonical);
                 let (owner, tab_path) = route(&canonical, &windows, focused.as_deref(), holder).ok_or_else(|| ToolError::from_message(OUTSIDE))?;
                 let mut args = request.args.clone();

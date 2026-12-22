@@ -9,13 +9,14 @@ export type GitAction = "commit" | "fetch" | "pull" | "merge" | "abort" | "resol
 export interface GitActionRequest { folder: string; request_id: string; action: GitAction; paths: string[]; message: string | null }
 export interface GitLogEntry { at_ms: number; action: string; args: string; exit: number | null; stderr_tail: string }
 export interface GitActionResult { outcome: "done" | "diverged" | "conflicts" | "merged_staged"; changed: string[]; log: GitLogEntry[] }
-export type GitErrorKind = "not_found" | "unsupported" | "not_repo" | "outside" | "busy" | "auth" | "network" | "rejected" | "overwrite" | "diverged" | "conflicts" | "identity" | "locked" | "no_upstream" | "markers" | "empty_message" | "timeout" | "cancelled" | "failed";
+export type GitErrorKind = "not_found" | "unsupported" | "not_repo" | "outside" | "not_allowed" | "busy" | "auth" | "network" | "rejected" | "overwrite" | "diverged" | "conflicts" | "identity" | "locked" | "no_upstream" | "markers" | "empty_message" | "timeout" | "cancelled" | "failed";
 export interface GitError { kind: GitErrorKind; log: GitLogEntry[] }
 export const ERROR_TEXT: Record<GitErrorKind, string> = {
   not_found: "Git was not found. Install it with: brew install git",
   unsupported: "Git 2.30 or later is required.",
   not_repo: "This folder is not in a Git repository.",
   outside: "This file is outside the open folder.",
+  not_allowed: "You didn't allow Git to change this folder.",
   busy: "Another Git action is running.",
   auth: "Git could not sign in to the remote. Set up a credential helper or SSH key in Terminal, then try again.",
   network: "Git could not reach the remote. Check your network connection and try again.",

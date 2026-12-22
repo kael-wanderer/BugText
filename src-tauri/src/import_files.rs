@@ -433,25 +433,31 @@ pub async fn import_read_csv(path: String) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn import_copy_original(
+    window: tauri::WebviewWindow,
     folder: String,
     relative_dir: String,
     images_folder: String,
     path: String,
     kind: String,
 ) -> Result<Original, String> {
-    crate::path_grants::check("import_copy_original", &folder);
-    blocking(move || copy_original(&folder, &relative_dir, &images_folder, &path, &kind)).await
+    blocking(move || {
+        let root = crate::path_grants::authorize_folder(&window, &folder, &relative_dir)?;
+        copy_original(&root.to_string_lossy(), &relative_dir, &images_folder, &path, &kind)
+    }).await
 }
 
 #[tauri::command]
 pub async fn import_word(
+    window: tauri::WebviewWindow,
     folder: String,
     relative_dir: String,
     images_folder: String,
     path: String,
 ) -> Result<WordResult, String> {
-    crate::path_grants::check("import_word", &folder);
-    blocking(move || word(&folder, &relative_dir, &images_folder, &path)).await
+    blocking(move || {
+        let root = crate::path_grants::authorize_folder(&window, &folder, &relative_dir)?;
+        word(&root.to_string_lossy(), &relative_dir, &images_folder, &path)
+    }).await
 }
 
 #[cfg(test)]

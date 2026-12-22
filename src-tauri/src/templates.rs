@@ -277,11 +277,18 @@ pub fn read_template(path: String) -> Result<String, String> {
 
 /// Creates an empty `Untitled template.md` (numbered) in the templates folder.
 #[tauri::command]
-pub fn create_template(app: tauri::AppHandle, custom: String) -> Result<String, String> {
-    if !custom.trim().is_empty() {
-        crate::path_grants::check("create_template", custom.trim());
-    }
-    let dir = templates_dir(&app, &custom)?;
+pub async fn create_template(app: tauri::AppHandle, window: tauri::WebviewWindow, custom: String) -> Result<String, String> {
+    crate::files::off_main(move || {
+        // The app's own templates folder is always allowed; a chosen one is checked.
+        let custom = match custom.trim() {
+            "" => String::new(),
+            folder => crate::path_grants::authorize(&window, crate::path_grants::Action::AddTo, folder)?.to_string_lossy().into_owned(),
+        };
+        create_template_in(&app, custom)
+    }).await
+}
+fn create_template_in(app: &tauri::AppHandle, custom: String) -> Result<String, String> {
+    let dir = templates_dir(app, &custom)?;
     if custom.trim().is_empty() {
         seed_templates_at(&dir)?;
     }
@@ -290,20 +297,29 @@ pub fn create_template(app: tauri::AppHandle, custom: String) -> Result<String, 
 }
 
 #[tauri::command]
-pub fn create_from_template(
+pub async fn create_from_template(
+    window: tauri::WebviewWindow,
     folder: String,
     relative_dir: String,
     stem: String,
     contents: String,
 ) -> Result<String, String> {
-    crate::path_grants::check("create_from_template", &folder);
-    create_file_exclusive_at(&folder, &relative_dir, &stem, &contents)
+    crate::files::off_main(move || {
+        let root = crate::path_grants::authorize_folder(&window, &folder, &relative_dir)?;
+        let _turn = crate::path_grants::begin_write(&root)?;
+        create_file_exclusive_at(&root.to_string_lossy(), &relative_dir, &stem, &contents)
+    }).await
 }
 
 #[tauri::command]
-pub fn append_note(folder: String, relative: String, text: String) -> Result<String, String> {
-    crate::path_grants::check("append_note", &folder);
-    append_text_at(&folder, &relative, &text)
+pub async fn append_note(window: tauri::WebviewWindow, folder: String, relative: String, text: String) -> Result<String, String> {
+    crate::files::off_main(move || {
+        // The note itself is checked: any file in the folder can be named here.
+        let (root, note) = crate::path_grants::inside_folder(&folder, &relative)?;
+        crate::path_grants::authorize(&window, crate::path_grants::Action::Save, &note)?;
+        let _turn = crate::path_grants::begin_write(&root)?;
+        append_text_at(&root.to_string_lossy(), &relative, &text)
+    }).await
 }
 
 #[cfg(test)]

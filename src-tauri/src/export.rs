@@ -68,28 +68,37 @@ fn run_pandoc(pandoc: &PathBuf, markdown: &str, args: &[String]) -> Result<(), S
     }
 }
 
-#[tauri::command]
-pub fn export_pdf(markdown: String, out: String) -> Result<(), String> {
-    crate::path_grants::check("export_pdf", &out);
-    let pandoc = find_pandoc().ok_or(PANDOC_MISSING)?;
-    let typst = find_typst().ok_or(TYPST_MISSING)?;
-    let args = vec![
-        "--from".into(),
-        MD_FORMAT.into(),
-        "--pdf-engine".into(),
-        typst.to_string_lossy().into_owned(),
-        "-o".into(),
-        out,
-    ];
-    run_pandoc(&pandoc, &markdown, &args)
+/// The checked output file, as the argument Pandoc gets.
+fn output_argument(target: PathBuf) -> Result<String, String> {
+    target.into_os_string().into_string().map_err(|_| "Unsupported file name".into())
 }
 
 #[tauri::command]
-pub fn export_docx(markdown: String, out: String) -> Result<(), String> {
-    crate::path_grants::check("export_docx", &out);
-    let pandoc = find_pandoc().ok_or(PANDOC_MISSING)?;
-    let args = vec!["--from".into(), MD_FORMAT.into(), "-o".into(), out];
-    run_pandoc(&pandoc, &markdown, &args)
+pub async fn export_pdf(window: tauri::WebviewWindow, markdown: String, out: String) -> Result<(), String> {
+    crate::files::off_main(move || {
+        let out = output_argument(crate::path_grants::authorize(&window, crate::path_grants::Action::Export, &out)?)?;
+        let pandoc = find_pandoc().ok_or(PANDOC_MISSING)?;
+        let typst = find_typst().ok_or(TYPST_MISSING)?;
+        let args = vec![
+            "--from".into(),
+            MD_FORMAT.into(),
+            "--pdf-engine".into(),
+            typst.to_string_lossy().into_owned(),
+            "-o".into(),
+            out,
+        ];
+        run_pandoc(&pandoc, &markdown, &args)
+    }).await
+}
+
+#[tauri::command]
+pub async fn export_docx(window: tauri::WebviewWindow, markdown: String, out: String) -> Result<(), String> {
+    crate::files::off_main(move || {
+        let out = output_argument(crate::path_grants::authorize(&window, crate::path_grants::Action::Export, &out)?)?;
+        let pandoc = find_pandoc().ok_or(PANDOC_MISSING)?;
+        let args = vec!["--from".into(), MD_FORMAT.into(), "-o".into(), out];
+        run_pandoc(&pandoc, &markdown, &args)
+    }).await
 }
 
 /// `--resource-path` so relative images resolve against the note's folder.
@@ -103,7 +112,8 @@ fn resource_args(resource_dir: Option<String>) -> Vec<String> {
 }
 
 #[tauri::command]
-pub fn export_pdf_html(
+pub async fn export_pdf_html(
+    window: tauri::WebviewWindow,
     html: String,
     out: String,
     resource_dir: Option<String>,
@@ -111,40 +121,43 @@ pub fn export_pdf_html(
     meta: Option<ExportMeta>,
     citations: Option<crate::citations::CitationArgs>,
 ) -> Result<(), String> {
-    crate::path_grants::check("export_pdf_html", &out);
-    let pandoc = find_pandoc().ok_or(PANDOC_MISSING)?;
-    let typst = find_typst().ok_or(TYPST_MISSING)?;
-    let media = std::env::temp_dir().join("bugtext-export-media");
-    let mut args = resource_args(resource_dir);
-    args.extend::<Vec<String>>(vec![
-        "--from".into(),
-        "html".into(),
-        "--extract-media".into(),
-        media.to_string_lossy().into_owned(),
-        "--pdf-engine".into(),
-        typst.to_string_lossy().into_owned(),
-        // Pandoc hands Typst absolute paths to extracted images; Typst reads
-        // absolute paths from its project root, so the root must be "/". Safe
-        // here: Pandoc's HTML reader cannot emit raw Typst, so the document
-        // itself never gets file access through Typst.
-        "--pdf-engine-opt=--root=/".into(),
-        "-o".into(),
-        out,
-    ]);
-    let citation_files = citations.as_ref().map(crate::citations::citation_args).transpose()?;
-    if let Some(files) = &citation_files { args.extend(files.args.clone()); }
-    run_with_preset(
-        &pandoc,
-        &html,
-        &mut args,
-        "pdf",
-        preset.as_ref(),
-        meta.as_ref(),
-    )
+    crate::files::off_main(move || {
+        let out = output_argument(crate::path_grants::authorize(&window, crate::path_grants::Action::Export, &out)?)?;
+        let pandoc = find_pandoc().ok_or(PANDOC_MISSING)?;
+        let typst = find_typst().ok_or(TYPST_MISSING)?;
+        let media = std::env::temp_dir().join("bugtext-export-media");
+        let mut args = resource_args(resource_dir);
+        args.extend::<Vec<String>>(vec![
+            "--from".into(),
+            "html".into(),
+            "--extract-media".into(),
+            media.to_string_lossy().into_owned(),
+            "--pdf-engine".into(),
+            typst.to_string_lossy().into_owned(),
+            // Pandoc hands Typst absolute paths to extracted images; Typst reads
+            // absolute paths from its project root, so the root must be "/". Safe
+            // here: Pandoc's HTML reader cannot emit raw Typst, so the document
+            // itself never gets file access through Typst.
+            "--pdf-engine-opt=--root=/".into(),
+            "-o".into(),
+            out,
+        ]);
+        let citation_files = citations.as_ref().map(crate::citations::citation_args).transpose()?;
+        if let Some(files) = &citation_files { args.extend(files.args.clone()); }
+        run_with_preset(
+            &pandoc,
+            &html,
+            &mut args,
+            "pdf",
+            preset.as_ref(),
+            meta.as_ref(),
+        )
+    }).await
 }
 
 #[tauri::command]
-pub fn export_docx_html(
+pub async fn export_docx_html(
+    window: tauri::WebviewWindow,
     html: String,
     out: String,
     resource_dir: Option<String>,
@@ -152,28 +165,30 @@ pub fn export_docx_html(
     meta: Option<ExportMeta>,
     citations: Option<crate::citations::CitationArgs>,
 ) -> Result<(), String> {
-    crate::path_grants::check("export_docx_html", &out);
-    let pandoc = find_pandoc().ok_or(PANDOC_MISSING)?;
-    let media = std::env::temp_dir().join("bugtext-export-media");
-    let mut args = resource_args(resource_dir);
-    args.extend::<Vec<String>>(vec![
-        "--from".into(),
-        "html".into(),
-        "--extract-media".into(),
-        media.to_string_lossy().into_owned(),
-        "-o".into(),
-        out,
-    ]);
-    let citation_files = citations.as_ref().map(crate::citations::citation_args).transpose()?;
-    if let Some(files) = &citation_files { args.extend(files.args.clone()); }
-    run_with_preset(
-        &pandoc,
-        &html,
-        &mut args,
-        "docx",
-        preset.as_ref(),
-        meta.as_ref(),
-    )
+    crate::files::off_main(move || {
+        let out = output_argument(crate::path_grants::authorize(&window, crate::path_grants::Action::Export, &out)?)?;
+        let pandoc = find_pandoc().ok_or(PANDOC_MISSING)?;
+        let media = std::env::temp_dir().join("bugtext-export-media");
+        let mut args = resource_args(resource_dir);
+        args.extend::<Vec<String>>(vec![
+            "--from".into(),
+            "html".into(),
+            "--extract-media".into(),
+            media.to_string_lossy().into_owned(),
+            "-o".into(),
+            out,
+        ]);
+        let citation_files = citations.as_ref().map(crate::citations::citation_args).transpose()?;
+        if let Some(files) = &citation_files { args.extend(files.args.clone()); }
+        run_with_preset(
+            &pandoc,
+            &html,
+            &mut args,
+            "docx",
+            preset.as_ref(),
+            meta.as_ref(),
+        )
+    }).await
 }
 
 fn run_with_preset(

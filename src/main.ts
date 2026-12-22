@@ -103,7 +103,8 @@ import { explorerDropDirectory, logicalDropPoint, type DropPoint } from "./file-
 import {
   pickOpenPath,
   pickSavePath,
-  writeFile,
+  saveDocument,
+  saveFailure,
   writeSettingsFile,
 } from "./files";
 import {
@@ -700,7 +701,7 @@ const mcpHandler = createMcpHandler({
       const current = getState().windows.find((item) => item.tabs.some((candidate) => candidate.id === id));
       const currentTab = current?.tabs.find((candidate) => candidate.id === id);
       if (queued && currentTab && !currentTab.dirty && editorForTab(id).revision(id) === binding.revision) return;
-      await review.routed(path, "mcp", () => invoke<void>("save_file", { path, contents: text }));
+      await review.routed(path, "mcp", () => invoke<void>("save_file", { path, contents: text, agent: true }));
       await recordStat(path);
       workspaceIndex.onFileChanged(path, text);
       linkIndex.onFileChanged(path, text);
@@ -2613,9 +2614,7 @@ async function doSave(saveAs = false): Promise<boolean> {
     }
     const previousPath = t.path;
     if (!saveAs && currentTab?.path === saveTarget) await keepReplacedFile(saveTarget, cleanText.get(t.id), text);
-    if (target === settingsPath) await writeSettingsFile("settings", text);
-    else if (target === aiSettings.path) await writeSettingsFile("agent", text);
-    else await writeFile(target, text);
+    await saveDocument(target, text, new Map([[settingsPath, "settings"], [aiSettings.path, "agent"], [actionsPath, "actions"], [workspacesPath, "workspaces"]]));
     if (saveAs && previousPath && dirOf(previousPath) !== dirOf(target) && isMarkdownFile(target)) {
       await offerImageCopy(previousPath, target, localImageLinks(text));
     }
@@ -2670,6 +2669,8 @@ async function doSave(saveAs = false): Promise<boolean> {
     if (saved) markOnboarded();
     return saved;
   } catch (error) {
+    const refused = saveFailure(error, t.name);
+    if (refused) { showToast(refused, 6000); return false; }
     const text = error instanceof Error ? error.message : String(error);
     await message(text, { title: "Save file", kind: "error" });
     return false;

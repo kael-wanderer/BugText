@@ -30,6 +30,7 @@ mod mcp_error;
 mod mcp_list;
 mod mcp_paths;
 mod path_grants;
+mod path_question;
 mod pickers;
 mod mcp_protocol;
 mod mcp_write;

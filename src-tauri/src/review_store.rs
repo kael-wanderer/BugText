@@ -1010,7 +1010,7 @@ mod hook_tests {
         let e = env();
         e.scan(&[]);
         let path = e.folder.join("n.md");
-        create_file_at(&path.to_string_lossy()).unwrap();
+        create_file_at(&path).unwrap();
         save(&e, "n.md", "# hi");
         let s = snap(&e);
         assert!(s.items.is_empty()); assert_eq!(s.tracked, 1);

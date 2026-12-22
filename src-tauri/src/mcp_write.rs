@@ -36,16 +36,24 @@ pub fn create_if_absent(path: &Path, contents: &[u8]) -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn mcp_write_note(path: String, contents: String, expected: String) -> Result<bool, String> {
-    crate::path_grants::check("mcp_write_note", &path);
-    tauri::async_runtime::spawn_blocking(move || write_if_unchanged(Path::new(&path), contents.as_bytes(), expected.as_bytes()))
+    tauri::async_runtime::spawn_blocking(move || {
+        let target = crate::path_grants::authorize_agent("mcp_write_note", &path)?;
+        unchanged_location(Path::new(&path), &target)?;
+        let _turn = crate::path_grants::begin_write(&target)?;
+        write_if_unchanged(&target, contents.as_bytes(), expected.as_bytes())
+    })
         .await
         .map_err(|_| "File write failed".to_string())?
 }
 
 #[tauri::command]
 pub async fn mcp_create_note(path: String, contents: String) -> Result<bool, String> {
-    crate::path_grants::check("mcp_create_note", &path);
-    tauri::async_runtime::spawn_blocking(move || create_if_absent(Path::new(&path), contents.as_bytes()))
+    tauri::async_runtime::spawn_blocking(move || {
+        // Something already there, a link included, is for create_if_absent to report.
+        let target = if std::fs::symlink_metadata(&path).is_ok() { Path::new(&path).to_path_buf() }
+            else { crate::path_grants::authorize_agent("mcp_create_note", &path)? };
+        create_if_absent(&target, contents.as_bytes())
+    })
         .await
         .map_err(|_| "File write failed".to_string())?
 }

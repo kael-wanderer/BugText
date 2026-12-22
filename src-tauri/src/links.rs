@@ -503,12 +503,17 @@ mod tests {
 }
 
 #[tauri::command]
-pub fn create_link_note(folder: String, path: String) -> Result<(), String> {
-    crate::path_grants::check("create_link_note", &path);
-    let root = Path::new(&folder)
+pub async fn create_link_note(window: tauri::WebviewWindow, folder: String, path: String) -> Result<(), String> {
+    crate::files::off_main(move || {
+        let target = crate::path_grants::authorize(&window, crate::path_grants::Action::Create, &path)?;
+        let _turn = crate::path_grants::begin_write(&target)?;
+        create_link_note_at(&folder, &target)
+    }).await
+}
+fn create_link_note_at(folder: &str, target: &Path) -> Result<(), String> {
+    let root = Path::new(folder)
         .canonicalize()
         .map_err(|_| "Folder unavailable")?;
-    let target = Path::new(&path);
     let extension = target
         .extension()
         .and_then(|e| e.to_str())
@@ -524,11 +529,11 @@ pub fn create_link_note(folder: String, path: String) -> Result<(), String> {
     if !parent.starts_with(root) {
         return Err("Note outside folder".into());
     }
-    let ticket = crate::review_store::before_write(Path::new(&path));
+    let ticket = crate::review_store::before_write(target);
     fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&path)
+        .open(target)
         .map_err(|_| "Could not create note")?;
     crate::review_store::after_write(ticket, b"");
     Ok(())

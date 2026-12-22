@@ -59,6 +59,7 @@ Hover the left edge of a Markdown note and click the arrow beside a heading to h
 
 - <kbd>⌘</kbd> <kbd>S</kbd> saves; <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>S</kbd> saves as a new file. A dot on the tab means unsaved changes.
 - Save As into another folder offers to copy the note's images along.
+- Saving a file outside the files and folders you opened, such as a note you reached through a link, asks first. **Allow** remembers that file. **Don't Save** keeps your text in the tab, unsaved.
 - If another app changes the file while it is open, BugText reloads it when you have no unsaved changes, and asks first when you do.
 
 ### Zoom and wrap

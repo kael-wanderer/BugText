@@ -1,3 +1,4 @@
+use crate::path_grants::{self, Action};
 use regex::RegexBuilder;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -460,15 +461,25 @@ pub fn get_settings(app: tauri::AppHandle, default: String) -> Result<SettingsFi
 
 #[derive(serde::Deserialize, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
-pub enum OwnFile { Settings, Agent }
+pub enum OwnFile { Settings, Agent, Actions, Workspaces }
 
-/// Saves settings.json or agent.json. The window names which one, never a path.
+impl OwnFile {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Settings => "settings.json",
+            Self::Agent => "agent.json",
+            Self::Actions => "ai-actions.json",
+            Self::Workspaces => "workspaces.json",
+        }
+    }
+}
+
+/// Saves one of BugText's own files. The window names which one, never a path.
 #[tauri::command]
 pub fn write_settings_file(app: tauri::AppHandle, file: OwnFile, contents: String) -> Result<(), String> {
     use tauri::Manager;
     let dir = app.path().app_config_dir().map_err(|error| error.to_string())?;
-    let name = match file { OwnFile::Settings => "settings.json", OwnFile::Agent => "agent.json" };
-    write_atomic(&dir.join(name).to_string_lossy(), contents.as_bytes())
+    write_atomic(&dir.join(file.name()).to_string_lossy(), contents.as_bytes())
 }
 
 #[tauri::command]
@@ -591,25 +602,25 @@ fn strip_key_fields(contents: &str) -> Option<String> {
     }
 }
 
-pub fn create_file_at(path: &str) -> Result<(), String> {
-    if Path::new(path).exists() {
+pub fn create_file_at(path: &Path) -> Result<(), String> {
+    if taken(path) {
         return Err("A file or folder with that name already exists.".into());
     }
-    let ticket = crate::review_store::before_write(Path::new(path));
+    let ticket = crate::review_store::before_write(path);
     fs::write(path, "").map_err(|error| error.to_string())?;
     crate::review_store::after_write(ticket, b"");
     Ok(())
 }
 
-pub fn create_dir_at(path: &str) -> Result<(), String> {
-    if Path::new(path).exists() {
+pub fn create_dir_at(path: &Path) -> Result<(), String> {
+    if taken(path) {
         return Err("A file or folder with that name already exists.".into());
     }
     fs::create_dir(path).map_err(|error| error.to_string())
 }
 
-pub fn rename_at(from: &str, to: &str) -> Result<(), String> {
-    if Path::new(to).exists() {
+pub fn rename_at(from: &Path, to: &Path) -> Result<(), String> {
+    if taken(to) {
         return Err("A file or folder with that name already exists.".into());
     }
     fs::rename(from, to).map_err(|error| error.to_string())
@@ -662,7 +673,7 @@ pub fn copy_into_directory(source: &Path, destination_dir: &Path) -> Result<Path
     }
     let name = source.file_name().ok_or("Invalid source path")?;
     let target = destination_dir.join(name);
-    if target.exists() {
+    if taken(&target) {
         return Err(format!(
             "\"{}\" already exists in this folder.",
             name.to_string_lossy()
@@ -838,18 +849,32 @@ fn write_temporary_sibling(target: &Path, bytes: &[u8], permissions: Option<fs::
 
 static TEMPORARY_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// Something is at `path`, a link that leads nowhere included.
+fn taken(path: &Path) -> bool { fs::symlink_metadata(path).is_ok() }
+
+/// Saves an open tab. An agent's edit (`agent`) is refused off the list, not asked about.
 #[tauri::command]
-pub fn save_file(path: String, contents: String) -> Result<(), String> {
-    crate::path_grants::check("save_file", &path);
-    write_atomic(&path, contents.as_bytes())
+pub async fn save_file(window: tauri::WebviewWindow, path: String, contents: String, agent: Option<bool>) -> Result<(), String> {
+    off_main(move || {
+        let target = if agent == Some(true) { path_grants::authorize_agent("save_file", &path)? }
+            else { path_grants::authorize(&window, Action::Save, &path)? };
+        let _turn = path_grants::begin_write(&target)?;
+        write_atomic_at(&target, contents.as_bytes())
+    }).await
 }
 
 #[tauri::command]
-pub fn write_file_atomic(path: String, contents: String, folder: Option<String>, expected: Option<String>) -> Result<(), String> {
-    crate::path_grants::check("write_file_atomic", &path);
+pub async fn write_file_atomic(window: tauri::WebviewWindow, path: String, contents: String, folder: Option<String>, expected: Option<String>) -> Result<(), String> {
+    off_main(move || {
+        let target = path_grants::authorize(&window, Action::Save, &path)?;
+        let _turn = path_grants::begin_write(&target)?;
+        write_expected(&target, &contents, folder, expected)
+    }).await
+}
+fn write_expected(path: &Path, contents: &str, folder: Option<String>, expected: Option<String>) -> Result<(), String> {
     if let Some(folder) = folder {
         let root = Path::new(&folder).canonicalize().map_err(|_| "Folder unavailable")?;
-        let target = Path::new(&path).canonicalize().map_err(|_| "Note unavailable")?;
+        let target = path.canonicalize().map_err(|_| "Note unavailable")?;
         if !target.starts_with(root) { return Err("Note outside folder".into()); }
         if let Some(expected) = expected {
             if fs::read_to_string(&target).map_err(|_| "Note unavailable")? != expected { return Err("Note changed on disk".into()); }
@@ -857,13 +882,16 @@ pub fn write_file_atomic(path: String, contents: String, folder: Option<String>,
         // Write the path that was checked, not the one that was passed in.
         return write_atomic_at(&target, contents.as_bytes());
     }
-    write_atomic(&path, contents.as_bytes())
+    write_atomic_at(path, contents.as_bytes())
 }
 
 #[tauri::command]
-pub fn save_bytes(path: String, bytes: Vec<u8>) -> Result<(), String> {
-    crate::path_grants::check("save_bytes", &path);
-    write_atomic(&path, &bytes)
+pub async fn save_bytes(window: tauri::WebviewWindow, path: String, bytes: Vec<u8>) -> Result<(), String> {
+    off_main(move || {
+        let target = path_grants::authorize(&window, Action::Save, &path)?;
+        let _turn = path_grants::begin_write(&target)?;
+        write_atomic_at(&target, &bytes)
+    }).await
 }
 
 /// True when both paths name the same existing file, through symlinks and
@@ -903,46 +931,62 @@ pub fn backup_file_at(path: &Path, timestamp_ms: u128) -> Result<PathBuf, String
         .parent()
         .ok_or_else(|| "Invalid backup path".to_string())?;
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    if fs::symlink_metadata(parent).map_err(|error| error.to_string())?.file_type().is_symlink() {
+        return Err("The backup folder beside this PDF is a link, so no backup was made.".into());
+    }
     fs::copy(path, &backup).map_err(|error| error.to_string())?;
     Ok(backup)
 }
 
 #[tauri::command]
-pub fn backup_file(path: String) -> Result<String, String> {
-    crate::path_grants::check("backup_file", &path);
+pub async fn backup_file(window: tauri::WebviewWindow, path: String) -> Result<String, String> {
+    off_main(move || {
+        let source = path_grants::authorize(&window, Action::Save, &path)?;
+        let _turn = path_grants::begin_write(&source)?;
+        backup_now(&source)
+    }).await
+}
+fn backup_now(path: &Path) -> Result<String, String> {
     let timestamp_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| error.to_string())?
         .as_millis();
-    backup_file_at(Path::new(&path), timestamp_ms).map(|path| path.to_string_lossy().into_owned())
+    backup_file_at(path, timestamp_ms).map(|path| path.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
-pub fn create_file(path: String) -> Result<(), String> {
-    crate::path_grants::check("create_file", &path);
-    create_file_at(&path)
+pub async fn create_file(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
+    off_main(move || {
+        let target = path_grants::authorize(&window, Action::Create, &path)?;
+        let _turn = path_grants::begin_write(&target)?;
+        create_file_at(&target)
+    }).await
 }
 
 #[tauri::command]
-pub fn create_dir(path: String) -> Result<(), String> {
-    crate::path_grants::check("create_dir", &path);
-    create_dir_at(&path)
+pub async fn create_dir(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
+    off_main(move || {
+        let target = path_grants::authorize(&window, Action::CreateFolder, &path)?;
+        let _turn = path_grants::begin_write(&target)?;
+        create_dir_at(&target)
+    }).await
 }
 
 #[tauri::command]
-pub fn rename_path(from: String, to: String) -> Result<(), String> {
-    crate::path_grants::check_entry("rename_path", &from);
-    // A new name in the same folder needs nothing more; another folder does.
-    if Path::new(&from).parent() != Path::new(&to).parent() {
-        crate::path_grants::check_entry("rename_path", &to);
-    }
-    rename_at(&from, &to)?;
-    crate::path_grants::moved(&from, &to);
-    Ok(())
+pub async fn rename_path(window: tauri::WebviewWindow, from: String, to: String) -> Result<(), String> {
+    off_main(move || {
+        let from = path_grants::authorize(&window, Action::Rename, &from)?;
+        // The new name too, in the same folder as well: an allowed note must not become ~/.zprofile.
+        let to = path_grants::authorize(&window, Action::MoveHere, &to)?;
+        let _turn = path_grants::begin_write(&from)?;
+        rename_at(&from, &to)?;
+        path_grants::moved(&from, &to);
+        Ok(())
+    }).await
 }
 
 /// Runs blocking file work on the blocking pool so the window stays responsive.
-async fn off_main<T: Send + 'static>(
+pub(crate) async fn off_main<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(work)
@@ -951,24 +995,23 @@ async fn off_main<T: Send + 'static>(
 }
 
 #[tauri::command]
-pub async fn delete_to_trash(path: String) -> Result<(), String> {
-    crate::path_grants::check_entry("delete_to_trash", &path);
-    off_main(move || delete_to_trash_inner(&path)).await
+pub async fn delete_to_trash(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
+    off_main(move || delete_to_trash_inner(&path_grants::authorize(&window, Action::Trash, &path)?)).await
 }
-fn delete_to_trash_inner(path: &str) -> Result<(), String> {
+fn delete_to_trash_inner(path: &Path) -> Result<(), String> {
     trash::delete(path).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub async fn duplicate_path(path: String) -> Result<String, String> {
-    crate::path_grants::check_entry("duplicate_path", &path);
-    let source = path.clone();
-    let copy = off_main(move || duplicate_path_inner(path)).await?;
-    crate::path_grants::copied(&source, &copy);
-    Ok(copy)
+pub async fn duplicate_path(window: tauri::WebviewWindow, path: String) -> Result<String, String> {
+    off_main(move || {
+        let source = path_grants::authorize(&window, Action::Duplicate, &path)?;
+        let copy = duplicate_path_inner(&source)?;
+        path_grants::copied(&source, Path::new(&copy));
+        Ok(copy)
+    }).await
 }
-fn duplicate_path_inner(path: String) -> Result<String, String> {
-    let source = Path::new(&path);
+fn duplicate_path_inner(source: &Path) -> Result<String, String> {
     let directory = source
         .parent()
         .and_then(Path::to_str)
@@ -990,7 +1033,7 @@ fn duplicate_path_inner(path: String) -> Result<String, String> {
             .unwrap_or("")
     };
     let target = duplicate_target(directory, stem, extension, &|candidate| {
-        Path::new(candidate).exists()
+        taken(Path::new(candidate))
     });
 
     if is_directory {
@@ -1002,18 +1045,20 @@ fn duplicate_path_inner(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn copy_into_folder(source: String, destination_dir: String) -> Result<String, String> {
-    crate::path_grants::check("copy_into_folder", &destination_dir);
-    off_main(move || copy_into_folder_inner(source, destination_dir)).await
+pub async fn copy_into_folder(window: tauri::WebviewWindow, source: String, destination_dir: String) -> Result<String, String> {
+    off_main(move || {
+        let folder = path_grants::authorize(&window, Action::AddTo, &destination_dir)?;
+        copy_into_folder_inner(&source, &folder)
+    }).await
 }
-fn copy_into_folder_inner(source: String, destination_dir: String) -> Result<String, String> {
-    copy_into_directory(Path::new(&source), Path::new(&destination_dir))
+fn copy_into_folder_inner(source: &str, destination_dir: &Path) -> Result<String, String> {
+    copy_into_directory(Path::new(source), destination_dir)
         .map(|path| path.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
 mod atomic_write_tests {
-    use super::{save_bytes, save_file, write_file_atomic};
+    use super::{write_atomic, write_expected};
     use std::fs;
 
     #[test]
@@ -1046,18 +1091,18 @@ mod atomic_write_tests {
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("note.md");
         fs::write(&path, "old").unwrap();
-        write_file_atomic(path.to_string_lossy().into_owned(), "new".to_string(), None, None).unwrap();
-        assert!(write_file_atomic(path.to_string_lossy().into_owned(), "unsafe".into(), Some(dir.to_string_lossy().into_owned()), Some("old".into())).is_err());
+        write_expected(&path, "new", None, None).unwrap();
+        assert!(write_expected(&path, "unsafe", Some(dir.to_string_lossy().into_owned()), Some("old".into())).is_err());
         let elsewhere = std::env::temp_dir().join(format!("bugtext-outside-{}", std::process::id()));
         fs::create_dir_all(&elsewhere).unwrap();
-        assert!(write_file_atomic(path.to_string_lossy().into_owned(), "unsafe".into(), Some(elsewhere.to_string_lossy().into_owned()), Some("new".into())).is_err());
+        assert!(write_expected(&path, "unsafe", Some(elsewhere.to_string_lossy().into_owned()), Some("new".into())).is_err());
         // A link inside the folder that points outside it is refused, and the
         // outside file is left alone.
         let outside = elsewhere.join("outside.md");
         fs::write(&outside, "keep").unwrap();
         let link = dir.join("link.md");
         std::os::unix::fs::symlink(&outside, &link).unwrap();
-        assert!(write_file_atomic(link.to_string_lossy().into_owned(), "unsafe".into(), Some(dir.to_string_lossy().into_owned()), None).is_err());
+        assert!(write_expected(&link, "unsafe", Some(dir.to_string_lossy().into_owned()), None).is_err());
         assert_eq!(fs::read_to_string(&outside).unwrap(), "keep");
         fs::remove_file(&link).unwrap();
         fs::remove_dir_all(elsewhere).unwrap();
@@ -1079,7 +1124,7 @@ mod atomic_write_tests {
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("note.md");
         fs::write(&path, "old").unwrap();
-        save_bytes(path.to_string_lossy().into_owned(), b"new".to_vec()).unwrap();
+        write_atomic(&path.to_string_lossy(), b"new").unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "new");
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         fs::remove_dir_all(dir).unwrap();
@@ -1102,7 +1147,7 @@ mod atomic_write_tests {
         let link = dir.join("link.md");
         fs::write(&real, "old").unwrap();
         symlink("real.md", &link).unwrap();
-        save_file(link.to_string_lossy().into_owned(), "new".to_string()).unwrap();
+        write_atomic(&link.to_string_lossy(), b"new").unwrap();
         assert!(fs::symlink_metadata(&link)
             .unwrap()
             .file_type()
@@ -1128,7 +1173,7 @@ mod atomic_write_tests {
         let path = dir.join("note.md");
         fs::write(&path, "old").unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
-        save_file(path.to_string_lossy().into_owned(), "new".to_string()).unwrap();
+        write_atomic(&path.to_string_lossy(), b"new").unwrap();
         assert_eq!(
             fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o600
@@ -1148,7 +1193,7 @@ mod atomic_write_tests {
         ));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("note.md");
-        save_file(path.to_string_lossy().into_owned(), "new".to_string()).unwrap();
+        write_atomic(&path.to_string_lossy(), b"new").unwrap();
         assert_eq!(fs::read_to_string(path).unwrap(), "new");
         fs::remove_dir_all(dir).unwrap();
     }
@@ -1172,7 +1217,7 @@ mod atomic_write_tests {
         let path = dir.join("note.md");
         fs::write(&path, "old").unwrap();
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
-        assert!(save_file(path.to_string_lossy().into_owned(), "new".to_string()).is_err());
+        assert!(write_atomic(&path.to_string_lossy(), b"new").is_err());
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "old");
         assert!(!fs::read_dir(&dir).unwrap().any(|entry| entry
@@ -1252,20 +1297,19 @@ mod crud_tests {
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
         let file = tmp.join("a.md");
-        let file_str = file.to_str().unwrap();
 
-        create_file_at(file_str).unwrap();
+        create_file_at(&file).unwrap();
         assert!(file.exists());
-        assert!(create_file_at(file_str).is_err());
+        assert!(create_file_at(&file).is_err());
 
         let directory = tmp.join("sub");
-        create_dir_at(directory.to_str().unwrap()).unwrap();
+        create_dir_at(&directory).unwrap();
         assert!(directory.is_dir());
 
         let renamed = tmp.join("b.md");
-        rename_at(file_str, renamed.to_str().unwrap()).unwrap();
+        rename_at(&file, &renamed).unwrap();
         assert!(renamed.exists() && !file.exists());
-        assert!(rename_at(renamed.to_str().unwrap(), directory.to_str().unwrap()).is_err());
+        assert!(rename_at(&renamed, &directory).is_err());
 
         let _ = fs::remove_dir_all(&tmp);
     }
@@ -1273,14 +1317,10 @@ mod crud_tests {
 
 #[cfg(test)]
 mod duplicate_tests {
-    use super::{duplicate_path as duplicate_path_async, duplicate_target};
+    use super::{duplicate_path_inner, duplicate_target};
     use std::collections::HashSet;
     use std::fs;
     use std::path::Path;
-
-    fn duplicate_path(path: String) -> Result<String, String> {
-        tauri::async_runtime::block_on(duplicate_path_async(path))
-    }
 
     #[test]
     fn picks_first_free_copy_name() {
@@ -1317,14 +1357,14 @@ mod duplicate_tests {
 
         let file = tmp.join("note.md");
         fs::write(&file, "hello").unwrap();
-        let file_copy = duplicate_path(file.to_string_lossy().into_owned()).unwrap();
+        let file_copy = duplicate_path_inner(&file).unwrap();
         assert!(file_copy.ends_with("note copy.md"));
         assert_eq!(fs::read_to_string(file_copy).unwrap(), "hello");
 
         let directory = tmp.join("docs.v1");
         fs::create_dir_all(&directory).unwrap();
         fs::write(directory.join("inside.txt"), "inside").unwrap();
-        let directory_copy = duplicate_path(directory.to_string_lossy().into_owned()).unwrap();
+        let directory_copy = duplicate_path_inner(&directory).unwrap();
         assert!(directory_copy.ends_with("docs.v1 copy"));
         assert_eq!(
             fs::read_to_string(Path::new(&directory_copy).join("inside.txt")).unwrap(),
@@ -1641,8 +1681,8 @@ mod graph_read_tests {
 }
 
 #[cfg(test)]
-mod async_file_command_tests {
-    use super::{copy_into_folder, delete_to_trash, duplicate_path};
+mod file_command_tests {
+    use super::{copy_into_folder_inner, create_dir_at, create_file_at, delete_to_trash_inner, duplicate_path_inner, rename_at};
     use std::fs;
 
     fn scratch(name: &str) -> std::path::PathBuf {
@@ -1653,42 +1693,34 @@ mod async_file_command_tests {
     }
 
     #[test]
-    fn duplicate_path_runs_through_async_entry_and_fails_safely() {
+    fn duplicate_path_works_and_fails_safely() {
         let dir = scratch("dup");
         fs::create_dir_all(dir.join("folder/sub")).unwrap();
         fs::write(dir.join("folder/sub/a.txt"), "a").unwrap();
-        let copy = tauri::async_runtime::block_on(duplicate_path(dir.join("folder").to_string_lossy().into_owned())).unwrap();
+        let copy = duplicate_path_inner(&dir.join("folder")).unwrap();
         assert!(copy.ends_with("folder copy"));
         assert_eq!(fs::read_to_string(std::path::Path::new(&copy).join("sub/a.txt")).unwrap(), "a");
-        assert!(tauri::async_runtime::block_on(duplicate_path(dir.join("missing.md").to_string_lossy().into_owned())).is_err());
+        assert!(duplicate_path_inner(&dir.join("missing.md")).is_err());
         let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
-    fn copy_into_folder_runs_through_async_entry_and_fails_safely() {
+    fn copy_into_folder_works_and_fails_safely() {
         let dir = scratch("copy");
         let dest = dir.join("dest");
         fs::create_dir_all(&dest).unwrap();
         fs::write(dir.join("n.md"), "note").unwrap();
-        let copied = tauri::async_runtime::block_on(copy_into_folder(
-            dir.join("n.md").to_string_lossy().into_owned(),
-            dest.to_string_lossy().into_owned(),
-        ))
-        .unwrap();
+        let copied = copy_into_folder_inner(&dir.join("n.md").to_string_lossy(), &dest).unwrap();
         assert_eq!(fs::read_to_string(copied).unwrap(), "note");
-        assert!(tauri::async_runtime::block_on(copy_into_folder(
-            dir.join("nope.md").to_string_lossy().into_owned(),
-            dest.to_string_lossy().into_owned(),
-        ))
-        .is_err());
+        assert!(copy_into_folder_inner(&dir.join("nope.md").to_string_lossy(), &dest).is_err());
         let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
-    fn delete_to_trash_fails_safely_through_async_entry() {
+    fn delete_to_trash_fails_safely() {
         let dir = scratch("trash-missing");
         let missing = dir.join("does-not-exist.txt");
-        assert!(tauri::async_runtime::block_on(delete_to_trash(missing.to_string_lossy().into_owned())).is_err());
+        assert!(delete_to_trash_inner(&missing).is_err());
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -1696,14 +1728,43 @@ mod async_file_command_tests {
     /// `cargo test -- --ignored delete_to_trash`.
     #[test]
     #[ignore]
-    fn delete_to_trash_runs_through_async_entry_and_fails_safely() {
+    fn delete_to_trash_works_and_fails_safely() {
         let dir = scratch("trash");
         let file = dir.join("bugtext-async-trash-test.txt");
         fs::write(&file, "x").unwrap();
-        tauri::async_runtime::block_on(delete_to_trash(file.to_string_lossy().into_owned())).unwrap();
+        delete_to_trash_inner(&file).unwrap();
         assert!(!file.exists());
-        assert!(tauri::async_runtime::block_on(delete_to_trash(file.to_string_lossy().into_owned())).is_err());
+        assert!(delete_to_trash_inner(&file).is_err());
         let _ = fs::remove_dir_all(dir);
+    }
+
+    /// A link that leads nowhere is a name in use: writing there would create a file wherever
+    /// it points.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_nowhere_counts_as_an_existing_name() {
+        let dir = scratch("dangling");
+        let outside = dir.join("outside.md");
+        for name in ["new.md", "n copy.md", "dest/n.md"] {
+            fs::create_dir_all(dir.join("dest")).unwrap();
+            std::os::unix::fs::symlink(&outside, dir.join(name)).unwrap();
+        }
+        fs::write(dir.join("n.md"), "note").unwrap();
+        assert!(create_file_at(&dir.join("new.md")).is_err());
+        assert!(create_dir_at(&dir.join("new.md")).is_err());
+        assert!(rename_at(&dir.join("n.md"), &dir.join("new.md")).is_err());
+        assert!(duplicate_path_inner(&dir.join("n.md")).unwrap().ends_with("n copy 2.md"));
+        assert!(copy_into_folder_inner(&dir.join("n.md").to_string_lossy(), &dir.join("dest")).is_err());
+        assert!(!outside.exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn own_files_have_fixed_names() {
+        use super::OwnFile;
+        let named = |name: &str| serde_json::from_value::<OwnFile>(name.into()).map(OwnFile::name).ok();
+        assert_eq!(["settings", "agent", "actions", "workspaces"].map(named), [Some("settings.json"), Some("agent.json"), Some("ai-actions.json"), Some("workspaces.json")]);
+        assert_eq!(named("../x"), None);
     }
 }
 

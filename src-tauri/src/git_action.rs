@@ -303,14 +303,16 @@ fn execute(
 #[tauri::command]
 pub async fn git_action(
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     req: GitActionReq,
 ) -> Result<GitActionResult, GitError> {
-    crate::path_grants::check("git_action", &req.folder);
     if req.paths.iter().any(|p| !git_repo::valid_rel(p)) {
         return Err("outside".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let repo = git_repo::resolve(&req.folder)?;
+        let folder = crate::path_grants::authorize(&window, crate::path_grants::Action::Git, &req.folder)
+            .map_err(|_| GitError::from("not_allowed"))?;
+        let repo = git_repo::resolve(&folder.to_string_lossy())?;
         execute(
             &repo,
             &req,

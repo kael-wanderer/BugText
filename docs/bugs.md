@@ -83,6 +83,7 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-075 | 2026-12-22 | Import | Minor | Fable review of import (2026-11-15) | Pages not in UTF-8 lost their characters; a failed file import did not say the original was copied; some reserved IPv6 ranges passed | fixed (build 300) |
 | BUG-076 | 2026-12-22 | Settings / AI | Minor | S4 native check (2026-10-28) | A local AI server that rejected the key was reported as not reachable | fixed (build 300) |
 | BUG-077 | 2026-12-22 | Settings / MCP | Minor | VM check of BUG-071 to 076 | The MCP server page was wider than a narrow window, so the Register buttons were cut off | fixed (build 300) |
+| BUG-078 | 2026-12-22 | Files panel | Minor | Review during save-path checks, step 2 | Creating, renaming, duplicating or copying to a name held by a link that leads nowhere did not see the name as taken, so the write could create a file outside the folder | fixed (build 302) |
 
 > Delete the example row once real bugs are logged.
 
@@ -766,3 +767,9 @@ Copy this template for each new bug:
 - **BUG-073:** `createPalette` takes `blocked`; `main.ts` passes the check in `sheet-open.ts`, which knows every sheet (some have no `aria-modal`).
 - **BUG-074, BUG-075, BUG-076:** see the changelog lines and the tests in `recipes-*.test.ts`, `import-*.test.ts` and `connections.test.ts`.
 - **Status:** fixed (unreleased).
+
+### BUG-078 — Writes through a link that leads nowhere
+
+- **Found:** 2026-12-22, reading the write commands for save-path checks. `Path::exists` is false for a dangling link, and `fs::write` and `fs::copy` follow it.
+- **Fix:** `taken` in `files.rs` looks at the name itself, for create, rename, duplicate and copy. The path check also refuses a path that still holds a link. Test: `a_link_to_nowhere_counts_as_an_existing_name`.
+- **Status:** fixed (build 302).
