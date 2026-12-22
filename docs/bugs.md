@@ -73,9 +73,9 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-065 | 2026-12-22 | Windows / Recovery | Major | VM test of build 296 | A window came back empty after its web page stopped, without its tabs and without mentioning the waiting draft | fixed (build 298) |
 | BUG-066 | 2026-12-22 | MCP | Major | Code reading (BUG-064) | An MCP edit to an open note overwrote a change another app had made to the file | fixed (build 298) |
 | BUG-067 | 2026-12-22 | Recovery | Major | VM check of BUG-065 | Typing in or saving a note replaced or cleared its older draft that was still waiting for review | fixed (build 298) |
-| BUG-068 | 2026-12-22 | Save / Recovery | Minor | VM test of build 298 | Saving over a file another app had changed (Overwrite, or Use draft) kept no copy of the replaced version | fixed (unreleased) |
-| BUG-069 | 2026-12-22 | Recovery | Cosmetic | VM check of BUG-065 | The macOS window buttons covered the left title of the draft comparison | fixed (unreleased) |
-| BUG-070 | 2026-12-22 | Save / external changes | Major | VM check of BUG-068 | Two questions about the same changed file could be open at once: after Overwrite a reload question took the next keystrokes, and ⌘S during a reload question asked to overwrite the reloaded file with older text | fixed (unreleased) |
+| BUG-068 | 2026-12-22 | Save / Recovery | Minor | VM test of build 298 | Saving over a file another app had changed (Overwrite, or Use draft) kept no copy of the replaced version | fixed (build 299) |
+| BUG-069 | 2026-12-22 | Recovery | Cosmetic | VM check of BUG-065 | The macOS window buttons covered the left title of the draft comparison | fixed (build 299) |
+| BUG-070 | 2026-12-22 | Save / external changes | Major | VM check of BUG-068 | Two questions about the same changed file could be open at once: after Overwrite a reload question took the next keystrokes, and ⌘S during a reload question asked to overwrite the reloaded file with older text | fixed (build 299) |
 
 > Delete the example row once real bugs are logged.
 
@@ -724,7 +724,7 @@ Copy this template for each new bug:
 - **Expected:** Version History holds the other app's version, as it does for PDFs.
 - **Actual:** Only BugText's own saved text was in the history.
 - **Fix:** before writing, `keepReplacedFile` in `recovery.ts` compares the file with the text the tab last loaded or saved and stores an unknown version as "Before overwrite". A copy that cannot be stored stops the save. Save As onto another file is not covered: macOS asks about that file itself.
-- **Status:** fixed (unreleased). Checked in a macOS 27.2.1 VM.
+- **Status:** fixed (build 299). Checked in a macOS 27.2.1 VM.
 
 ### BUG-069 — Window buttons cover the draft comparison's title
 
@@ -735,7 +735,7 @@ Copy this template for each new bug:
 - **Actual:** The red, yellow and green buttons sat on top of it.
 - **Cause:** this comparison covers the whole window, including the title row the app draws under the buttons.
 - **Fix:** the left heading starts after the buttons (`styles.css`).
-- **Status:** fixed (unreleased). Checked in a macOS 27.2.1 VM.
+- **Status:** fixed (build 299). Checked in a macOS 27.2.1 VM.
 
 ### BUG-070 — Two questions about one changed file
 
@@ -749,4 +749,4 @@ Copy this template for each new bug:
 - **Actual:** 1: a "File changed on disk" question appeared over the saved note and took the typing (3 of 3). 2: "Overwrite external changes?" followed, for the text from before the reload.
 - **Cause:** closing a dialog gives the window focus, which starts a reload check. The check did not wait for the save that was still writing, and a save did not wait for an open check.
 - **Fix:** `checkActiveForExternalChange` takes its turn in the same per-file queue as saves. A save that waited writes nothing if the tab is clean by then (`alreadySettled` in `save-binding.ts`).
-- **Status:** fixed (unreleased). Checked in a macOS 27.2.1 VM: typing arrived after Overwrite in 6 of 6 tries; ⌘S then Reload left the file alone; ⌘S then Keep mine asked about Overwrite next.
+- **Status:** fixed (build 299). Checked in a macOS 27.2.1 VM: typing arrived after Overwrite in 6 of 6 tries; ⌘S then Reload left the file alone; ⌘S then Keep mine asked about Overwrite next.
