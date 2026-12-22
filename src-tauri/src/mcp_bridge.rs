@@ -128,6 +128,16 @@ fn connect(_path: &Path) -> io::Result<UnixStream> {
     Err(io::Error::new(io::ErrorKind::Unsupported, "MCP needs Unix sockets"))
 }
 
+/// Sets the time limits on a fresh connection. macOS refuses that with "Invalid argument" once
+/// the other side has closed, so a failure here means BugText hung up before anything was sent.
+fn with_timeouts(stream: UnixStream) -> Result<UnixStream, CallError> {
+    let limit = Some(Duration::from_secs(30));
+    stream.set_read_timeout(limit)
+        .and_then(|()| stream.set_write_timeout(limit))
+        .map_err(|_| CallError::SendFailed(io::ErrorKind::NotConnected.into()))?;
+    Ok(stream)
+}
+
 pub struct SocketForward {
     path: PathBuf,
     stream: Option<UnixStream>,
@@ -140,9 +150,7 @@ impl SocketForward {
         if self.stream.is_none() {
             let config_dir = self.path.parent().unwrap_or_else(|| Path::new("."));
             let stream = connect(&self.path).map_err(|_| connect_failure(config_dir))?;
-            stream.set_read_timeout(Some(Duration::from_secs(30))).map_err(CallError::Io)?;
-            stream.set_write_timeout(Some(Duration::from_secs(30))).map_err(CallError::Io)?;
-            self.stream = Some(stream);
+            self.stream = Some(with_timeouts(stream)?);
         }
         let stream = self.stream.as_mut().expect("connected stream");
         let id = REQUEST_ID.fetch_add(1, Ordering::Relaxed);
@@ -316,6 +324,8 @@ mod tests {
         let listener = UnixListener::bind(&path).unwrap();
         let thread = std::thread::spawn(move || {
             let (stream, _) = listener.accept().unwrap();
+            // Closed first, so the retry finds nobody instead of racing the close.
+            drop(listener);
             let mut reader = BufReader::new(stream);
             let mut line = String::new();
             reader.read_line(&mut line).unwrap();
@@ -324,6 +334,21 @@ mod tests {
         thread.join().unwrap();
         let _ = std::fs::remove_file(path);
         assert_eq!(result.unwrap_err().message, "BugText isn't running. Open it and try again.");
+    }
+
+    /// BugText quits between the connection and the first byte: nothing was sent, so even an
+    /// edit may be tried again, and the agent hears that BugText isn't running.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn closed_right_after_connecting_says_not_running() {
+        let path = temp_socket("closed-early");
+        let listener = UnixListener::bind(&path).unwrap();
+        let stream = std::os::unix::net::UnixStream::connect(&path).unwrap();
+        drop(listener);
+        let _ = std::fs::remove_file(path);
+        let error = super::with_timeouts(stream).expect_err("macOS refuses options on a closed connection");
+        assert!(error.should_retry("update_note"));
+        assert_eq!(error.into_tool_error("update_note").code, "not_running");
     }
 
     #[test]
