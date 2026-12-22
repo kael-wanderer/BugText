@@ -46,7 +46,7 @@ svg .l{stroke:var(--muted);stroke-width:1.5;fill:none}
 </style>
 <main>
 <h1>Limit where BugText can save</h1>
-<p class="meta">Spec for owner review · 22 December 2026 · based on build 300 (<code>96e408d</code>) · nothing built yet</p>
+<p class="meta">Approved spec · 22 December 2026 · based on build 300 (<code>96e408d</code>) · nothing built yet</p>
 
 <div class="lead">
 <p><strong>Proposal:</strong> the Rust side keeps its own list of files and folders you have chosen. Every command that changes a file checks that list. A path that isn't on it brings up a macOS question, once, and nothing is written until you allow it.</p>
@@ -147,9 +147,12 @@ svg .l{stroke:var(--muted);stroke-width:1.5;fill:none}
 <li><strong>Coding CLIs.</strong> They have their own sandbox.</li>
 </ul>
 
-<h2>Decisions for you</h2>
-<div class="q"><p><strong>1. Ask, or refuse?</strong></p><p>Recommended: ask. Links in notes can open files outside your folders, and refusing would leave those unsavable.</p></div>
-<div class="q"><p><strong>2. A link in your folder that points outside it: ask once?</strong></p><p>Recommended: yes. Today such a save goes through silently. The cost is one question per linked file.</p></div>
-<div class="q"><p><strong>3. Start with the watch-only build?</strong></p><p>Recommended: yes. About 25 commands change, and a missed case would otherwise interrupt a save. The cost is one extra build before any protection starts.</p></div>
+<h2>Decisions</h2>
+<p>Made by the owner on 22 December 2026.</p>
+<ol>
+<li><strong>Ask, don't refuse.</strong> Links in notes can open files outside your folders, and refusing would leave those unsavable.</li>
+<li><strong>A link in your folder that points outside it asks once.</strong> Today such a save goes through silently.</li>
+<li><strong>Start with the watch-only build.</strong> It costs one extra build before any protection starts.</li>
+</ol>
 </main>
 </html>
