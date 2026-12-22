@@ -69,7 +69,7 @@ describe("companion note", () => {
   it("puts the companion beside the source", () => {
     expect(companionPath("docs/arch.md")).toBe("docs/arch.notes.md");
     expect(companionPath("a.markdown")).toBe("a.notes.md");
-    expect(companionPath("page.html")).toBe("page.notes.md");
+    expect(companionPath("page.html")).toBe("page.html.notes.md");
     expect(companionPath("arch.notes.md")).toBeNull();
   });
   it("quotes the about: value so any file name stays valid YAML", () => {

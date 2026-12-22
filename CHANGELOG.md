@@ -97,6 +97,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
   and Later; discarded drafts can be brought back for seven days or undone from a toast.
 
 ### Changed
+- An HTML page has its own companion notes file, `page.html.notes.md`, apart from the notes of `page.md` beside it. A page whose notes are already in `page.notes.md` keeps using that file; nothing is moved or renamed.
 - Settings: the pages are a row at the top with Back, the title and a search across every page; pages are centred up to 1150 px. AI's own pages are listed on the left of the AI page. General shows App, File Explorer, Editor and Sub Editor fonts in one table of font and size. Settings opens from the title row instead of the activity bar.
 - Each pane's path and file-type line now sits under its tab strip, and the preview text is set in a column about 800 px wide.
 - The coding CLI run summary's link to the review queue reads "Open review queue", because it opens the whole queue.

@@ -39,7 +39,7 @@ Click the link in a saved excerpt or task. BugText opens the source at its headi
 
 ### Companion notes
 
-The **Notes** button in the window toolbar shows how many entries the open document's companion notes file holds. Click it to open the file in the Sub pane, creating it if needed. HTML pages get one too. **View** ▸ **Open Notes** does the same.
+The **Notes** button in the window toolbar shows how many entries the open document's companion notes file holds. Click it to open the file in the Sub pane, creating it if needed. HTML pages get one too, named with the full file name: `page.html.notes.md` for `page.html`, so it stays apart from the notes of `page.md`. A page whose notes were already in `page.notes.md` keeps using that file. **View** ▸ **Open Notes** does the same.
 
 ## What it will not do
 

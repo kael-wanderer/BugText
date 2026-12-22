@@ -98,7 +98,7 @@ Seen, not from this branch: a plain click on a link in the Sub pane moves the ta
 From Fable's review, not fixed in this phase. The last two (stale Notes count, Choose Note… on a symlink) were fixed 2026-12-22 as BUG-072; the first two remain (harmless; and a naming decision for the owner):
 
 - A hand-written quote whose last line starts "— [link]" is read as a capture link; following it may toast "This passage changed after it was saved."
-- `page.md` and `page.html` in one folder share the companion `page.notes.md`.
+- ~~`page.md` and `page.html` in one folder share the companion `page.notes.md`.~~ Closed 2026-12-22 (build 300): an HTML page uses `page.html.notes.md`, or goes on in an older `page.notes.md` that is about it.
 - The Notes count goes stale after the companion note is edited by hand (it is re-read when a capture writes or the cache is cleared, not on every save).
 - Choose Note… on a symlink that points out of the folder: the frontend reads the target into a Recovery snapshot before Rust refuses the append. Nothing is written, but the outside file's text lands in Recovery.
 

@@ -167,18 +167,41 @@ describe("capture controller", () => {
   it("Add note takes the HTML page's <title> when it has one", async () => {
     const t = setup({ active: () => ({ folder: "/r", path: "/r/site/page.html", text: "<html><head><title>Field &amp; Notes</title></head><h1>Page</h1></html>", passage: null }) });
     const done = t.capture.addNote();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(document.querySelector("form.capture-sheet")).not.toBeNull());
     save();
     await done;
-    expect(t.files.get("/r/site/page.notes.md")).toBe("---\nabout: \"page.html\"\n---\n\n# Notes on Field & Notes\n\n**2026-11-14** — [Field & Notes](page.html)\n");
+    expect(t.files.get("/r/site/page.html.notes.md")).toBe("---\nabout: \"page.html\"\n---\n\n# Notes on Field & Notes\n\n**2026-11-14** — [Field & Notes](page.html)\n");
   });
   it("Add note writes a dated entry to the companion of an HTML file", async () => {
     const t = setup({ active: () => ({ folder: "/r", path: "/r/site/page.html", text: "<h1>Page</h1>", passage: null }) });
     const done = t.capture.addNote();
-    await Promise.resolve();
+    await vi.waitFor(() => expect(document.querySelector("form.capture-sheet")).not.toBeNull());
     document.querySelector<HTMLTextAreaElement>("textarea.capture-comment")!.value = "Read later";
     save();
     await done;
-    expect(t.files.get("/r/site/page.notes.md")).toBe("---\nabout: \"page.html\"\n---\n\n# Notes on page\n\n**2026-11-14** — [page](page.html)\n\nRead later\n");
+    expect(t.files.get("/r/site/page.html.notes.md")).toBe("---\nabout: \"page.html\"\n---\n\n# Notes on page\n\n**2026-11-14** — [page](page.html)\n\nRead later\n");
+  });
+  it("Notes and Add note go on in an older notes file that is about the page", async () => {
+    const t = setup({ active: () => ({ folder: "/r", path: "/r/site/page.html", text: "<h1>Page</h1>", passage: null }) });
+    const old = "---\nabout: \"page.html\"\n---\n\n# Notes on page\n";
+    t.files.set("/r/site/page.notes.md", old);
+    await t.capture.openNotes();
+    expect(t.host.openInSub).toHaveBeenCalledWith("/r/site/page.notes.md");
+    const done = t.capture.addNote();
+    await vi.waitFor(() => expect(document.querySelector("form.capture-sheet")).not.toBeNull());
+    save();
+    await done;
+    expect(t.files.get("/r/site/page.notes.md")).toContain("[page](page.html)");
+    expect(t.files.has("/r/site/page.html.notes.md")).toBe(false);
+  });
+  it("an excerpt from an HTML page names the older notes file in the sheet and saves there", async () => {
+    const t = setup({ active: () => ({ folder: "/r", path: "/r/page.html", text: "<p>A passage</p>", passage: { quote: "A passage", line: 1, endLine: 1, source: "editor" } }) });
+    t.files.set("/r/page.notes.md", "---\nabout: \"page.html\"\n---\n");
+    const done = t.capture.run("excerpt");
+    await vi.waitFor(() => expect(document.querySelector("form.capture-sheet")).not.toBeNull());
+    expect(document.querySelector(".capture-hint")?.textContent).toBe("page.notes.md, beside the document");
+    save();
+    await done;
+    expect(t.files.get("/r/page.notes.md")).toContain("> A passage");
   });
 });

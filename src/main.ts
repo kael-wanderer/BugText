@@ -53,7 +53,7 @@ import { configureLinkCompletion } from "./links/complete";
 import { showInsertLinkPicker } from "./links/insert-picker";
 import { configureLinks, followEditorLink, followLink, refreshPreviewLinks } from "./links/follow";
 import { watchSelections } from "./capture/trigger";
-import { companionPath } from "./capture/paths";
+import { companionPath, findCompanion } from "./capture/paths";
 import { countEntries, notesLabel } from "./capture/notes-button";
 import type { Passage } from "./capture/selection";
 import type { CaptureAction, CaptureMenu } from "./capture/menu";
@@ -4343,7 +4343,7 @@ async function withCapture(run: (c: Capture) => Promise<void>): Promise<void> {
       copy: (text) => writeClipboardText(text),
       ask: (passage) => void askAboutPassage(passage),
       toast: (text, action) => showToast(text, 6000, action),
-      written: (path) => { notesCounts.delete(path); void loadNotesCount(path); },
+      written: () => staleAllNotesCounts(),
       now: () => new Date(),
     });
   }
@@ -4376,37 +4376,42 @@ async function askAboutPassage(passage: Passage): Promise<void> {
   requestAnimationFrame(() => aiPanel?.focusInput());
 }
 
-// The Notes button: entries in each companion note, read when a document becomes active.
+// The Notes button: entries in each document's companion note, read when it becomes active.
 const notesCounts = new Map<string, number>();
 // Counts to read again when next shown: a note changed, maybe a companion edited by hand.
 const staleNotesCounts = new Set<string>();
-linkIndex.subscribe(() => {
+function staleAllNotesCounts(): void {
   for (const path of notesCounts.keys()) staleNotesCounts.add(path);
   views.forEach((view) => view.refreshNotes());
-});
-function companionOf(path: string): string | null {
+}
+linkIndex.subscribe(staleAllNotesCounts);
+/** The open document's path in the folder when it can have a companion note. */
+function notesSource(path: string): { folder: string; relative: string } | null {
   const folder = getState().folder?.replace(/\/+$/, "");
   if (!folder || !path.startsWith(`${folder}/`) || !(isMarkdownFile(path) || isHtmlFile(path))) return null;
-  const relative = companionPath(path.slice(folder.length + 1));
-  return relative ? `${folder}/${relative}` : null;
+  const relative = path.slice(folder.length + 1);
+  return companionPath(relative) ? { folder, relative } : null;
 }
 function notesButtonLabel(path: string): string | null {
-  const companion = companionOf(path);
-  if (!companion) return null;
-  if (!notesCounts.has(companion) || staleNotesCounts.delete(companion)) void loadNotesCount(companion);
-  return notesLabel(notesCounts.get(companion) ?? 0);
+  if (!notesSource(path)) return null;
+  if (!notesCounts.has(path) || staleNotesCounts.delete(path)) void loadNotesCount(path);
+  return notesLabel(notesCounts.get(path) ?? 0);
 }
-async function loadNotesCount(companion: string): Promise<void> {
-  notesCounts.set(companion, notesCounts.get(companion) ?? 0);
-  const open = findTabByPath(getState().windows, companion);
-  let count = 0;
-  if (open) count = countEntries(editorForTab(open.tab.id).getText(open.tab.id));
-  else {
-    try { await invoke("file_stat", { path: companion }); count = countEntries(await invoke<string>("read_file", { path: companion })); }
-    catch { count = 0; }
-  }
-  if (notesCounts.get(companion) === count) return;
-  notesCounts.set(companion, count);
+async function noteText(path: string): Promise<string | null> {
+  const open = findTabByPath(getState().windows, path);
+  if (open) return editorForTab(open.tab.id).getText(open.tab.id);
+  try { await invoke("file_stat", { path }); return await invoke<string>("read_file", { path }); }
+  catch { return null; }
+}
+async function loadNotesCount(path: string): Promise<void> {
+  const source = notesSource(path);
+  if (!source) return;
+  notesCounts.set(path, notesCounts.get(path) ?? 0);
+  const absolute = (relative: string) => `${source.folder}/${relative}`;
+  const companion = await findCompanion(source.relative, (relative) => noteText(absolute(relative)));
+  const count = countEntries((companion && await noteText(absolute(companion))) || "");
+  if (notesCounts.get(path) === count) return;
+  notesCounts.set(path, count);
   views.forEach((view) => view.refreshNotes());
 }
 

@@ -157,7 +157,9 @@ menu (Excerpt, Task, Ask AI, Copy link). `trigger.ts` and the tiny `link-quote.t
 source line from the preview (nearest `data-line`) or the editor. `format.ts` writes the
 plain Markdown: an excerpt is a quote ending `> — [Title › Heading](path#anchor) · date`,
 a task is `- [ ] text ([source](path#anchor))`. Targets (`targets.ts`) are the companion
-note `<stem>.notes.md` beside the document, today's `Daily/YYYY-MM-DD.md`, or a chosen
+note beside the document (`<stem>.notes.md`; an HTML page keeps its extension,
+`page.html.notes.md`, or goes on in an older `page.notes.md` whose `about:` names the page:
+`findCompanion` in `paths.ts`), today's `Daily/YYYY-MM-DD.md`, or a chosen
 note, remembered per folder in `settings.json` under `capture.targets` (50 folders).
 `write.ts` is the only writer, with three routes the review hook counts as the owner's:
 a target open in a tab changes through `editor.appendText` (one undo step, no disk write);

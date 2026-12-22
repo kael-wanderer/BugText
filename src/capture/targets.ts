@@ -34,7 +34,8 @@ function split(relative: string): { dir: string; stem: string } {
   return { dir: slash < 0 ? "" : relative.slice(0, slash), stem: relative.slice(slash + 1).replace(/\.md$/i, "") };
 }
 
-export function resolveTarget(folder: string, sourcePath: string, sourceTitle: string, target: CaptureTarget, now: Date): ResolvedTarget | { error: string } {
+/** `companionFile` is the companion found on disk (findCompanion), relative to the folder; else the default name. */
+export function resolveTarget(folder: string, sourcePath: string, sourceTitle: string, target: CaptureTarget, now: Date, companionFile: string | null = null): ResolvedTarget | { error: string } {
   if (target.kind === "daily") {
     const plan = dailyNotePlan(folder, now);
     return { relative: `${plan.dir}/${plan.stem}.md`, dir: plan.dir, stem: plan.stem, starter: plan.contents };
@@ -46,7 +47,7 @@ export function resolveTarget(folder: string, sourcePath: string, sourceTitle: s
   }
   const source = folderRelative(folder, sourcePath);
   if (!source) return { error: "Open the note from a folder to save excerpts." };
-  const companion = companionPath(source);
+  const companion = companionFile ?? companionPath(source);
   if (!companion) return { error: "This is already a notes file." };
   return { relative: companion, ...split(companion), starter: companionStarter(source, sourceTitle) };
 }

@@ -5,6 +5,7 @@ import type { Settings } from "../settings";
 import { closeFence, escapeMarkdown, excerptBlock, htmlTitle, linkLabel, linkTarget, noteEntry, sourceRef, taskLine } from "./format";
 import type { CaptureAction } from "./menu";
 import { pickNote } from "./note-picker";
+import { findCompanion, sharedCompanionPath } from "./paths";
 import type { Passage } from "./selection";
 import { showCaptureSheet } from "./sheet";
 import { folderRelative, rememberedTarget, resolveTarget, withRemembered, type CaptureTarget, type ResolvedTarget } from "./targets";
@@ -63,8 +64,22 @@ export function createCapture(host: CaptureHost) {
     }
   }
 
-  function companion(src: Source, title: string): ResolvedTarget | null {
-    const resolved = resolveTarget(src.folder, src.path, title, { kind: "companion" }, host.now());
+  /** An HTML page's companion file on disk, relative to the folder; null when its name needs no look. */
+  async function companionFile(src: Source): Promise<string | null> {
+    const relative = folderRelative(src.folder, src.path);
+    if (!relative || !sharedCompanionPath(relative)) return null;
+    const deps = host.writer(src.folder);
+    return findCompanion(relative, async (note) => {
+      const path = absoluteOf(src.folder, note);
+      const open = deps.findOpen(path);
+      if (open) return open.text;
+      if (!(await deps.exists(path))) return null;
+      return deps.read(path).catch(() => ""); // there, but not readable: not known to be about the page
+    });
+  }
+
+  function companion(src: Source, title: string, file: string | null): ResolvedTarget | null {
+    const resolved = resolveTarget(src.folder, src.path, title, { kind: "companion" }, host.now(), file);
     if ("error" in resolved) { host.toast(resolved.error); return null; }
     return resolved;
   }
@@ -72,8 +87,9 @@ export function createCapture(host: CaptureHost) {
   async function capture(kind: "excerpt" | "task", src: Source, passage: Passage): Promise<void> {
     const ref = sourceRef(src.path, src.text, passage.line);
     const label = linkLabel(ref);
+    const file = await companionFile(src);
     const hint = (target: CaptureTarget): string => {
-      const resolved = resolveTarget(src.folder, src.path, ref.title, target, host.now());
+      const resolved = resolveTarget(src.folder, src.path, ref.title, target, host.now(), file);
       if ("error" in resolved) return resolved.error;
       return target.kind === "companion" ? `${fileName(resolved.relative)}, beside the document` : resolved.relative;
     };
@@ -84,7 +100,7 @@ export function createCapture(host: CaptureHost) {
       chooseNote: () => pickNote(host.doc, host.noteFiles()),
     });
     if (!result) return;
-    const target = resolveTarget(src.folder, src.path, ref.title, result.target, host.now());
+    const target = resolveTarget(src.folder, src.path, ref.title, result.target, host.now(), file);
     if ("error" in target) { host.toast(target.error); return; }
     const link = linkTarget(absoluteOf(src.folder, target.relative), src.path, ref);
     // A preview selection is rendered text: escape it so it renders back the same.
@@ -120,7 +136,7 @@ export function createCapture(host: CaptureHost) {
     async openNotes(): Promise<void> {
       const src = source();
       if (!src) return;
-      const target = companion(src, sourceRef(src.path, src.text, 1).title);
+      const target = companion(src, sourceRef(src.path, src.text, 1).title, await companionFile(src));
       if (!target) return;
       const path = absoluteOf(src.folder, target.relative);
       const deps = host.writer(src.folder);
@@ -138,7 +154,7 @@ export function createCapture(host: CaptureHost) {
       const src = source();
       if (!src) return;
       const title = htmlTitle(src.text) || sourceRef(src.path, src.text, 1).title;
-      const target = companion(src, title);
+      const target = companion(src, title, await companionFile(src));
       if (!target) return;
       const result = await showCaptureSheet(host.doc, {
         kind: "note", quote: "", label: title, target: { kind: "companion" },
