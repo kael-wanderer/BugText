@@ -763,6 +763,6 @@ Copy this template for each new bug:
 - **Found:** listed as "deferred minors" or "backlog" in `docs/plans/{review-queue,capture,recipes,import}/results.md` and the S4 results; checked against the code on 2026-12-22 and each reproduced by a failing test, except BUG-072 and the wiring of BUG-073, which are in `main.ts`.
 - **BUG-071:** the write hook looked up one open folder for a path (`before_write` now returns one ticket per open folder); `still_gone` looks twice, 100 ms apart, before a record is dropped; an empty first listing is not a baseline while the folder holds notes; `review_unexpect` takes a hint back; snapshots carry `seq`.
 - **BUG-072:** capture reads the target through `read_file` with `folder`, which refuses a path that leaves it. The Notes count is read again after any note changes.
-- **BUG-073:** `createPalette` takes `blocked`; `main.ts` passes "a visible `aria-modal` element exists".
+- **BUG-073:** `createPalette` takes `blocked`; `main.ts` passes the check in `sheet-open.ts`, which knows every sheet (some have no `aria-modal`).
 - **BUG-074, BUG-075, BUG-076:** see the changelog lines and the tests in `recipes-*.test.ts`, `import-*.test.ts` and `connections.test.ts`.
 - **Status:** fixed (unreleased).
