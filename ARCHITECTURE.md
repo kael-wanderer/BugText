@@ -73,6 +73,10 @@ acknowledging them are reported as failures. Simple windows load AI settings
 shortly after their first document appears.
 The native window registry elects one ready document window to present recovery
 and hands presentation to a surviving document window when the owner closes.
+In the frontend, `startup-plan.ts` decides what a new window shows (explicit files and
+folders, a handed-over or saved session, a named workspace), and `boot` in `main.ts`
+carries it out. `window-closing.ts` handles close and quit, `window-session.ts` saves the
+window's layout, and `tab-move.ts` gives up or installs a moved tab.
 Cross-window tab moves use a target-scoped transaction in `tab_transfer.rs` and
 preserve the tab ID, draft, clean baseline, view and reading position. The source
 keeps its buffer until the recipient installs the tab and acknowledges ownership.
@@ -86,7 +90,8 @@ app, or if the tool only reads (`replay_safe`); a broken connection after an
 `update_note` or `create_note` was sent returns `unknown_outcome`. Rust confines every
 path to reported open folders and eligible open tabs. A loose tab in Simple is
 eligible while open. A Workbench tab outside its project's roots stays outside
-that project's automation scope. The bridge routes to the owning native window and answers
+that project's automation scope. Note requests go to the window that holds the document in the native ownership record
+(`route`), not the one that last reported it, so they follow a moving tab. The bridge answers
 file listings one page at a time (`mcp_list.rs`, opaque `cursor` / `next_cursor`).
 Webviews read live tabs (`read_note` can return a line range, `line-range.ts`),
 snapshot and save edits, and report recent activity. An edit to an open tab is applied
@@ -527,6 +532,8 @@ Explicit (one value):
 - Lazily loaded panels and modules: `lazyLoad` in `lazy-load.ts` (not started, loading, loaded; a failed load goes back to not started). Used for the Filter panel and the Replace flow.
 - AI request: `activeRequest` in `ai/panel.ts`, changed only through `setActiveRequest`, which also sets the Send/Cancel button. Chat and quick actions share it.
 - Source Control availability: `GitAvailability` in `git/availability.ts` (`off | checking | none | error | repo`), changed only by `setGitAvailability` in `main.ts`. A known repository stays offered while rechecked and after one failed check; `error` is retried on window focus.
+- Window activity: `WindowActivity` in `window-activity.ts` (`idle | moving | receiving | closing`). `begin` succeeds only from `idle` and returns the one function that ends it; the page is inert meanwhile. Tab moves, closing, quitting, MCP edits, saves and menu commands all ask it.
+- Window session: `phase` in `window-session.ts` (`starting | ready | closed`). Only `ready` writes; `end` goes back to `ready` when the window could not close.
 - Presentation: `phase` in `present/controller.ts` (`idle | starting | active | leaving`). Leave pressed while starting (Escape included, caught by the controller until the stage takes the keyboard) is kept and run when the start ends; a failed start drops its presenter listeners. macOS drops key presses during the fullscreen animation, so while presenting `present_keys.rs` takes Escape first: an AppKit local event monitor turns a plain Escape for the presenting window (or for macOS's stand-in window during the animation) into `bugtext://present-escape`, which the controller's `escape()` handles like the key; for the first 2 s a thread also reads Escape's key state (`CGEventSourceKeyState`) and sends a press the monitor missed, only while BugText is the active app. Leaving refocuses the web view (`present_refocus`), which loses the keyboard when the window leaves full screen.
 - Palette text lookup: `TextLookup` in `palette.ts` (`idle | waiting | loading | done | error`), keyed by folder, query and filter; a result is used only while `stillLoading(key)`.
 - Sidebar panel beside the explorer: `SidebarPanel` in `main.ts` (`none | git | search | review`), changed only by `setSidebarPanel`; `setGitActive`, `setSearchActive` and `setReviewActive` are shorthands for it.

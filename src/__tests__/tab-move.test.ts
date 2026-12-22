@@ -1,0 +1,129 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+type Handler = (command: string, args: Record<string, unknown>) => unknown;
+const native = vi.hoisted(() => ({ handle: (() => undefined) as (command: string, args: Record<string, unknown>) => unknown, calls: [] as string[] }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: async (command: string, args: Record<string, unknown> = {}) => { native.calls.push(command); return native.handle(command, args); },
+}));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ confirm: vi.fn() }));
+import { cleanText } from "../clean-text";
+import { getState, getWindow, setState } from "../store";
+import { createTabMove } from "../tab-move";
+import { createWindowActivity } from "../window-activity";
+import { createPositionTracker } from "../workspaces/positions";
+
+const tab = (id: string, extra = {}) => ({ id, path: null, name: `${id}.md`, dirty: true, pinned: false, ...extra }) as never;
+
+function setup(kind: "simple" | "workspace" = "simple") {
+  const texts = new Map([["t1", "unsaved"], ["t2", "other"]]);
+  let revision = 1;
+  const view = {
+    editor: { revision: () => revision, getText: (id: string) => texts.get(id) ?? "", openState: (id: string, text: string) => { texts.set(id, text); }, closeState: (id: string) => { texts.delete(id); } },
+    hasPdfOrganizer: () => false, captureReadingPosition() {}, renderPreview() {}, focus() {}, restoreReadingPosition: async () => {}, destroy() {},
+  };
+  const busy = vi.fn();
+  const activity = createWindowActivity(busy);
+  const closeEmptyWindow = vi.fn(async () => {});
+  const pauseWorkspace = vi.fn();
+  const move = createTabMove({
+    activity, views: new Map([["main", view as never]]), windowKind: () => kind, windowLabel: "main",
+    simpleModes: new Map(), recoveredDraftIds: new Map(), readingPositions: createPositionTracker(),
+    pauseWorkspace, activateTab: vi.fn(), ensureSubWindow() {}, removeSplitter() {}, renderAll() {}, reportWindow() {}, persist() {}, closeEmptyWindow,
+  });
+  return { ...move, activity, busy, texts, closeEmptyWindow, pauseWorkspace, edit: () => { revision++; } };
+}
+
+/** Plays the native side and a destination that accepts; `on` can interfere at a command. */
+function destination(on: Record<string, () => unknown> = {}) {
+  let phase: string | null = "prepared";
+  const handle: Handler = command => {
+    if (command in on) { const result = on[command](); if (result !== undefined) return result; }
+    if (command === "transfer_windows") return [{ label: "w2", title: "Project" }];
+    if (command === "transfer_offer") return 7;
+    if (command === "transfer_state") return phase;
+    if (command === "transfer_commit") { phase = "installed"; return true; }
+    return undefined;
+  };
+  native.handle = handle;
+  return { vanish: () => { phase = null; } };
+}
+
+async function choose(): Promise<void> {
+  await vi.waitFor(() => expect(document.querySelector("dialog button")).not.toBeNull());
+  document.querySelector<HTMLButtonElement>("dialog button")!.click();
+}
+
+describe("moving a tab", () => {
+  beforeEach(() => {
+    HTMLDialogElement.prototype.showModal ??= function () {};
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.dispatchEvent(new Event("close")); };
+    native.calls = [];
+    setState({ activeWindowId: "main", windows: [{ id: "main", tabs: [tab("t1"), tab("t2")], activeTabId: "t1", mode: "editor" }] });
+  });
+  afterEach(() => { document.body.replaceChildren(); });
+
+  it("protects unsaved text before the destination gets it, then drops the source tab", async () => {
+    const source = setup();
+    destination();
+    const moved = source.transferTab("main", "t1", "workspace");
+    await choose(); await moved;
+    expect(native.calls.indexOf("recovery_write_draft")).toBeGreaterThan(-1);
+    expect(native.calls.indexOf("recovery_write_draft")).toBeLessThan(native.calls.indexOf("transfer_commit"));
+    expect(native.calls).not.toContain("recovery_clear_draft");
+    expect(getWindow("main")!.tabs.map(item => item.id)).toEqual(["t2"]);
+    expect(source.activity.idle()).toBe(true);
+    expect(source.busy.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("keeps the tab when its text changes while the draft is written", async () => {
+    const source = setup();
+    destination({ recovery_write_draft: () => { source.edit(); } });
+    const moved = source.transferTab("main", "t1", "workspace");
+    await choose(); await moved;
+    expect(native.calls).not.toContain("transfer_commit");
+    expect(getWindow("main")!.tabs.map(item => item.id)).toEqual(["t1", "t2"]);
+    expect(source.texts.get("t1")).toBe("unsaved");
+    expect(source.activity.idle()).toBe(true);
+  });
+
+  it("keeps the tab when the destination disappears before installing it", async () => {
+    const source = setup();
+    const target = destination({ transfer_commit: () => { target.vanish(); return true; } });
+    const moved = source.transferTab("main", "t1", "workspace");
+    await choose(); await moved;
+    expect(getWindow("main")!.tabs).toHaveLength(2);
+    expect(source.texts.get("t1")).toBe("unsaved");
+  });
+
+  it("closes a Simple window whose last tab moved away, but not a Workspace", async () => {
+    for (const kind of ["simple", "workspace"] as const) {
+      setState({ windows: [{ id: "main", tabs: [tab("t1")], activeTabId: "t1", mode: "editor" }] });
+      const source = setup(kind);
+      destination();
+      const moved = source.transferTab("main", "t1", kind === "simple" ? "workspace" : "simple");
+      await choose(); await moved;
+      expect(source.closeEmptyWindow).toHaveBeenCalledTimes(kind === "simple" ? 1 : 0);
+    }
+  });
+
+  it("does nothing while the window is closing", async () => {
+    const source = setup();
+    source.activity.begin({ kind: "closing", attempt: "manual" });
+    await source.transferTab("main", "t1", "workspace");
+    expect(native.calls).toEqual([]);
+  });
+
+  it("removes a received tab again when ownership is refused", () => {
+    const target = setup("workspace");
+    const before = getState().windows;
+    const finish = target.stageTransferredTab(false, { tab: tab("t9"), text: "arrived", clean: "disk", disk: null, mode: "editor" });
+    expect(getWindow("main")!.activeTabId).toBe("t9");
+    expect(target.activity.current().kind).toBe("receiving");
+    finish(false);
+    expect(getState().windows).toEqual(before);
+    expect(target.texts.has("t9")).toBe(false);
+    expect(cleanText.get("t9")).toBeUndefined();
+    expect(target.activity.idle()).toBe(true);
+    expect(target.pauseWorkspace.mock.calls).toEqual([[true], [false]]);
+  });
+});

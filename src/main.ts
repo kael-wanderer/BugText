@@ -152,7 +152,6 @@ import {
 } from "./export-options";
 import { applySidebarWidth, initialSidebarWidth, initResize } from "./resize";
 import { clearPdfEditDraft, hasPdfEditDraft } from "./pdfview";
-import { pdfDraftIsDurable } from "./pdf-draft-store";
 import {
   applySettings,
   DEFAULT_APP_ICON,
@@ -198,11 +197,9 @@ import {
   scheduleDraft,
   snapshotOnSave,
   writeDraftNow,
-  readRecordedStat,
-  restoreRecordedStat,
 } from "./recovery";
 import { draftIdFor, mayReloadTab, type DraftRecord } from "./recovery-policy";
-import { saveQueued, completeSave, runSerialized, type SaveBinding } from "./save-binding";
+import { completeSave, runSerialized, type SaveBinding } from "./save-binding";
 import { cleanText } from "./clean-text";
 import { showRecoveryReview } from "./recovery-review";
 import { appFeedVersion, createUpdateCheck, displayVersion, startDailyUpdateChecks, type UpdateSource } from "./updater";
@@ -256,11 +253,16 @@ import { createLiveStatus } from "./lifecycle/live-status";
 // Workbench shell overrides: imported last so they win over older shell rules.
 import "./workbench.css";
 import "./simple-window.css";
-import { chooseTransferWindow, connectTabTransfer, handOffTab } from "./tab-transfer";
+import { connectTabTransfer } from "./tab-transfer";
+import { createTabMove } from "./tab-move";
+import { createWindowActivity } from "./window-activity";
+import { connectWindowClosing } from "./window-closing";
+import { createWindowSession } from "./window-session";
 import { mountSimpleWindow } from "./simple-window";
 import { withoutProjectCommands } from "./simple-commands";
 import { connectWindowOpening, routePaths, type Launch, type WindowKind } from "./window-opening";
-import { eligibleSessions, hasDocuments, migrateWindowSession, readWindowSessions, removeWindowSession, saveWindowSession, sessionKind } from "./window-sessions";
+import { planStartup } from "./startup-plan";
+import { hasDocuments, migrateWindowSession, readWindowSessions, sessionKind } from "./window-sessions";
 
 const workspaceIndex = createWorkspaceIndex(() => currentAISettings.context.exclude);
 const diagnostics = createDiagnostics();
@@ -392,15 +394,15 @@ let indexedFolder: string | null = null;
 const nextId = () => `t${crypto.randomUUID()}`;
 const cleanReloads = new Set<string>();
 const recoveredDraftIds = new Map<string, string>();
+const views = new Map<string, WindowView>();
 let largeFolder = false;
 let nativeFocused = document.hasFocus();
 let lastFullAt = 0;
 
-let sessionReady = false;
-let sessionId = crypto.randomUUID() as string;
-let sessionFocus = Date.now();
-let sessionClosed = false;
-let persistTimer: number | undefined;
+const activity = createWindowActivity(busy => { document.getElementById("app")!.inert = busy; });
+const windowSession = createWindowSession({
+  activity, kind: () => windowKind, capture: captureUiState, changed: () => workspaceController.changed(),
+});
 const readingPositions = createPositionTracker(persistUiState);
 let missingLayout: { layout: WorkspaceLayout; files: Set<string>; folder: string | null } | null = null;
 
@@ -417,11 +419,10 @@ function showMissingLayout(workspaceId: string | null, layout: WorkspaceLayout, 
   windowsHost.before(missingStrip(workspacesIO(nativeWindowLabel), workspaceId, plan.missingFiles, plan.missingFolder, async () => {
     missingLayout = null;
     await workspaceController.flush();
-    await flushUiState();
+    await windowSession.flush();
   }));
 }
-async function flushUiState(): Promise<void> {
-  if (!sessionReady || sessionClosed || receivingTransfer) return;
+function captureUiState(): UIState {
   for (const view of views.values()) view.captureReadingPosition();
   const state = getState();
   const layout = capturedLayout();
@@ -434,17 +435,9 @@ async function flushUiState(): Promise<void> {
     }),
     activePath: pane.active, mode: pane.mode,
   }));
-  const snapshot = { id: sessionId, kind: windowKind, focusedAt: sessionFocus, ui: { ...ui, folder: ui.folder ?? missingLayout?.folder ?? null } };
-  await runSerialized("window-session", () => windowKind === "simple" && !hasDocuments(snapshot.ui)
-    ? removeWindowSession(sessionId) : saveWindowSession(snapshot));
+  return { ...ui, folder: ui.folder ?? missingLayout?.folder ?? null };
 }
-function persistUiState(): void {
-  if (receivingTransfer) return;
-  workspaceController.changed();
-  if (!sessionReady) return;
-  window.clearTimeout(persistTimer);
-  persistTimer = window.setTimeout(() => { void flushUiState().catch(() => {}); }, 300);
-}
+function persistUiState(): void { windowSession.persist(); }
 let workspaceDisplayName: string | null = null;
 let shownWindowTitle = "";
 const workspaceController = createWorkspaceController({
@@ -480,73 +473,18 @@ window.addEventListener("focus", () => { if (windowKind === "workspace") void re
 function saveWorkspace(): void { if (windowKind === "simple") { openFolderDialog(); return; } showSaveWorkspaceSheet(getState().folder, workspaceController.save); }
 // Best effort: the pending auto-save is otherwise lost when the window goes away.
 window.addEventListener("pagehide", () => void workspaceController.flush().catch(() => {}));
-let closing: "manual" | number | null = null;
 
-async function protectOpenDocuments(): Promise<void> {
-  const tabs = getState().windows.flatMap(pane => pane.tabs.map(tab => ({ pane, tab })));
-  if (tabs.some(({ tab }) => saveQueued(`tab:${tab.id}`) || (tab.path && saveQueued(tab.path)))) {
-    throw new Error("A document is still saving. Try closing again once the save finishes.");
-  }
-  const pending = tabs.filter(({ tab }) => tab.dirty).map(({ pane, tab }) => {
-    const editor = views.get(pane.id)!.editor;
-    return { pane, tab, editor, revision: editor.revision(tab.id) };
-  });
-  for (const { pane, tab, editor } of pending) {
-    if (isPdfFile(tab.path ?? tab.name)) {
-      if (!tab.path || !(await pdfDraftIsDurable(tab.path))) throw new Error("Save the pending PDF edits before closing.");
-      continue;
-    }
-    await writeDraftNow({ windowId: pane.id, tabId: tab.id, path: tab.path, name: tab.name,
-      contents: editor.getText(tab.id), replacedDraftId: recoveredDraftIds.get(tab.id) });
-  }
-  await workspaceController.flush();
-  await flushUiState();
-  const dirtyAfter = getState().windows.flatMap(pane => pane.tabs.filter(tab => tab.dirty));
-  if (dirtyAfter.some(tab => !pending.some(saved => saved.tab.id === tab.id && saved.tab.path === tab.path)) ||
-      pending.some(({ pane, tab, editor, revision }) =>
-        !getWindow(pane.id)?.tabs.some(current => current.id === tab.id && current.path === tab.path) || editor.revision(tab.id) !== revision)) {
-    throw new Error("A document changed while recovery was being saved. Try again.");
-  }
-}
-
-void listenScoped<number>("bugtext://before-quit", async ({ payload }) => {
-  if (!sessionReady || closing !== null || movingTab || receivingTransfer) {
-    await invoke("window_quit_ack", { generation: payload, saved: false });
-    return;
-  }
-  closing = payload;
-  document.getElementById("app")!.inert = true;
-  try {
-    await protectOpenDocuments();
-    if (closing === payload) await invoke("window_quit_ack", { generation: payload, saved: true });
-  } catch (error) {
-    await invoke("window_quit_ack", { generation: payload, saved: false }).catch(() => {});
-    showToast(String(error), 9000);
-  }
-});
-void listen<number>("bugtext://quit-cancelled", ({ payload }) => {
-  if (closing !== payload) return;
-  closing = null;
-  document.getElementById("app")!.inert = false;
-  showToast("Quit paused. Your windows are still open. Try quitting again.");
-});
-void listenScoped("bugtext://close-document", async () => {
-  if (closing !== null || movingTab || receivingTransfer) return;
-  closing = "manual";
-  document.getElementById("app")!.inert = true;
-  try {
-    await protectOpenDocuments();
+connectWindowClosing({
+  activity,
+  session: windowSession,
+  views,
+  recoveredDraftIds,
+  flushWorkspace: () => workspaceController.flush(),
+  async forgetReopen() {
     const id = workspaceController.activeId();
     if (id) await updateReopen(workspacesIO(nativeWindowLabel), id, null);
-    sessionClosed = true;
-    await runSerialized("window-session", () => removeWindowSession(sessionId));
-    await invoke("finish_document_close");
-  } catch (error) {
-    sessionClosed = false;
-    closing = null;
-    document.getElementById("app")!.inert = false;
-    showToast(String(error), 9000);
-  }
+  },
+  listenScoped,
 });
 
 function refreshWindowTitle(): void {
@@ -577,7 +515,6 @@ function editorKind(pathOrName: string | null): EditorDocumentKind {
   return fileLanguageInfo(pathOrName).editor;
 }
 
-const views = new Map<string, WindowView>();
 function refreshAllSpelling(): void { spellCache.clear(); for (const view of views.values()) view.editor.refreshSpelling(); }
 function spellRefreshAll(): void { refreshAllSpelling(); void emit("bugtext://spell-changed").catch(() => {}); }
 void listen("bugtext://spell-changed", refreshAllSpelling);
@@ -760,11 +697,11 @@ const mcpHandler = createMcpHandler({
     return editorForTab(id).getText(id);
   },
   applyChanges(id, changes) {
-    if (movingTab === id || closing !== null) throw new Error("The tab is being moved or closed.");
+    if (activity.current().kind === "closing" || activity.moving(id)) throw new Error("The tab is being moved or closed.");
     editorForTab(id).applyChanges(id, changes);
   },
   async saveTab(id) {
-    if (movingTab === id || closing !== null) throw new Error("The tab is being moved or closed.");
+    if (activity.current().kind === "closing" || activity.moving(id)) throw new Error("The tab is being moved or closed.");
     const windowState = getState().windows.find((item) => item.tabs.some((tab) => tab.id === id));
     const tab = windowState?.tabs.find((item) => item.id === id);
     const view = windowState && views.get(windowState.id);
@@ -1673,129 +1610,23 @@ function pinTab(windowId: string, tabId: string): void {
   renderAll();
 }
 
-let movingTab: string | null = null;
-let receivingTransfer = false;
-
-async function transferTab(windowId: string, tabId: string, kind: WindowKind, compare = false): Promise<void> {
-  const tab = getWindow(windowId)?.tabs.find(item => item.id === tabId);
-  const view = views.get(windowId);
-  if (!tab || !view || isVirtualTab(tab) || closing !== null || movingTab || receivingTransfer) return;
-  if (tab.dirty && isPdfFile(tab.path ?? tab.name) || view.hasPdfOrganizer() || saveQueued(`tab:${tabId}`) || (tab.path && saveQueued(tab.path))) {
-    showToast("Finish the current save or PDF edit before moving this tab.");
-    return;
-  }
-  try {
-    const destination = await chooseTransferWindow(kind, compare);
-    if (!destination || closing !== null || movingTab || receivingTransfer) return;
-    const pane = getWindow(windowId);
-    const live = pane?.tabs.find(item => item.id === tabId);
-    if (!live || !pane || live.path !== tab.path || saveQueued(`tab:${tabId}`) || (live.path && saveQueued(live.path)) || view.hasPdfOrganizer() ||
-        (live.dirty && isPdfFile(live.path ?? live.name))) throw new Error("The document changed. Try moving it again.");
-    const revision = view.editor.revision(tabId);
-    const stillCurrent = () => {
-      const current = getWindow(windowId)?.tabs.find(item => item.id === tabId);
-      return current?.path === live.path && current.dirty === live.dirty && view.editor.revision(tabId) === revision && !saveQueued(`tab:${tabId}`) && !(live.path && saveQueued(live.path));
-    };
-    movingTab = tabId;
-    document.getElementById("app")!.inert = true;
-    await handOffTab(destination, compare, live.path, async () => {
-      if (live.path && await hasDiskChanged(live.path)) throw new Error("Resolve the changed file on disk before moving this tab.");
-      view.captureReadingPosition();
-      const text = view.editor.getText(tabId);
-      if (live.dirty) {
-        await writeDraftNow({ windowId, tabId, path: live.path, name: live.name,
-          contents: text, replacedDraftId: recoveredDraftIds.get(tabId) });
-      }
-      return { tab: live, text, clean: cleanText.get(tabId), disk: live.path ? await readRecordedStat(live.path) : null,
-        recoveredId: recoveredDraftIds.get(tabId), position: readingPositions.get(tabId), mode: simpleModes.get(tabId) ?? pane.mode };
-    }, stillCurrent);
-    const source = getWindow(windowId);
-    if (!source) return;
-    const next = nextActiveAfterClose(source.tabs, tabId, source.activeTabId);
-    patchWindow(windowId, { tabs: source.tabs.filter(item => item.id !== tabId), activeTabId: next });
-    view.editor.closeState(tabId);
-    cleanText.forget(tabId);
-    readingPositions.forget(tabId);
-    simpleModes.delete(tabId);
-    recoveredDraftIds.delete(tabId);
-    if (live.path) forgetStat(live.path);
-    if (next) activateTab(windowId, next);
-    else { view.renderPreview(""); renderAll(); }
-    reportWindow();
-    if (windowKind === "simple" && !getState().windows.some(pane => pane.tabs.length)) {
-      sessionClosed = true;
-      await runSerialized("window-session", () => removeWindowSession(sessionId));
-      await invoke("finish_document_close");
-    }
-  } catch (error) {
-    showToast(String(error), 9000);
-  } finally {
-    if (movingTab === tabId) {
-      movingTab = null;
-      document.getElementById("app")!.inert = false;
-    }
-  }
-}
-
-function stageTransferredTab(compare: boolean, doc: import("./tab-transfer").TransferDocument): (keep: boolean) => void {
-  const windowId = compare ? "sub" : "main";
-  const previousWindow = getState().activeWindowId;
-  const previousPane = getWindow(windowId);
-  const app = document.getElementById("app")!;
-  const tab = doc.tab;
-  receivingTransfer = true;
-  workspaceController.pause(true);
-  app.inert = true;
-
-  function finish(keep: boolean): void {
-    receivingTransfer = false;
-    workspaceController.pause(false);
-    app.inert = false;
-    if (keep) {
-      persistUiState();
-      views.get(windowId)?.focus();
-      void views.get(windowId)?.restoreReadingPosition();
-      reportWindow();
-      void invoke("workspace_focus", { label: nativeWindowLabel }).catch(() => {});
-      return;
-    }
-    const view = views.get(windowId);
-    if (view) view.editor.closeState(tab.id);
-    cleanText.forget(tab.id);
-    recoveredDraftIds.delete(tab.id);
-    readingPositions.forget(tab.id);
-    simpleModes.delete(tab.id);
-    if (tab.path) forgetStat(tab.path);
-    if (previousPane) {
-      patchWindow(windowId, previousPane);
-    } else if (view) {
-      view.destroy();
-      views.delete(windowId);
-      setState({ windows: getState().windows.filter(pane => pane.id !== windowId) });
-      removeSplitter();
-    }
-    const active = getWindow(previousWindow)?.activeTabId;
-    if (active) activateTab(previousWindow, active, false, true);
-    else { setState({ activeWindowId: previousWindow }); renderAll(); }
-  }
-
-  try {
-    if (compare) ensureSubWindow();
-    const pane = getWindow(windowId)!;
-    views.get(windowId)!.editor.openState(tab.id, doc.text, editorKind(tab.path ?? tab.name));
-    if (doc.clean !== undefined) cleanText.set(tab.id, doc.clean);
-    if (doc.recoveredId) recoveredDraftIds.set(tab.id, doc.recoveredId);
-    if (tab.path) restoreRecordedStat(tab.path, doc.disk);
-    if (doc.position) readingPositions.remember(tab.id, doc.position);
-    if (windowKind === "simple") simpleModes.set(tab.id, doc.mode);
-    patchWindow(windowId, { tabs: [...pane.tabs, tab], activeTabId: tab.id, mode: doc.mode });
-    activateTab(windowId, tab.id, false, true);
-    return finish;
-  } catch (error) {
-    finish(false);
-    throw error;
-  }
-}
+const { transferTab, stageTransferredTab } = createTabMove({
+  activity,
+  views,
+  windowKind: () => windowKind,
+  windowLabel: nativeWindowLabel,
+  simpleModes,
+  recoveredDraftIds,
+  readingPositions,
+  pauseWorkspace: paused => workspaceController.pause(paused),
+  activateTab,
+  ensureSubWindow,
+  removeSplitter,
+  renderAll,
+  reportWindow,
+  persist: persistUiState,
+  closeEmptyWindow: () => windowSession.end(() => invoke("finish_document_close")),
+});
 
 function showTabContextMenu(
   windowId: string,
@@ -2839,7 +2670,7 @@ async function finishBoundSave(binding: SaveBinding, target: string): Promise<vo
 
 async function doSave(saveAs = false): Promise<boolean> {
   const t = activeMeta();
-  if (!t || isVirtualTab(t) || movingTab === t.id) return false;
+  if (!t || isVirtualTab(t) || activity.moving(t.id)) return false;
   const view = activeView();
   if (isPdfFile(t.path ?? t.name)) {
     if (saveAs) {
@@ -5015,7 +4846,7 @@ outlineView.selectTab(ui.outlineTab === "links" || ui.outlineTab === "filter" ? 
 
 let reportTimer: number | undefined;
 function reportWindow(): void {
-  if (receivingTransfer) return;
+  if (activity.current().kind === "receiving") return;
   const state = getState();
   void invoke("window_report_paths", { paths: state.windows.flatMap(pane => pane.tabs.flatMap(tab => tab.path ? [tab.path] : [])) }).catch(() => {});
   void invoke<void>("mcp_report_window", {
@@ -5029,7 +4860,7 @@ function reportWindow(): void {
 }
 
 function scheduleWindowReport(): void {
-  if (receivingTransfer || movingTab) return;
+  if (["receiving", "moving"].includes(activity.current().kind)) return;
   if (reportTimer !== undefined) window.clearTimeout(reportTimer);
   reportTimer = window.setTimeout(() => { reportTimer = undefined; reportWindow(); }, 200);
 }
@@ -5086,7 +4917,7 @@ window.addEventListener("focus", refreshOnFocus);
 // focus, so listen on the native window too.
 void currentNativeWindow?.onFocusChanged(({ payload: focused }) => {
   nativeFocused = focused;
-  if (focused) { sessionFocus = Date.now(); persistUiState(); syncViewMenu(); refreshOnFocus(); }
+  if (focused) { windowSession.focused(); persistUiState(); syncViewMenu(); refreshOnFocus(); }
 });
 
 window.setInterval(() => {
@@ -5101,7 +4932,7 @@ function openFolderDialog(): void {
 listenScoped<string>("menu", (event) => {
   const wid = getState().activeWindowId;
   const id = event.payload;
-  if (movingTab || receivingTransfer || closing !== null) return;
+  if (!activity.idle()) return;
   if (presentController?.active() && id !== "view.present" && id !== "view.present_here") return;
   if (id.startsWith("workspace.open:")) {
     const workspaceId = id.slice("workspace.open:".length);
@@ -5566,43 +5397,23 @@ async function boot(): Promise<void> {
   await loadSettings();
   const drain = await connectWindowOpening(listenScoped, openRoutedDocument, error => { void showOpenError(error); })
     .catch(() => async () => {});
-  const launchIntent = (seal: boolean) => invoke<Launch>("window_launch", { seal })
-    .catch(() => ({ items: [], errors: [] }));
-  const preview = await launchIntent(false);
-  const pendingFolder = await invoke<string | null>("take_window_folder").catch(() => null);
-  const pendingWorkspace = await invoke<string | null>("take_window_workspace").catch(() => null);
-  const isExplicit = (launch: Launch) => launch.items.length > 0 || launch.errors.length > 0 || !!pendingFolder || !!pendingWorkspace;
-  const sessionHandoff = await invoke<string | null>("take_window_session").catch(() => null);
-  if (isPrimaryNativeWindow) {
-    try {
+  const plan = await planStartup({
+    primary: isPrimaryNativeWindow,
+    settings: () => currentSettings,
+    launch: seal => invoke<Launch>("window_launch", { seal }),
+    takeFolder: () => invoke<string | null>("take_window_folder"),
+    takeWorkspace: () => invoke<string | null>("take_window_workspace"),
+    takeSession: () => invoke<string | null>("take_window_session"),
+    async migrateLegacy() {
       if (legacySession) await migrateWindowSession(legacySession);
       else if (firstCorruptLegacyWarning()) showToast("The previous window layout could not be read. Its original data was kept.");
-    } catch { showToast("The previous window session could not be migrated."); }
-  }
-  const readLayouts = () => readWindowSessions().catch(() => { showToast("Window layouts could not be read."); return []; });
-  let sessions = (sessionHandoff || pendingFolder || preview.items.some(item => item.folder) || (!isExplicit(preview) && isPrimaryNativeWindow))
-    ? await readLayouts() : [];
-  const startup = await launchIntent(true);
-  const explicit = isExplicit(startup);
-  if (!sessions.length && !preview.items.some(item => item.folder) && startup.items.some(item => item.folder)) {
-    sessions = await readLayouts();
-  }
-  const eligible = !explicit && !sessionHandoff && isPrimaryNativeWindow ? eligibleSessions(sessions, currentSettings) : [];
-  const restoring = sessionHandoff ? sessions.find(session => session.id === sessionHandoff) : eligible.shift();
-  if (restoring) sessionId = restoring.id;
-  const savedWorkspace = restoring?.kind === "workspace" ? restoring.ui : null;
-  const savedSimple = restoring?.kind === "simple" ? restoring.ui : null;
-  const files = startup.items.filter(item => !item.folder);
-  const folders = startup.items.filter(item => item.folder);
-  const initialFolder = pendingFolder ?? (!files.length ? folders.shift()?.path : null);
-  const workspaceFile = windowKind === "workspace" && (savedWorkspace || pendingWorkspace || initialFolder ||
-    (!explicit && isPrimaryNativeWindow && currentSettings.restoreSession && currentSettings.reopenWorkspaceWindows))
-    ? (await loadWorkspaces(workspacesIO(nativeWindowLabel))).file : null;
-  const restoredNamed = new Set([savedWorkspace?.activeWorkspaceId, ...eligible.map(session => session.ui.activeWorkspaceId)]);
-  const additional = !explicit && isPrimaryNativeWindow && currentSettings.restoreSession && currentSettings.reopenWorkspaceWindows
-    ? (workspaceFile?.reopen ?? []).filter(id => !restoredNamed.has(id)) : [];
-  const initialWorkspace = pendingWorkspace ?? (!savedWorkspace && !savedSimple ? additional[0] : null);
-  windowKind = initialFolder || initialWorkspace || savedWorkspace ? "workspace" : "simple";
+    },
+    readSessions: readWindowSessions,
+    readWorkspaces: async () => (await loadWorkspaces(workspacesIO(nativeWindowLabel))).file,
+    warn: showToast,
+  });
+  if (plan.sessionId) windowSession.resume(plan.sessionId);
+  windowKind = plan.kind;
   document.body.dataset.windowKind = windowKind;
   await invoke("window_start", { kind: windowKind }).catch(() => {});
   if (windowKind === "simple") {
@@ -5621,66 +5432,55 @@ async function boot(): Promise<void> {
     });
     refreshWindowTitle();
   }
-  if (savedWorkspace) {
-    applySessionUi(savedWorkspace);
-    await restoreWindows(savedWorkspace, workspaceFile);
-  } else if (initialWorkspace) {
-    const workspace = startupWorkspace(workspaceFile?.workspaces ?? [], initialWorkspace);
+  const { start, workspaceFile } = plan;
+  if (start.kind === "layout") {
+    applySessionUi(start.ui);
+    await restoreWindows(start.ui, windowKind === "simple" ? null : workspaceFile);
+  } else if (start.kind === "workspace") {
+    const workspace = startupWorkspace(workspaceFile?.workspaces ?? [], start.id);
     if (workspace) await switchWorkspace(workspace);
     else await invoke("workspace_release").catch(() => {});
-  } else if (initialFolder) {
+  } else if (start.kind === "folder") {
     try {
-      const compatible = (workspaceFile?.workspaces ?? []).filter(item => item.folder === initialFolder)
-        .sort((left, right) => right.openedAt - left.openedAt)[0];
-      if (compatible) {
-        const saved = sessions.find(session => session.ui.activeWorkspaceId === compatible.id);
-        if (saved) sessionId = saved.id;
-        await switchWorkspace(compatible);
+      if (start.workspace) await switchWorkspace(start.workspace);
+      else if (start.ui) {
+        applySessionUi(start.ui);
+        await restoreWindows(start.ui, workspaceFile);
       } else {
-        const saved = sessions.find(session => session.kind === "workspace" && !session.ui.activeWorkspaceId && session.ui.folder === initialFolder);
-        if (saved) {
-          sessionId = saved.id;
-          applySessionUi(saved.ui);
-          await restoreWindows(saved.ui, workspaceFile);
-        } else {
-          await openFolder(initialFolder);
-          await refreshFileList();
-        }
+        await openFolder(start.path);
+        await refreshFileList();
       }
       const items = loadRecent();
-      saveRecent({ ...items, folders: addRecent(items.folders, initialFolder) });
+      saveRecent({ ...items, folders: addRecent(items.folders, start.path) });
     } finally { await invoke("finish_window_folder").catch(() => {}); }
-  } else if (savedSimple) {
-    applySessionUi(savedSimple);
-    await restoreWindows(savedSimple, null);
   }
-  for (const item of files) await openRoutedDocument(item.path);
-  if (folders.length) await routePaths(folders.map(item => item.path));
-  if (startup.errors.length) void showOpenError(startup.errors.join("\n"));
-  for (const id of additional) {
+  for (const path of plan.files) await openRoutedDocument(path);
+  if (plan.otherFolders.length) await routePaths(plan.otherFolders);
+  if (plan.errors.length) void showOpenError(plan.errors.join("\n"));
+  for (const id of plan.otherWorkspaces) {
     const workspace = startupWorkspace(workspaceFile?.workspaces ?? [], id);
     if (workspace && workspace.id !== workspaceController.activeId()) await openWorkspaceWindow(workspace);
   }
 
   await listenScoped<string>("bugtext://switch-workspace", async ({ payload: id }) => {
-    if (closing !== null || movingTab || receivingTransfer || workspaceController.activeId() === id) return;
+    if (!activity.idle() || workspaceController.activeId() === id) return;
     const workspace = (await loadWorkspaces(workspacesIO(nativeWindowLabel))).file?.workspaces.find(item => item.id === id);
     if (workspace && await confirm(`Switch this window to “${workspace.name}”?`, { title: "Switch Workspace" })) {
       await switchWorkspace(workspace);
     }
   }).catch(() => {});
   await connectTabTransfer(listenScoped, offer =>
-    closing === null && !movingTab && !receivingTransfer && (!offer.compare || !!mainWindow().activeTabId) &&
+    activity.idle() && (!offer.compare || !!mainWindow().activeTabId) &&
     !(offer.path && findTabByPath(getState().windows, offer.path)) &&
     !views.get(offer.compare ? "sub" : "main")?.hasPdfOrganizer(),
     (offer, doc) => stageTransferredTab(offer.compare, doc)).catch(() => {});
   await listenScoped("bugtext://present-recovery", () => void presentRecovery()).catch(() => {});
-  sessionReady = true;
+  windowSession.ready();
   persistUiState();
   const presentsRecovery = await invoke<boolean>("window_ready", { kind: windowKind, active: currentSettings.fileOpenTarget === "active" }).catch(() => false);
   reportWindow();
   await drain();
-  for (const session of eligible) {
+  for (const session of plan.otherSessions) {
     try {
       const label = await invoke<string>("open_session_window", { id: session.id });
       const deadline = performance.now() + 8000;
@@ -5689,10 +5489,7 @@ async function boot(): Promise<void> {
       }
     } catch (error) { void showOpenError(error); }
   }
-  if (restoring && eligible.length) {
-    const mostRecent = [restoring, ...eligible].sort((a, b) => b.focusedAt - a.focusedAt)[0];
-    if (mostRecent === restoring) void invoke("workspace_focus", { label: nativeWindowLabel }).catch(() => {});
-  }
+  if (plan.focusAfterRestore) void invoke("workspace_focus", { label: nativeWindowLabel }).catch(() => {});
   renderAll();
   if (isMac && currentSettings.appIcon !== DEFAULT_APP_ICON && isPrimaryNativeWindow) {
     void invoke("set_dock_icon", { id: currentSettings.appIcon }).catch(() => {});
