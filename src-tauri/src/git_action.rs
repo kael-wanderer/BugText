@@ -305,6 +305,7 @@ pub async fn git_action(
     app: tauri::AppHandle,
     req: GitActionReq,
 ) -> Result<GitActionResult, GitError> {
+    crate::path_grants::check("git_action", &req.folder);
     if req.paths.iter().any(|p| !git_repo::valid_rel(p)) {
         return Err("outside".into());
     }

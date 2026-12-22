@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { open } from "@tauri-apps/plugin-dialog";
+export { pickFolder } from "./pickers";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 export type Entry = {
@@ -22,11 +22,6 @@ export async function listDir(path: string): Promise<Entry[]> {
     path: entry.path,
     isDir: entry.is_dir,
   }));
-}
-
-export async function pickFolder(): Promise<string | null> {
-  const directory = await open({ directory: true, multiple: false });
-  return typeof directory === "string" ? directory : null;
 }
 
 export function createFile(path: string): Promise<void> {

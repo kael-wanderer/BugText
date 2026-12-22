@@ -104,6 +104,7 @@ import {
   pickOpenPath,
   pickSavePath,
   writeFile,
+  writeSettingsFile,
 } from "./files";
 import {
   getSettingsFile,
@@ -123,6 +124,7 @@ import { windowTitle } from "./window-title";
 import { lineMatchRange } from "./line-match";
 import { openBinaryHistoryPanel, openHistoryPanel } from "./historyview";
 import { markdownOutline } from "./outline";
+import { knownPaths } from "./known-paths";
 import { recentLocation, rememberRecentLocation, addRecent, loadRecent, onRecentSaved, saveRecent } from "./recent";
 import { basename, breadcrumbsPath, joinPath, parentPath, relativePath } from "./paths";
 import { createFromTemplate } from "./templates/library";
@@ -783,7 +785,7 @@ function writeSettings(next: Settings): Promise<void> {
     const { contents } = await getSettingsFile(FRESH_SETTINGS_JSON);
     const previous = JSON.parse(contents);
     if (!previous || typeof previous !== "object" || Array.isArray(previous)) throw new Error("Settings must be a JSON object.");
-    await writeFile(settingsPath, JSON.stringify({ ...previous, ...next }, null, 2));
+    await writeSettingsFile("settings", JSON.stringify({ ...previous, ...next }, null, 2));
   }).then(() => { syncMcpEnabled(); broadcastSettingsChange("settings"); });
 }
 
@@ -2611,7 +2613,9 @@ async function doSave(saveAs = false): Promise<boolean> {
     }
     const previousPath = t.path;
     if (!saveAs && currentTab?.path === saveTarget) await keepReplacedFile(saveTarget, cleanText.get(t.id), text);
-    await writeFile(target, text);
+    if (target === settingsPath) await writeSettingsFile("settings", text);
+    else if (target === aiSettings.path) await writeSettingsFile("agent", text);
+    else await writeFile(target, text);
     if (saveAs && previousPath && dirOf(previousPath) !== dirOf(target) && isMarkdownFile(target)) {
       await offerImageCopy(previousPath, target, localImageLinks(text));
     }
@@ -4990,6 +4994,7 @@ async function openRoutedDocument(path: string): Promise<boolean> {
 }
 
 async function boot(): Promise<void> {
+  if (isPrimaryNativeWindow) await invoke("path_grants_seed", { paths: knownPaths() }).catch(() => {});
   await loadSettings();
   const drain = await connectWindowOpening(listenScoped, openRoutedDocument, error => { void showOpenError(error); })
     .catch(() => async () => {});

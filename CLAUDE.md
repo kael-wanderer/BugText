@@ -67,6 +67,8 @@ Rules that hold everywhere:
   release builds; check policy changes with `npm run tauri build -- --no-bundle`.
 - **Rust confines paths.** Commands that act inside the open folder canonicalize and
   check the path (symlinks included) before reading or writing, and write atomically.
+  A command that changes a file at a path the window sends also calls
+  `path_grants::check` (a test lists every command).
 - **Writes behind the user's back get a Recovery snapshot first**, and open tabs change
   through the editor (dirty state, one undo step), never by writing under them.
 - **API keys live in the OS keychain**, never in `agent.json` or logs. Connection

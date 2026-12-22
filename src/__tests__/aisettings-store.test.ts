@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({ invoke: vi.fn(), message: vi.fn(async () => {}
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ message: mocks.message }));
 vi.mock("../filesys", () => ({ getAISettingsFile: mocks.read }));
-vi.mock("../files", () => ({ writeFile: mocks.write }));
+vi.mock("../files", () => ({ writeSettingsFile: mocks.write }));
 import { DEFAULT_AI_SETTINGS_JSON, parseAISettings } from "../ai/aisettings";
 import { createAISettingsStore } from "../ai/aisettings-store";
 
@@ -33,7 +33,7 @@ describe("AI settings store", () => {
     expect(mocks.write).not.toHaveBeenCalled();
     store.write(store.current);
     await vi.waitFor(() => expect(saved).toHaveBeenCalledOnce());
-    expect(mocks.write).toHaveBeenCalledWith(PATH, JSON.stringify(store.current, null, 2));
+    expect(mocks.write).toHaveBeenCalledWith("agent", JSON.stringify(store.current, null, 2));
   });
 
   it("refuses to save before the file is loaded or when it is unreadable", async () => {

@@ -278,6 +278,9 @@ pub fn read_template(path: String) -> Result<String, String> {
 /// Creates an empty `Untitled template.md` (numbered) in the templates folder.
 #[tauri::command]
 pub fn create_template(app: tauri::AppHandle, custom: String) -> Result<String, String> {
+    if !custom.trim().is_empty() {
+        crate::path_grants::check("create_template", custom.trim());
+    }
     let dir = templates_dir(&app, &custom)?;
     if custom.trim().is_empty() {
         seed_templates_at(&dir)?;
@@ -293,11 +296,13 @@ pub fn create_from_template(
     stem: String,
     contents: String,
 ) -> Result<String, String> {
+    crate::path_grants::check("create_from_template", &folder);
     create_file_exclusive_at(&folder, &relative_dir, &stem, &contents)
 }
 
 #[tauri::command]
 pub fn append_note(folder: String, relative: String, text: String) -> Result<String, String> {
+    crate::path_grants::check("append_note", &folder);
     append_text_at(&folder, &relative, &text)
 }
 

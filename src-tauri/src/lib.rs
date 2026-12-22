@@ -29,6 +29,8 @@ mod mcp_clients;
 mod mcp_error;
 mod mcp_list;
 mod mcp_paths;
+mod path_grants;
+mod pickers;
 mod mcp_protocol;
 mod mcp_write;
 mod mcp_server;
@@ -182,6 +184,7 @@ pub fn run() {
             preview::respond(ctx.app_handle(), request)
         })
         .setup(|app| {
+            path_grants::init(&app.path().app_config_dir()?);
             window_router::set_initial_paths(app.handle(), std::env::args_os().skip(1)
                 .filter(|arg| !arg.to_string_lossy().starts_with('-')).map(std::path::PathBuf::from).collect());
             let m = menu::build(app.handle())?;
@@ -220,6 +223,9 @@ pub fn run() {
                     }
                 }
                 return;
+            }
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                path_grants::chosen(paths);
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window_router::is_ready(window.app_handle(), window.label()) {
@@ -320,6 +326,11 @@ pub fn run() {
             files::read_file,
             files::read_file_bytes,
             files::save_file,
+            files::write_settings_file,
+            path_grants::path_grants_seed,
+            pickers::pick_open,
+            pickers::pick_folder,
+            pickers::pick_save,
             files::write_file_atomic,
             files::save_bytes,
             files::same_file,

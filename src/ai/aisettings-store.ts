@@ -1,7 +1,7 @@
 /** `agent.json`: loading it (with the one-time key move to the keychain), saving it, and the settings in use. */
 import { invoke } from "@tauri-apps/api/core";
 import { message } from "@tauri-apps/plugin-dialog";
-import { writeFile } from "../files";
+import { writeSettingsFile } from "../files";
 import { getAISettingsFile } from "../filesys";
 import { BUILTIN_V1_IDS, DEFAULT_AI_SETTINGS_JSON, extractLegacyKeys, parseAISettings, tryParseAISettings, type AISettings } from "./aisettings";
 import { moveLegacySecret } from "./aisettings-secrets";
@@ -24,7 +24,7 @@ export function createAISettingsStore(deps: AISettingsStoreDeps) {
       phase,
       () => {
         if (!path) return;
-        void writeFile(path, JSON.stringify(next, null, 2))
+        void writeSettingsFile("agent", JSON.stringify(next, null, 2))
           .then(() => deps.saved())
           .catch(() => {});
       },
@@ -73,7 +73,7 @@ export function createAISettingsStore(deps: AISettingsStoreDeps) {
           }
         }
         if (stored.every(Boolean)) {
-          await writeFile(path, cleaned);
+          await writeSettingsFile("agent", cleaned);
           deps.saved();
           current = parseAISettings(cleaned, savedKeyIds);
         } else {
@@ -82,7 +82,7 @@ export function createAISettingsStore(deps: AISettingsStoreDeps) {
         }
       } else {
         if (cleaned !== file.contents) {
-          await writeFile(path, cleaned);
+          await writeSettingsFile("agent", cleaned);
           deps.saved();
         }
         current = parseAISettings(cleaned, savedKeyIds);
@@ -93,7 +93,7 @@ export function createAISettingsStore(deps: AISettingsStoreDeps) {
       if (parsed && canPersistMigration) {
         const source = JSON.parse(cleaned) as { version?: unknown };
         if (source.version !== 2) {
-          await writeFile(path, JSON.stringify(current, null, 2));
+          await writeSettingsFile("agent", JSON.stringify(current, null, 2));
           deps.saved();
         }
       }

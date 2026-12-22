@@ -260,16 +260,19 @@ pub fn copy_images_between(from_note: &str, to_note: &str, links: &[String]) -> 
 
 #[tauri::command]
 pub fn copy_note_images(from_note: String, to_note: String, links: Vec<String>) -> Result<CopiedImages, String> {
+    crate::path_grants::check("copy_note_images", &to_note);
     copy_images_between(&from_note, &to_note, &links)
 }
 
 #[tauri::command]
 pub fn save_note_image(note_path: String, folder: String, name_hint: String, bytes: Vec<u8>) -> Result<NoteImage, String> {
+    crate::path_grants::check("save_note_image", &note_path);
     save_image_at(&note_path, &folder, &name_hint, &bytes)
 }
 
 #[tauri::command]
 pub fn copy_note_image(note_path: String, folder: String, source: String) -> Result<NoteImage, String> {
+    crate::path_grants::check("copy_note_image", &note_path);
     copy_image_at(&note_path, &folder, &source)
 }
 

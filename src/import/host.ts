@@ -4,7 +4,7 @@
 
 import { pageHtml, type FetchedText } from "./charset";
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { pickFile } from "../pickers";
 import type { WorkspaceIndex } from "../ai/workspace-index";
 import { localToday } from "../lifecycle/model";
 import type { LinkIndex } from "../links/index";
@@ -38,14 +38,7 @@ export async function startImport(kind: ImportKind, host: ImportHost): Promise<v
     imagesFolder: host.imagesFolder,
     today: () => localToday(),
     notes: () => host.linkIndex.notes(),
-    pickFile: async (file) => {
-      const picked = await open({
-        multiple: false,
-        directory: false,
-        filters: [file === "word" ? { name: "Word", extensions: ["docx"] } : { name: "CSV", extensions: ["csv"] }],
-      });
-      return typeof picked === "string" ? picked : null;
-    },
+    pickFile: (file) => pickFile([file === "word" ? { name: "Word", extensions: ["docx"] } : { name: "CSV", extensions: ["csv"] }], "read"),
     fetchPage: async (address) => {
       const page = await invoke<FetchedText & { url: string; digest: string }>("import_fetch_page", { address });
       return { url: page.url, digest: page.digest, html: pageHtml(page) };

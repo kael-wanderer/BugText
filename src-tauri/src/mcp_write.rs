@@ -36,6 +36,7 @@ pub fn create_if_absent(path: &Path, contents: &[u8]) -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn mcp_write_note(path: String, contents: String, expected: String) -> Result<bool, String> {
+    crate::path_grants::check("mcp_write_note", &path);
     tauri::async_runtime::spawn_blocking(move || write_if_unchanged(Path::new(&path), contents.as_bytes(), expected.as_bytes()))
         .await
         .map_err(|_| "File write failed".to_string())?
@@ -43,6 +44,7 @@ pub async fn mcp_write_note(path: String, contents: String, expected: String) ->
 
 #[tauri::command]
 pub async fn mcp_create_note(path: String, contents: String) -> Result<bool, String> {
+    crate::path_grants::check("mcp_create_note", &path);
     tauri::async_runtime::spawn_blocking(move || create_if_absent(Path::new(&path), contents.as_bytes()))
         .await
         .map_err(|_| "File write failed".to_string())?

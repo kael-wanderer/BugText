@@ -458,6 +458,19 @@ pub fn get_settings(app: tauri::AppHandle, default: String) -> Result<SettingsFi
     })
 }
 
+#[derive(serde::Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum OwnFile { Settings, Agent }
+
+/// Saves settings.json or agent.json. The window names which one, never a path.
+#[tauri::command]
+pub fn write_settings_file(app: tauri::AppHandle, file: OwnFile, contents: String) -> Result<(), String> {
+    use tauri::Manager;
+    let dir = app.path().app_config_dir().map_err(|error| error.to_string())?;
+    let name = match file { OwnFile::Settings => "settings.json", OwnFile::Agent => "agent.json" };
+    write_atomic(&dir.join(name).to_string_lossy(), contents.as_bytes())
+}
+
 #[tauri::command]
 pub fn read_ai_actions(app: tauri::AppHandle) -> Result<Option<String>, String> {
     use tauri::Manager;
@@ -827,11 +840,13 @@ static TEMPORARY_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::Atom
 
 #[tauri::command]
 pub fn save_file(path: String, contents: String) -> Result<(), String> {
+    crate::path_grants::check("save_file", &path);
     write_atomic(&path, contents.as_bytes())
 }
 
 #[tauri::command]
 pub fn write_file_atomic(path: String, contents: String, folder: Option<String>, expected: Option<String>) -> Result<(), String> {
+    crate::path_grants::check("write_file_atomic", &path);
     if let Some(folder) = folder {
         let root = Path::new(&folder).canonicalize().map_err(|_| "Folder unavailable")?;
         let target = Path::new(&path).canonicalize().map_err(|_| "Note unavailable")?;
@@ -847,6 +862,7 @@ pub fn write_file_atomic(path: String, contents: String, folder: Option<String>,
 
 #[tauri::command]
 pub fn save_bytes(path: String, bytes: Vec<u8>) -> Result<(), String> {
+    crate::path_grants::check("save_bytes", &path);
     write_atomic(&path, &bytes)
 }
 
@@ -893,6 +909,7 @@ pub fn backup_file_at(path: &Path, timestamp_ms: u128) -> Result<PathBuf, String
 
 #[tauri::command]
 pub fn backup_file(path: String) -> Result<String, String> {
+    crate::path_grants::check("backup_file", &path);
     let timestamp_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| error.to_string())?
@@ -902,17 +919,26 @@ pub fn backup_file(path: String) -> Result<String, String> {
 
 #[tauri::command]
 pub fn create_file(path: String) -> Result<(), String> {
+    crate::path_grants::check("create_file", &path);
     create_file_at(&path)
 }
 
 #[tauri::command]
 pub fn create_dir(path: String) -> Result<(), String> {
+    crate::path_grants::check("create_dir", &path);
     create_dir_at(&path)
 }
 
 #[tauri::command]
 pub fn rename_path(from: String, to: String) -> Result<(), String> {
-    rename_at(&from, &to)
+    crate::path_grants::check_entry("rename_path", &from);
+    // A new name in the same folder needs nothing more; another folder does.
+    if Path::new(&from).parent() != Path::new(&to).parent() {
+        crate::path_grants::check_entry("rename_path", &to);
+    }
+    rename_at(&from, &to)?;
+    crate::path_grants::moved(&from, &to);
+    Ok(())
 }
 
 /// Runs blocking file work on the blocking pool so the window stays responsive.
@@ -926,6 +952,7 @@ async fn off_main<T: Send + 'static>(
 
 #[tauri::command]
 pub async fn delete_to_trash(path: String) -> Result<(), String> {
+    crate::path_grants::check_entry("delete_to_trash", &path);
     off_main(move || delete_to_trash_inner(&path)).await
 }
 fn delete_to_trash_inner(path: &str) -> Result<(), String> {
@@ -934,7 +961,11 @@ fn delete_to_trash_inner(path: &str) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn duplicate_path(path: String) -> Result<String, String> {
-    off_main(move || duplicate_path_inner(path)).await
+    crate::path_grants::check_entry("duplicate_path", &path);
+    let source = path.clone();
+    let copy = off_main(move || duplicate_path_inner(path)).await?;
+    crate::path_grants::copied(&source, &copy);
+    Ok(copy)
 }
 fn duplicate_path_inner(path: String) -> Result<String, String> {
     let source = Path::new(&path);
@@ -972,6 +1003,7 @@ fn duplicate_path_inner(path: String) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn copy_into_folder(source: String, destination_dir: String) -> Result<String, String> {
+    crate::path_grants::check("copy_into_folder", &destination_dir);
     off_main(move || copy_into_folder_inner(source, destination_dir)).await
 }
 fn copy_into_folder_inner(source: String, destination_dir: String) -> Result<String, String> {

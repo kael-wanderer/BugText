@@ -439,6 +439,7 @@ pub async fn import_copy_original(
     path: String,
     kind: String,
 ) -> Result<Original, String> {
+    crate::path_grants::check("import_copy_original", &folder);
     blocking(move || copy_original(&folder, &relative_dir, &images_folder, &path, &kind)).await
 }
 
@@ -449,6 +450,7 @@ pub async fn import_word(
     images_folder: String,
     path: String,
 ) -> Result<WordResult, String> {
+    crate::path_grants::check("import_word", &folder);
     blocking(move || word(&folder, &relative_dir, &images_folder, &path)).await
 }
 

@@ -70,6 +70,7 @@ fn run_pandoc(pandoc: &PathBuf, markdown: &str, args: &[String]) -> Result<(), S
 
 #[tauri::command]
 pub fn export_pdf(markdown: String, out: String) -> Result<(), String> {
+    crate::path_grants::check("export_pdf", &out);
     let pandoc = find_pandoc().ok_or(PANDOC_MISSING)?;
     let typst = find_typst().ok_or(TYPST_MISSING)?;
     let args = vec![
@@ -85,6 +86,7 @@ pub fn export_pdf(markdown: String, out: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn export_docx(markdown: String, out: String) -> Result<(), String> {
+    crate::path_grants::check("export_docx", &out);
     let pandoc = find_pandoc().ok_or(PANDOC_MISSING)?;
     let args = vec!["--from".into(), MD_FORMAT.into(), "-o".into(), out];
     run_pandoc(&pandoc, &markdown, &args)
@@ -109,6 +111,7 @@ pub fn export_pdf_html(
     meta: Option<ExportMeta>,
     citations: Option<crate::citations::CitationArgs>,
 ) -> Result<(), String> {
+    crate::path_grants::check("export_pdf_html", &out);
     let pandoc = find_pandoc().ok_or(PANDOC_MISSING)?;
     let typst = find_typst().ok_or(TYPST_MISSING)?;
     let media = std::env::temp_dir().join("bugtext-export-media");
@@ -149,6 +152,7 @@ pub fn export_docx_html(
     meta: Option<ExportMeta>,
     citations: Option<crate::citations::CitationArgs>,
 ) -> Result<(), String> {
+    crate::path_grants::check("export_docx_html", &out);
     let pandoc = find_pandoc().ok_or(PANDOC_MISSING)?;
     let media = std::env::temp_dir().join("bugtext-export-media");
     let mut args = resource_args(resource_dir);

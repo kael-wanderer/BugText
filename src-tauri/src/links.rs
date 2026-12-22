@@ -504,6 +504,7 @@ mod tests {
 
 #[tauri::command]
 pub fn create_link_note(folder: String, path: String) -> Result<(), String> {
+    crate::path_grants::check("create_link_note", &path);
     let root = Path::new(&folder)
         .canonicalize()
         .map_err(|_| "Folder unavailable")?;

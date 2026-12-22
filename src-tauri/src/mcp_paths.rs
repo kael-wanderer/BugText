@@ -45,7 +45,7 @@ fn normalize_absolute(path: &Path) -> Result<PathBuf, String> {
     Ok(out)
 }
 
-fn canonical_for_create(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn canonical_for_create(path: &Path) -> Result<PathBuf, String> {
     let mut ancestor = path;
     let mut tail = Vec::new();
     while !ancestor.exists() {

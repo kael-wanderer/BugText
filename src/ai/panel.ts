@@ -10,7 +10,7 @@ import { createConversationSwitcher } from "./conversation-switcher";
 import { renderActionBar } from "./action-bar";
 import type { RunnableAction } from "./actions";
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { pickFiles } from "../pickers";
 import type { AISettings, UseRow } from "./aisettings";
 import { streamChat } from "./client";
 import {
@@ -176,10 +176,8 @@ export function createAIPanel(
   const attach = button(
     "📎",
     () => {
-      void open({ multiple: true })
-        .then((paths) => {
-          if (paths) addAttachments(Array.isArray(paths) ? paths : [paths]);
-        })
+      void pickFiles()
+        .then((paths) => { if (paths.length) addAttachments(paths); })
         .catch(() => appendBubble("error", "Could not open the file picker."));
     },
     "ai-attach",

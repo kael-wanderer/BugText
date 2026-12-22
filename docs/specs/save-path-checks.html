@@ -46,7 +46,7 @@ svg .l{stroke:var(--muted);stroke-width:1.5;fill:none}
 </style>
 <main>
 <h1>Limit where BugText can save</h1>
-<p class="meta">Approved spec · 22 December 2026 · based on build 300 (<code>96e408d</code>) · nothing built yet</p>
+<p class="meta">Approved spec · 22 December 2026 · based on build 300 (<code>96e408d</code>) · step 1 in build 301</p>
 
 <div class="lead">
 <p><strong>Proposal:</strong> the Rust side keeps its own list of files and folders you have chosen. Every command that changes a file checks that list. A path that isn't on it brings up a macOS question, once, and nothing is written until you allow it.</p>
@@ -97,7 +97,7 @@ svg .l{stroke:var(--muted);stroke-width:1.5;fill:none}
 <tr><td>Rename or move an allowed file</td><td>The new path replaces the old one</td><td>Same as before</td></tr>
 </table></div>
 <p>Two extra places come with an allowed file: new images in the image folder set for a note and <code>.bugtext-pdf-backups</code> beside a PDF.</p>
-<p>BugText's own settings folder is always refused on these commands, even inside an allowed folder. Settings, recovery and chats are saved through their own commands, which take no path.</p>
+<p>BugText's own settings folder is always refused on these commands, even inside an allowed folder. The one exception is its <code>templates</code> folder, where your templates are by default. Settings, recovery and chats are saved through their own commands, which take no path.</p>
 <p>The list is a file in that settings folder, <code>path-grants.json</code>, written only by Rust. It holds up to 2,000 entries, dropping the least recently used. A dropped file that is opened again from Recents asks once.</p>
 
 <h2>Commands that get the check</h2>
@@ -106,7 +106,7 @@ svg .l{stroke:var(--muted);stroke-width:1.5;fill:none}
 <tr><td>Save</td><td><code>save_file</code> <code>save_bytes</code> <code>write_file_atomic</code> <code>backup_file</code></td><td>Any path. <code>write_file_atomic</code> checks a folder, but the window names the folder.</td></tr>
 <tr><td>Files panel</td><td><code>create_file</code> <code>create_dir</code> <code>rename_path</code> <code>delete_to_trash</code> <code>duplicate_path</code> <code>copy_into_folder</code></td><td>Any path</td></tr>
 <tr><td>Export</td><td><code>export_pdf</code> <code>export_docx</code> <code>export_pdf_html</code> <code>export_docx_html</code></td><td>Any output path</td></tr>
-<tr><td>Notes in a folder</td><td><code>create_from_template</code> <code>append_note</code> <code>create_link_note</code> <code>import_copy_original</code> <code>save_note_image</code> <code>copy_note_image</code> <code>copy_note_images</code></td><td>Kept inside a folder, but the window names the folder</td></tr>
+<tr><td>Notes in a folder</td><td><code>create_template</code> <code>create_from_template</code> <code>append_note</code> <code>create_link_note</code> <code>import_copy_original</code> <code>import_word</code> <code>save_note_image</code> <code>copy_note_image</code> <code>copy_note_images</code></td><td>Kept inside a folder, but the window names the folder</td></tr>
 <tr><td>Agents and Git</td><td><code>mcp_write_note</code> <code>mcp_create_note</code> <code>git_action</code></td><td>MCP is limited to folders and tabs the window reports. Git checks the repository.</td></tr>
 </table></div>
 <p>Agent writes never bring up the question. A path that is not on the list is refused with the message agents get today, "That path is outside the folders open in BugText."</p>
@@ -117,14 +117,15 @@ svg .l{stroke:var(--muted);stroke-width:1.5;fill:none}
 <li><strong>Open and Save panels move to Rust.</strong> New commands <code>pick_open</code>, <code>pick_folder</code> and <code>pick_save</code> show the panel and record the choice. The window loses <code>dialog:allow-open</code> and <code>dialog:allow-save</code>; it keeps plain messages.</li>
 <li><strong>Finder and drops are recorded in Rust.</strong> Finder already arrives there (<code>window_router::opened</code>). Tauri also reports drops to Rust; whether that comes before the window's own drop event must be confirmed first.</li>
 <li><strong>Restored windows add nothing.</strong> Session, Recents and Workspaces files are written by the window, so they cannot grant access. Their paths are already on the list from when you first opened them.</li>
-<li><strong>First launch after the update</strong> fills the list once from the existing session, Recents, Workspaces and recovery drafts, so you are not asked about files you already use.</li>
+<li><strong>First launch after the update</strong> fills the list once from the saved windows, Workspaces, settings and Recents, so you are not asked about files you already use. Recents are kept by the window, so it hands them over that one time, before any document opens. Rust refuses every later attempt.</li>
+<li><strong>Settings get their own command.</strong> <code>settings.json</code> and <code>agent.json</code> were saved through <code>save_file</code>. <code>write_settings_file</code> takes a name, not a path.</li>
 </ol>
 
 <h2>Order of work</h2>
 <p>Each step ships alone and leaves the app working.</p>
 <div class="scroll"><table>
 <tr><th>Step</th><th>Change</th><th>Done when</th></tr>
-<tr><td>1. Watch</td><td>Panels and drops in Rust, the list, and the check in every command. A miss is only logged on this Mac: action and path, no contents.</td><td>You have used it for about a week and every miss is explained</td></tr>
+<tr><td>1. Watch</td><td>Panels and drops in Rust, the list, and the check in every command. A miss is only logged on this Mac, in <code>path-grants-log.jsonl</code> in the settings folder: time, action and path, no contents.</td><td>You have used it for about a week and every miss is explained</td></tr>
 <tr><td>2. Ask</td><td>A miss brings up the question. Agents are refused.</td><td>The tests below pass, and a VM check</td></tr>
 <tr><td>3. Close</td><td>Remove the log and the window's dialog permission.</td><td>Release build checked, since permissions apply there</td></tr>
 </table></div>

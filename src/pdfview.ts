@@ -7,7 +7,8 @@ import type { Annotation } from "./pdf-annotations/model";
 import type { createAnnotationsPanel as createPanelType } from "./pdf-annotations/panel";
 import { copyQuote } from "./pdf-annotations/quote";
 
-import { confirm, open } from "@tauri-apps/plugin-dialog";
+import { confirm } from "@tauri-apps/plugin-dialog";
+import { pickFile } from "./pickers";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { pickExportPath, pickImagePath } from "./files";
 import {
@@ -2632,7 +2633,7 @@ export async function renderPdf(
         canvas.width = Math.ceil(scaled.width); canvas.height = Math.ceil(scaled.height); const context = canvas.getContext("2d");
         if (!context) return null; await page.render({ canvasContext: context, viewport: scaled, canvas }).promise; return canvas;
       },
-      pickInsert: async () => { const result = await open({ multiple: false, filters: [{ name: "PDF", extensions: ["pdf"] }] }); return typeof result === "string" ? result : null; },
+      pickInsert: () => pickFile([{ name: "PDF", extensions: ["pdf"] }], "read"),
       readInsert: async insertPath => {
         try {
           const stat = await invoke<{ size: number }>("file_stat", { path: insertPath });

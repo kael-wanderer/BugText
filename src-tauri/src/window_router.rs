@@ -251,6 +251,8 @@ impl RoutingState {
 }
 
 pub fn set_initial_paths(app: &AppHandle, paths: Vec<PathBuf>) {
+    // Named on the command line, so chosen; made absolute as the list needs.
+    crate::path_grants::chosen(&paths.iter().filter_map(|path| path.canonicalize().ok()).collect::<Vec<_>>());
     app.state::<WindowRouting>()
         .0
         .lock()
@@ -585,6 +587,8 @@ fn canonical(path: &str) -> Result<String, String> {
 }
 
 pub fn opened(app: &AppHandle, paths: Vec<PathBuf>) {
+    // From Finder or the Dock, not from a window: the only route here that counts as a choice.
+    crate::path_grants::chosen(&paths);
     let routing = app.state::<WindowRouting>();
     let main_exists = app.get_webview_window("main").is_some();
     {
