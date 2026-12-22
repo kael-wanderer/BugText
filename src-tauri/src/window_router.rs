@@ -52,6 +52,19 @@ impl Router {
         }
     }
 
+    /// The window's page is starting again: it has no tabs open and takes no opens until it
+    /// is ready. Opens it had not acknowledged stay queued, unless they may be what stopped it.
+    fn restart(&mut self, label: &str, keep_pending: bool) {
+        if let Some(window) = self.windows.get_mut(label) {
+            window.ready = false;
+            window.paths.clear();
+            window.opening.clear();
+            if !keep_pending {
+                window.pending.clear();
+            }
+        }
+    }
+
     /// Forgets a window and returns the opens it had not acknowledged yet.
     pub fn remove(&mut self, label: &str) -> Vec<String> {
         self.windows
@@ -182,6 +195,7 @@ impl Router {
 use std::{
     path::{Path, PathBuf},
     sync::Mutex,
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
@@ -196,6 +210,44 @@ struct RoutingState {
     deferred: Vec<PathBuf>,
     initial_events_delivered: bool,
     active: bool,
+    pages: HashMap<String, Page>,
+}
+
+/// The page running in a window. WebKit can stop it; Tauri then loads it again in the same window.
+struct Page {
+    session: String,
+    reloaded_at: Option<Instant>,
+}
+
+/// A page that stops again this soon after a reload may be stopped by one of its own documents.
+const RELOAD_LOOP: Duration = Duration::from_secs(60);
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct SessionHandoff {
+    id: String,
+    reloaded: bool,
+    repeated: bool,
+}
+
+impl RoutingState {
+    fn page_started(&mut self, label: &str, session: String) {
+        self.pages
+            .entry(label.into())
+            .and_modify(|page| page.session.clone_from(&session))
+            .or_insert(Page { session, reloaded_at: None });
+    }
+
+    /// The session of a page that already ran in this window, or None the first time.
+    fn page_restarted(&mut self, label: &str, now: Instant) -> Option<SessionHandoff> {
+        let page = self.pages.get_mut(label)?;
+        let repeated = page
+            .reloaded_at
+            .is_some_and(|last| now.duration_since(last) < RELOAD_LOOP);
+        page.reloaded_at = Some(now);
+        let id = page.session.clone();
+        self.router.restart(label, !repeated);
+        Some(SessionHandoff { id, reloaded: true, repeated })
+    }
 }
 
 pub fn set_initial_paths(app: &AppHandle, paths: Vec<PathBuf>) {
@@ -278,7 +330,7 @@ fn collect_launch(window: &WebviewWindow, seal: bool) -> Launch {
 }
 
 #[tauri::command]
-pub async fn window_start(window: WebviewWindow, kind: Kind) {
+pub async fn window_start(window: WebviewWindow, kind: Kind, session: String) {
     let label = window.label();
     if !document(label) {
         return;
@@ -288,6 +340,7 @@ pub async fn window_start(window: WebviewWindow, kind: Kind) {
         let routing = app.state::<WindowRouting>();
         let mut state = routing.0.lock().unwrap();
         state.router.register(label, kind);
+        state.page_started(label, session);
         if label == "main" {
             std::mem::take(&mut state.deferred)
         } else {
@@ -490,6 +543,7 @@ fn forget(app: &AppHandle, label: &str) -> Vec<String> {
     let (lost, presenter) = {
         let mut state = routing.0.lock().unwrap();
         let lost = state.router.remove(label);
+        state.pages.remove(label);
         (lost, state.router.elect_recovery_presenter().map(str::to_owned))
     };
     if let Some(presenter) = presenter {
@@ -644,8 +698,21 @@ pub async fn open_session_window(
 pub fn take_window_session(
     window: WebviewWindow,
     state: tauri::State<'_, SessionHandoffs>,
-) -> Option<String> {
-    state.0.lock().ok()?.remove(window.label())
+) -> Option<SessionHandoff> {
+    let label = window.label();
+    if let Some(id) = state.0.lock().ok()?.remove(label) {
+        return Some(SessionHandoff { id, reloaded: false, repeated: false });
+    }
+    let app = window.app_handle();
+    let restarted = app
+        .state::<WindowRouting>()
+        .0
+        .lock()
+        .ok()?
+        .page_restarted(label, Instant::now())?;
+    // A move the stopped page took part in cannot finish.
+    crate::tab_transfer::destroyed(app, label);
+    Some(restarted)
 }
 
 pub fn is_ready(app: &AppHandle, label: &str) -> bool {
@@ -781,6 +848,32 @@ mod tests {
         router.ack("reader", first.id, true);
         assert_eq!(router.next("reader").unwrap().path, "/two");
         assert_eq!(router.target("/one", true, Some("project")), Some("reader"));
+    }
+
+    #[test]
+    fn a_restarted_page_gets_its_session_and_gives_up_its_tabs() {
+        let mut state = RoutingState::default();
+        let start = Instant::now();
+        assert_eq!(state.page_restarted("reader", start), None);
+        state.router.register("reader", Kind::Simple);
+        state.page_started("reader", "s1".into());
+        state.router.ready("reader");
+        state.router.enqueue("reader", "/one".into());
+        let first = state.router.next("reader").unwrap();
+        state.router.ack("reader", first.id, true);
+        state.router.enqueue("reader", "/two".into());
+
+        let handoff = |repeated| Some(SessionHandoff { id: "s1".into(), reloaded: true, repeated });
+        assert_eq!(state.page_restarted("reader", start), handoff(false));
+        assert!(state.router.holder("/one").is_none());
+        assert!(state.router.ready_labels().is_empty());
+        state.router.ready("reader");
+        assert_eq!(state.router.next("reader").unwrap().path, "/two");
+
+        assert_eq!(state.page_restarted("reader", start + Duration::from_secs(10)), handoff(true));
+        state.router.ready("reader");
+        assert!(state.router.next("reader").is_none());
+        assert_eq!(state.page_restarted("reader", start + Duration::from_secs(90)), handoff(false));
     }
 
     #[test]

@@ -123,6 +123,9 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- A window whose page stops (macOS can end a web page's process) comes back with its documents and shows waiting drafts right away. Before, it came back without its tabs and its unsaved text was not mentioned until the next launch. If it stops again within a minute it starts empty, since one of the documents may be the cause. (BUG-065)
+- Typing in or saving a note no longer replaces its older unsaved draft while that draft still waits in Recovery, for example after a relaunch. Both are kept and listed. (BUG-067)
+- MCP: an edit no longer overwrites what another app wrote to an open note before BugText reloaded it. A tab without unsaved text takes the new file first and the edit is checked against it; if the tab has unsaved text too, the edit is refused with `conflict` and nothing is written. (BUG-066)
 - An edit from an MCP client could disappear when it arrived just as its note's tab moved to another window: it was written to the file, then overwritten by the next edit (a copy stayed in Version History). Edits now follow the tab as it changes windows, and one that arrives too late is refused so the client can retry.
 - A Simple window that could not close after its last tab moved away keeps saving its layout.
 - Native macOS Quit waits for pending recovery writes, including edits made immediately before quitting. A failed flush keeps the windows open.

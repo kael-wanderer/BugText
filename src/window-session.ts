@@ -37,6 +37,7 @@ export function createWindowSession(deps: WindowSessionDeps) {
     flush,
     started: (): boolean => phase !== "starting",
     ready(): void { phase = "ready"; },
+    id: (): string => id,
     /** Continues a saved session instead of starting a new one. */
     resume(savedId: string): void { id = savedId; },
     focused(): void { focusedAt = Date.now(); },

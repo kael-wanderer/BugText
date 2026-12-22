@@ -189,6 +189,7 @@ import {
   discardDraft,
   bringBackDiscarded,
   forgetStat,
+  adoptDraft,
   hasDiskChanged,
   manualBinarySnapshot,
   manualSnapshot,
@@ -261,7 +262,7 @@ import { createWindowSession } from "./window-session";
 import { mountSimpleWindow } from "./simple-window";
 import { withoutProjectCommands } from "./simple-commands";
 import { connectWindowOpening, routePaths, type Launch, type WindowKind } from "./window-opening";
-import { planStartup } from "./startup-plan";
+import { planStartup, type SessionHandoff } from "./startup-plan";
 import { hasDocuments, migrateWindowSession, readWindowSessions, sessionKind } from "./window-sessions";
 
 const workspaceIndex = createWorkspaceIndex(() => currentAISettings.context.exclude);
@@ -739,6 +740,10 @@ const mcpHandler = createMcpHandler({
   },
   snapshot: (path, text, label) => manualSnapshot(path, text, label, true),
   diskChanged: (path) => hasDiskChanged(path),
+  async reloadTab(id) {
+    const pane = getState().windows.find((item) => item.tabs.some((tab) => tab.id === id));
+    if (pane && !isTabDirty(pane.id, id)) await checkActiveForExternalChange(pane.id, id);
+  },
   refreshExplorer() {
     void refreshExpandedDirs().then(refreshFileList).catch(() => {});
   },
@@ -1339,8 +1344,8 @@ function setPendingDrafts(count: number): void {
 }
 document.getElementById("titlebar-recovery")?.addEventListener("click", () => openRecoveryReview());
 
-async function presentRecovery(): Promise<void> {
-  await restoreDrafts({ review: () => openRecoveryReview(), restoreAll: () => openRecoveryReview(true),
+async function presentRecovery(reloaded = false): Promise<void> {
+  await restoreDrafts({ reloaded, review: () => openRecoveryReview(), restoreAll: () => openRecoveryReview(true),
     onPending: setPendingDrafts, host: windowsHost.querySelector<HTMLElement>('.window[data-window-id="main"]')! });
 }
 
@@ -3029,6 +3034,7 @@ function openRecoveryReview(restoreAll = false): void {
 }
 
 function openDraft(draft: DraftRecord): void {
+  adoptDraft(draft.id);
   const preferredWindowId = getWindow(draft.windowId)
     ? draft.windowId
     : getState().activeWindowId;
@@ -5403,7 +5409,7 @@ async function boot(): Promise<void> {
     launch: seal => invoke<Launch>("window_launch", { seal }),
     takeFolder: () => invoke<string | null>("take_window_folder"),
     takeWorkspace: () => invoke<string | null>("take_window_workspace"),
-    takeSession: () => invoke<string | null>("take_window_session"),
+    takeSession: () => invoke<SessionHandoff | null>("take_window_session"),
     async migrateLegacy() {
       if (legacySession) await migrateWindowSession(legacySession);
       else if (firstCorruptLegacyWarning()) showToast("The previous window layout could not be read. Its original data was kept.");
@@ -5415,7 +5421,8 @@ async function boot(): Promise<void> {
   if (plan.sessionId) windowSession.resume(plan.sessionId);
   windowKind = plan.kind;
   document.body.dataset.windowKind = windowKind;
-  await invoke("window_start", { kind: windowKind }).catch(() => {});
+  if (plan.reload === "repeated") await invoke("workspace_release").catch(() => {});
+  await invoke("window_start", { kind: windowKind, session: windowSession.id() }).catch(() => {});
   if (windowKind === "simple") {
     simpleShell = mountSimpleWindow({
       newNote: newDoc, openFile: () => void doOpen(), openFolder: openFolderDialog,
@@ -5501,7 +5508,9 @@ async function boot(): Promise<void> {
       showToast(text, 15000, url ? { label: "Download", run: () => void openReleasePage(url) } : undefined);
     });
   }
-  if (presentsRecovery) await presentRecovery();
+  if (plan.reload === "repeated") showToast("This window stopped twice in a row, so its documents were left closed. Open them again from your recent files.", 15000);
+  else if (plan.reload) showToast("This window stopped working and was reloaded.", 9000);
+  if (presentsRecovery || plan.reload) await presentRecovery(plan.reload !== null);
   if (windowKind === "workspace") {
     await refreshPinnedMenu();
     await refreshGitAvailability();

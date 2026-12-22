@@ -22,6 +22,7 @@ export const MESSAGES = {
   tooLarge: "The note is larger than 1 MB.",
   snapshotFailed: "Could not save a recovery copy, so the note was not changed. Try again.",
   conflict: "The note changed while the edit was being applied, so it was not changed. Read it again.",
+  diskConflict: "Another app changed the file while the note has unsaved edits in BugText, so it was not changed. Ask the person to save or reload it in BugText first.",
   exists: "Already exists — use update_note.",
   eitherEditsOrText: "Pass either edits or text.",
 } as const;

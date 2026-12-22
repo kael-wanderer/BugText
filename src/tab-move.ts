@@ -2,7 +2,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { cleanText } from "./clean-text";
 import { fileLanguageInfo, isPdfFile } from "./document-kind";
-import { forgetStat, hasDiskChanged, readRecordedStat, restoreRecordedStat, writeDraftNow } from "./recovery";
+import { adoptDraft, forgetStat, hasDiskChanged, readRecordedStat, releaseDraft, restoreRecordedStat, writeDraftNow } from "./recovery";
+import { draftIdFor } from "./recovery-policy";
 import { saveQueued } from "./save-binding";
 import type { ViewMode } from "./state";
 import { getState, getWindow, patchWindow, setState } from "./store";
@@ -80,6 +81,7 @@ export function createTabMove(deps: TabMoveDeps) {
       simpleModes.delete(tabId);
       recoveredDraftIds.delete(tabId);
       if (live.path) forgetStat(live.path);
+      releaseDraft(draftIdFor(live.path, tabId));
       if (next) activateTab(windowId, next);
       else { view.renderPreview(""); renderAll(); }
       reportWindow();
@@ -106,6 +108,7 @@ export function createTabMove(deps: TabMoveDeps) {
       release?.();
       pauseWorkspace(false);
       if (keep) {
+        if (tab.dirty) adoptDraft(draftIdFor(tab.path, tab.id));
         deps.persist();
         views.get(windowId)?.focus();
         void views.get(windowId)?.restoreReadingPosition();

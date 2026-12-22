@@ -25,11 +25,33 @@ const lastSnapshotHashes = new Map<string, string>();
 
 export type DiscardedDraft = { file: string; name: string; path: string | null; updatedAt: number; discardedAt: number };
 
+// Drafts this page wrote or restored. Any other draft under the same id is older unsaved text
+// still waiting for a decision (after a relaunch or a reload), so it is never overwritten or cleared.
+const ownDrafts = new Set<string>();
+
+/** This page answers for the draft from now on: it was restored here, or moved in with its tab. */
+export function adoptDraft(id: string): void { ownDrafts.add(id); }
+
+/** The draft left with its tab. */
+export function releaseDraft(id: string): void { ownDrafts.delete(id); }
+
+async function writeOwnDraft(draft: DraftRecord): Promise<void> {
+  if (!ownDrafts.has(draft.id)) {
+    await invoke("recovery_set_aside_draft", { id: draft.id });
+    ownDrafts.add(draft.id);
+  }
+  await invoke("recovery_write_draft", { draft });
+}
+
 export async function discardDraft(id: string): Promise<string | null> {
   const timer = draftTimers.get(id);
   if (timer) clearTimeout(timer);
   draftTimers.delete(id);
-  return runSerialized(`draft:${id}`, () => invoke<string | null>("recovery_discard_draft", { id }));
+  return runSerialized(`draft:${id}`, async () => {
+    const file = await invoke<string | null>("recovery_discard_draft", { id });
+    ownDrafts.delete(id);
+    return file;
+  });
 }
 
 export function listDiscarded(): Promise<DiscardedDraft[]> {
@@ -53,7 +75,7 @@ export async function writeDraftNow(record: DraftInput): Promise<void> {
   const timer = draftTimers.get(id);
   if (timer) clearTimeout(timer);
   draftTimers.delete(id);
-  await runSerialized(`draft:${id}`, () => invoke("recovery_write_draft", { draft: { id, path: record.path, name: record.name, contents: record.contents, updatedAt: Date.now(), windowId: record.windowId } }));
+  await runSerialized(`draft:${id}`, () => writeOwnDraft({ id, path: record.path, name: record.name, contents: record.contents, updatedAt: Date.now(), windowId: record.windowId }));
   if (record.replacedDraftId && record.replacedDraftId !== id) {
     const previous = record.replacedDraftId;
     await runSerialized(`draft:${previous}`, () => invoke("recovery_clear_draft", { id: previous }));
@@ -83,7 +105,7 @@ export function scheduleDraft(record: {
         updatedAt: Date.now(),
         windowId: record.windowId,
       };
-      void runSerialized(`draft:${id}`, () => invoke("recovery_write_draft", { draft }))
+      void runSerialized(`draft:${id}`, () => writeOwnDraft(draft))
         .then(() => {
           // A restored draft is superseded once the tab's own draft holds newer text.
           if (record.replacedDraftId && record.replacedDraftId !== id) clearDraftById(record.replacedDraftId);
@@ -100,7 +122,10 @@ export function clearDraft(path: string | null, tabId: string): void {
     clearTimeout(existing);
     draftTimers.delete(id);
   }
-  clearDraftById(id);
+  void runSerialized(`draft:${id}`, async () => {
+    if (!ownDrafts.delete(id)) return;
+    await invoke("recovery_clear_draft", { id });
+  }).catch(() => {});
 }
 
 export async function restoreDrafts(deps: {
@@ -109,16 +134,24 @@ export async function restoreDrafts(deps: {
   host: HTMLElement;
   /** Recovered drafts still waiting for a decision; 0 once Restore all is chosen. Later keeps them pending. */
   onPending?: (count: number) => void;
+  /** The window's page stopped and started again while other windows went on. */
+  reloaded?: boolean;
 }): Promise<void> {
   let drafts: DraftRecord[];
   try { drafts = (await invoke<DraftRecord[]>("recovery_list_drafts")).filter(isRecoverableDraft); }
   catch { return; }
+  if (deps.reloaded) {
+    // A draft of a note open in another window is that window's unsaved text, not something lost here.
+    const elsewhere = await Promise.all(drafts.map(({ path }) =>
+      path ? invoke<boolean>("document_owned_elsewhere", { path }).catch(() => false) : false));
+    drafts = drafts.filter((_, index) => !elsewhere[index]);
+  }
   if (!drafts.length) return;
   deps.host.querySelector(".recovery-banner")?.remove();
   const banner = document.createElement("div");
   banner.className = "recovery-banner";
   const summary = document.createElement("span");
-  summary.textContent = `BugText recovered ${drafts.length} unsaved ${drafts.length === 1 ? "document" : "documents"} from your last session.`;
+  summary.textContent = `BugText recovered ${drafts.length} unsaved ${drafts.length === 1 ? "document" : "documents"} ${deps.reloaded ? "after this window reloaded" : "from your last session"}.`;
   const actions = document.createElement("span"); actions.className = "recovery-actions";
   const review = document.createElement("button"); review.type = "button"; review.textContent = "Review…";
   review.addEventListener("click", deps.review);

@@ -75,6 +75,26 @@ pub fn clear_draft_at(dir: &Path, id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Gives a waiting draft its own id, so a new draft of the same document does not replace it.
+pub fn set_aside_draft_at(dir: &Path, id: &str) -> Result<(), String> {
+    if !safe_id(id) {
+        return Err("invalid draft id".into());
+    }
+    let file = dir.join("drafts").join(format!("{id}.json"));
+    let text = match fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.to_string()),
+    };
+    // An unreadable file holds nothing to offer; the new draft may replace it.
+    let Ok(mut draft) = serde_json::from_str::<DraftRecord>(&text) else {
+        return Ok(());
+    };
+    draft.id = format!("{id}x{}", draft.updated_at.unsigned_abs());
+    write_draft_at(dir, &draft)?;
+    clear_draft_at(dir, id)
+}
+
 pub fn list_drafts_at(dir: &Path) -> Vec<DraftRecord> {
     let mut drafts = Vec::new();
     let Ok(entries) = fs::read_dir(dir.join("drafts")) else {
@@ -335,6 +355,11 @@ pub fn recovery_clear_draft(app: tauri::AppHandle, id: String) -> Result<(), Str
 }
 
 #[tauri::command]
+pub fn recovery_set_aside_draft(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    set_aside_draft_at(&recovery_dir(&app)?, &id)
+}
+
+#[tauri::command]
 pub fn recovery_list_drafts(app: tauri::AppHandle) -> Result<Vec<DraftRecord>, String> {
     Ok(list_drafts_at(&recovery_dir(&app)?))
 }
@@ -457,6 +482,23 @@ mod tests {
             updated_at: 1,
             window_id: "main".into(),
         }
+    }
+
+    #[test]
+    fn a_waiting_draft_survives_a_new_draft_of_the_same_document() {
+        let dir = std::env::temp_dir().join(format!("bugtext-aside-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        set_aside_draft_at(&dir, "f123").unwrap();
+        write_draft_at(&dir, &draft("f123")).unwrap();
+        set_aside_draft_at(&dir, "f123").unwrap();
+        let mut newer = draft("f123");
+        newer.contents = "typed later".into();
+        newer.updated_at = 2;
+        write_draft_at(&dir, &newer).unwrap();
+        let contents: Vec<_> = list_drafts_at(&dir).into_iter().map(|draft| (draft.id, draft.contents)).collect();
+        assert_eq!(contents, [("f123".to_string(), "typed later".to_string()), ("f123x1".into(), "work".into())]);
+        assert!(discard_draft_at(&dir, "f123x1").unwrap().is_some());
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -48,7 +48,7 @@ Every refusal carries a `code` next to the message, so an agent can act on it:
 | `out_of_range` | `from_line` is past the end of the note |
 | `edit_failed` | An `old` text was not found, or was found more than once |
 | `stale_revision` | The note changed since the agent read it |
-| `conflict` | The note changed while the edit was being applied; nothing was written |
+| `conflict` | The note changed while the edit was being applied, or another app changed the file while the note has unsaved text in BugText; nothing was written |
 | `exists` | `create_note` found something at that path already |
 | `snapshot_failed` | The recovery copy could not be saved, so nothing was changed |
 | `timeout`, `unknown_outcome` | BugText did not answer, or the connection broke after the request was sent |
@@ -61,6 +61,7 @@ After `timeout` or `unknown_outcome`, a change may or may not have been made. Re
 
 - Agents reach notes in open folders and loose notes open in Simple. A Workspace tab outside the project's roots stays outside that project's automation scope. `list_files` reports eligible open tabs and folders. `search` covers the open folders. `get_selection` reads an eligible focused tab.
 - An agent never writes underneath an open tab. It edits through the tab, as one undo step, then saves, and BugText shows a notice. Before an agent's edit, open or closed, BugText takes a snapshot you can restore from version history. If that snapshot cannot be saved, the edit is refused and the note stays as it was.
+- An agent's edit does not replace what another app wrote. If the file of an open note changed on disk, BugText takes the new text into the tab first. If the tab has unsaved text as well, the edit is refused until you save or reload the note.
 - Changes made by an agent are listed in the [Review queue](../reading/review-queue.md).
 - **Remove** unregisters a client; turning off **Allow agents to connect** stops all of them.
 

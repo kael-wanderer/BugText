@@ -71,6 +71,13 @@ destroyed during the wait stops counting. A failed write or a timeout cancels th
 attempt so the user can retry. Opens queued for a window that closes before
 acknowledging them are reported as failures. Simple windows load AI settings
 shortly after their first document appears.
+When WebKit stops a window's page, Tauri loads it again in the same window. The router
+remembers the session each page runs (`Page`), so `take_window_session` returns it on a
+restart, after clearing the old page's tabs and unfinished moves; the window comes back
+with its documents and shows its waiting drafts. A second stop within 60 seconds starts
+the window empty, because one of its documents may be the cause.
+A draft's id comes from its file path, so a page overwrites or clears only drafts it owns
+(`ownDrafts` in `recovery.ts`); a waiting one is set aside under its own id first.
 The native window registry elects one ready document window to present recovery
 and hands presentation to a surviving document window when the owner closes.
 In the frontend, `startup-plan.ts` decides what a new window shows (explicit files and

@@ -30,6 +30,7 @@ function fixture(options: {
     createDiskNew: vi.fn(async () => true),
     snapshot: vi.fn(async (_path, _text, label) => { calls.push(`snapshot:${label}`); }),
     diskChanged: vi.fn(async () => options.diskChanged ?? false),
+    reloadTab: vi.fn(async () => {}),
     refreshExplorer: vi.fn(),
     searchIndex: vi.fn(async () => [
       { path, snippet: "hit", score: 4 },
@@ -113,17 +114,6 @@ describe("MCP webview handler", () => {
     expect(await f.handler.handle(request("update_note", { path, edits: [{ old: "three", new: "four" }] }))).toMatchObject({
       ok: true, result: { snapshot: false },
     });
-  });
-
-  it("snapshots disk changes before the open-tab snapshot and save", async () => {
-    const f = fixture({ text: "tab text", dirty: true, disk: "disk version", diskChanged: true });
-    await f.handler.handle(request("update_note", { path, edits: [{ old: "tab", new: "live" }] }));
-    expect(f.calls).toEqual([
-      "snapshot:Before Claude Code edit (disk version)",
-      "snapshot:Before Claude Code edit",
-      "apply",
-      "save",
-    ]);
   });
 
   it("queues updates to the same path in order", async () => {

@@ -44,6 +44,10 @@ Press <kbd>⌘</kbd> <kbd>K</kbd> and choose **Show Version History**. See [Hist
 
 Open it again and click **Review** on the recovery strip, or choose **File** ▸ **Recover Unsaved Documents…**.
 
+### A window reloaded by itself
+
+macOS can stop the part of BugText that shows a window. BugText starts it again with the same documents. If there was unsaved text, the recovery strip appears: click **Review**. If the window stops again within a minute it comes back empty, because one of the documents may be the cause; open them again one at a time from your recent files.
+
 ### A large folder feels slow
 
 Turn on **Large folders** in Settings ▸ General ▸ Performance. **Workspace: Show Performance Diagnostics** in <kbd>⌘</kbd> <kbd>K</kbd> shows what is taking time.

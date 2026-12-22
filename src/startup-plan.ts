@@ -7,6 +7,9 @@ import type { Workspace, loadWorkspaces } from "./workspaces/store";
 
 type WorkspaceFile = Awaited<ReturnType<typeof loadWorkspaces>>["file"];
 
+/** The saved session a window should show, and whether its page is starting again after it stopped. */
+export type SessionHandoff = { id: string; reloaded: boolean; repeated: boolean };
+
 export type StartupPlan = {
   kind: WindowKind;
   /** The saved session this window continues, if any. */
@@ -25,6 +28,8 @@ export type StartupPlan = {
   otherSessions: WindowSession[];
   /** This window was the last one used, so it comes back to the front after the others open. */
   focusAfterRestore: boolean;
+  /** Set when the page stopped and started again; `repeated` leaves the documents closed, as one may be the cause. */
+  reload: "restored" | "repeated" | null;
 };
 
 type StartupDeps = {
@@ -34,7 +39,7 @@ type StartupDeps = {
   launch(seal: boolean): Promise<Launch>;
   takeFolder(): Promise<string | null>;
   takeWorkspace(): Promise<string | null>;
-  takeSession(): Promise<string | null>;
+  takeSession(): Promise<SessionHandoff | null>;
   migrateLegacy(): Promise<void>;
   readSessions(): Promise<WindowSession[]>;
   readWorkspaces(): Promise<WorkspaceFile>;
@@ -61,11 +66,12 @@ export async function planStartup(deps: StartupDeps): Promise<StartupPlan> {
 
   const settings = deps.settings();
   const eligible = !explicit && !handoff && primary ? eligibleSessions(sessions, settings) : [];
-  const restoring = handoff ? sessions.find(session => session.id === handoff) : eligible.shift();
+  const restoring = !handoff ? eligible.shift()
+    : handoff.repeated ? undefined : sessions.find(session => session.id === handoff.id);
   const files = launched.items.filter(item => !item.folder).map(item => item.path);
   const folders = launched.items.filter(item => item.folder).map(item => item.path);
   const folder = pendingFolder ?? (!files.length ? folders.shift() : undefined);
-  const reopenNamed = !explicit && primary && settings.restoreSession && settings.reopenWorkspaceWindows;
+  const reopenNamed = !explicit && !handoff && primary && settings.restoreSession && settings.reopenWorkspaceWindows;
   const workspaceFile = restoring?.kind === "workspace" || pendingWorkspace || folder || reopenNamed ? await deps.readWorkspaces() : null;
 
   const restoredNamed = new Set([restoring, ...eligible].map(session => session?.kind === "workspace" ? session.ui.activeWorkspaceId : null));
@@ -94,5 +100,6 @@ export async function planStartup(deps: StartupDeps): Promise<StartupPlan> {
     otherWorkspaces: named,
     otherSessions: eligible,
     focusAfterRestore: !!restoring && eligible.length > 0 && eligible.every(session => session.focusedAt <= restoring.focusedAt),
+    reload: !handoff?.reloaded ? null : handoff.repeated ? "repeated" : "restored",
   };
 }

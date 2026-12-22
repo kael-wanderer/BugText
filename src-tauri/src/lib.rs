@@ -360,6 +360,7 @@ pub fn run() {
             files::recipe_runs_write,
             recovery::recovery_write_draft,
             recovery::recovery_clear_draft,
+            recovery::recovery_set_aside_draft,
             recovery::recovery_list_drafts,
             recovery::recovery_discard_draft,
             recovery::recovery_list_discarded,

@@ -22,6 +22,7 @@ function fixture(options: { open?: boolean; text?: string; disk?: string } = {})
     createDiskNew: vi.fn(async () => true),
     snapshot: vi.fn(async () => {}),
     diskChanged: vi.fn(async () => false),
+    reloadTab: vi.fn(async () => {}),
     refreshExplorer: vi.fn(),
     searchIndex: vi.fn(async () => []),
     activeSelection: vi.fn(() => null),
@@ -47,6 +48,55 @@ describe("MCP write conflicts", () => {
     expect(f.deps.applyChanges).not.toHaveBeenCalled();
     expect(f.deps.saveTab).not.toHaveBeenCalled();
     expect(f.getText()).toBe("before, typed");
+  });
+
+  it("refuses an edit when the disk and the tab both changed, writing nothing", async () => {
+    const f = fixture({ text: "unsaved", disk: "from another app" });
+    vi.mocked(f.deps.diskChanged).mockResolvedValue(true);
+    const result = await f.handler.handle(request("update_note", { path, edits: [{ old: "unsaved", new: "agent" }] }));
+    expect(result).toMatchObject({ ok: false, code: "conflict", error: expect.stringContaining("unsaved") });
+    expect(f.deps.reloadTab).not.toHaveBeenCalled();
+    expect(f.deps.applyChanges).not.toHaveBeenCalled();
+    expect(f.deps.saveTab).not.toHaveBeenCalled();
+  });
+
+  function staleCleanTab() {
+    const f = fixture({ text: "old line" });
+    vi.mocked(f.deps.findOpenTab).mockReturnValue({ id: "tab-1", dirty: false, kind: "text" });
+    vi.mocked(f.deps.diskChanged).mockResolvedValueOnce(true);
+    vi.mocked(f.deps.reloadTab).mockImplementation(async () => { f.setText("old line\nfrom another app"); });
+    return f;
+  }
+
+  it("reloads a clean tab first, so an edit keeps what another app wrote", async () => {
+    const f = staleCleanTab();
+    const result = await f.handler.handle(request("update_note", { path, edits: [{ old: "old line", new: "agent line" }] }));
+    expect(result).toMatchObject({ ok: true });
+    expect(f.getText()).toBe("agent line\nfrom another app");
+    expect(f.deps.snapshot).toHaveBeenCalledWith(path, "old line\nfrom another app", expect.any(String));
+  });
+
+  it("refuses a whole-note edit made from the text before the reload", async () => {
+    const f = staleCleanTab();
+    const result = await f.handler.handle(request("update_note", { path, text: "agent", revision: hashText("old line") }));
+    expect(result).toMatchObject({ ok: false, code: "stale_revision" });
+    expect(f.deps.saveTab).not.toHaveBeenCalled();
+  });
+
+  it("refuses an edit when the reload did not take", async () => {
+    const f = staleCleanTab();
+    vi.mocked(f.deps.diskChanged).mockResolvedValue(true);
+    const result = await f.handler.handle(request("update_note", { path, edits: [{ old: "old line", new: "agent" }] }));
+    expect(result).toMatchObject({ ok: false, code: "conflict" });
+    expect(f.deps.applyChanges).not.toHaveBeenCalled();
+  });
+
+  it("refuses an edit when another app writes the file during the snapshot", async () => {
+    const f = fixture({ text: "before" });
+    vi.mocked(f.deps.snapshot).mockImplementationOnce(async () => { vi.mocked(f.deps.diskChanged).mockResolvedValue(true); });
+    const result = await f.handler.handle(request("update_note", { path, edits: [{ old: "before", new: "after" }] }));
+    expect(result).toMatchObject({ ok: false, code: "conflict" });
+    expect(f.deps.saveTab).not.toHaveBeenCalled();
   });
 
   it("refuses a closed-note edit when the note is opened during the snapshot", async () => {

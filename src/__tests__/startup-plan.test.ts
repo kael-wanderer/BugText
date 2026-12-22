@@ -17,7 +17,7 @@ const dir = (path: string) => ({ path, folder: true });
 
 function plan(options: {
   items?: Launch["items"]; late?: Launch["items"]; sessions?: WindowSession[]; workspaces?: Workspace[]; reopen?: string[];
-  primary?: boolean; settings?: typeof all; folder?: string; workspace?: string; handoff?: string; errors?: string[];
+  primary?: boolean; settings?: typeof all; folder?: string; workspace?: string; handoff?: string; reload?: "first" | "repeated"; errors?: string[];
   readSessions?: () => Promise<WindowSession[]>; warn?: (message: string) => void;
 } = {}) {
   const items = options.items ?? [];
@@ -27,7 +27,8 @@ function plan(options: {
     launch: async seal => ({ items: seal ? [...items, ...(options.late ?? [])] : items, errors: options.errors ?? [] }),
     takeFolder: async () => options.folder ?? null,
     takeWorkspace: async () => options.workspace ?? null,
-    takeSession: async () => options.handoff ?? null,
+    takeSession: async () => options.handoff
+      ? { id: options.handoff, reloaded: !!options.reload, repeated: options.reload === "repeated" } : null,
     migrateLegacy: async () => {},
     readSessions: options.readSessions ?? (async () => options.sessions ?? []),
     readWorkspaces: async () => ({ version: 1, workspaces: options.workspaces ?? [], reopen: options.reopen ?? [] }) as never,
@@ -90,5 +91,22 @@ describe("startup plan", () => {
     const result = await plan({ readSessions: async () => { throw new Error("disk"); }, warn });
     expect(result.start.kind).toBe("empty");
     expect(warn).toHaveBeenCalledWith("Window layouts could not be read.");
+  });
+
+  it("gives a reloaded first window its own session back and opens no other window", async () => {
+    const sessions = [session("w", "workspace", 9), session("s", "simple", 5)];
+    const result = await plan({ handoff: "s", reload: "first", sessions, reopen: ["n"], workspaces: [named("n", "/n", 1)] });
+    expect(result).toMatchObject({ kind: "simple", sessionId: "s", start: { kind: "layout" }, reload: "restored" });
+    expect(result.otherSessions).toEqual([]);
+    expect(result.otherWorkspaces).toEqual([]);
+  });
+
+  it("starts empty when the window stops again right after a reload, and leaves the saved session alone", async () => {
+    const result = await plan({ handoff: "s", reload: "repeated", sessions: [session("s", "simple", 5)], reopen: ["n"], workspaces: [named("n", "/n", 1)] });
+    expect(result).toMatchObject({ kind: "simple", sessionId: null, start: { kind: "empty" }, reload: "repeated", otherSessions: [], otherWorkspaces: [] });
+  });
+
+  it("does not call a session handed to a new window a reload", async () => {
+    expect((await plan({ primary: false, handoff: "s", sessions: [session("s", "simple", 5)] })).reload).toBeNull();
   });
 });

@@ -666,3 +666,43 @@ Copy this template for each new bug:
 - **Cause:** requests were routed by the tabs each window last reported, which lags behind a move. The old window no longer had the tab, took the note as closed and wrote the file under the new window's editor. The next edit was applied to that editor's older text and overwrote the file.
 - **Fix:** `route` in `mcp_server.rs` follows the native ownership record, which changes hands in one step during a move. A window that is sent a request for an open tab it no longer has answers `conflict` instead of writing the file (`mcp/handler.ts`).
 - **Status:** fixed (unreleased). In the VM: 3 rounds, about 26 moves, 1,215 accepted edits, none lost.
+
+### BUG-065 — A window comes back empty after its page stops
+
+- **Feature / test case:** window sessions, Recovery
+- **Severity:** Major
+- **Environment:** builds 296 and 297, macOS 27.2.1 VM
+- **Steps to reproduce:**
+  1. Open a note, type without saving, wait 2 s.
+  2. End the window's web content process (`kill -9` on `com.apple.WebKit.WebContent`).
+- **Expected:** The window returns with its tabs and says there is an unsaved draft.
+- **Actual:** An empty window. The draft was safe but not mentioned until the next launch.
+- **Cause:** Tauri reloads the page, but the page's session is handed over only once, and the router still listed the stopped page's tabs (so files looked already open) and its role as the window that presents drafts.
+- **Fix:** the router remembers the session of each window's page and returns it on a restart, after clearing the old tabs and unfinished moves (`page_restarted` in `window_router.rs`). `startup-plan.ts` restores only that session. A second stop within 60 s starts the window empty to avoid a loop.
+- **Status:** fixed (unreleased). Checked in a macOS 27.2.1 VM.
+
+### BUG-066 — MCP edit overwrites a change made by another app
+
+- **Feature / test case:** MCP `update_note` on an open note
+- **Severity:** Major
+- **Environment:** build 297 and earlier (found by reading the code while fixing BUG-064)
+- **Steps to reproduce:**
+  1. Open a note in BugText and leave BugText in the background.
+  2. Change the file in another app, then send an `update_note` edit for it.
+- **Expected:** The other app's text is kept.
+- **Actual:** The edit was applied to the tab's older text and saved over the file. Recovery held the other version.
+- **Fix:** a tab without unsaved text is reloaded from disk before the edit is checked; if the tab has unsaved text the edit is refused with `conflict`. The disk is checked again after the recovery copy is saved (`mcp/handler.ts`).
+- **Status:** fixed (unreleased). Checked in a macOS 27.2.1 VM.
+
+### BUG-067 — A waiting draft is replaced by new typing in the same note
+
+- **Feature / test case:** Recovery, found in the VM check of BUG-065
+- **Severity:** Major
+- **Environment:** build 297 and earlier
+- **Steps to reproduce:**
+  1. Leave unsaved text in a note and relaunch, so the recovery strip shows the draft.
+  2. Without clicking Review, open the note, type and wait 2 s (or save it).
+- **Expected:** The older draft can still be reviewed.
+- **Actual:** It was gone; the new draft was stored under the same id (from the file path), and saving cleared that id.
+- **Fix:** a page overwrites or clears only drafts it wrote, restored or received with a moved tab (`ownDrafts` in `recovery.ts`). Any other draft under the id gets an id of its own first (`set_aside_draft_at` in `recovery.rs`).
+- **Status:** fixed (unreleased). Checked in a macOS 27.2.1 VM.

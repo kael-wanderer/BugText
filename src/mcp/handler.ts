@@ -9,6 +9,7 @@ const outside = () => failure("outside_folder", MESSAGES.outside);
 const extension = () => failure("extension", MESSAGES.extension);
 const tooLarge = () => failure("too_large", MESSAGES.tooLarge);
 const conflict = () => failure("conflict", MESSAGES.conflict);
+const diskConflict = () => failure("conflict", MESSAGES.diskConflict);
 
 export type McpRequest = {
   requestId: string;
@@ -29,6 +30,8 @@ export type HandlerDeps = {
   createDiskNew(path: string, text: string): Promise<boolean>;
   snapshot(path: string, text: string, label: string): Promise<void>;
   diskChanged(path: string): Promise<boolean>;
+  /** Takes the file's current text into a tab without unsaved edits; does nothing to one that has some. */
+  reloadTab(id: string): Promise<void>;
   refreshExplorer(): void;
   /** `folder` limits results to notes inside it, before the top `k` are taken. */
   searchIndex(q: string, k: number, folder?: string): Promise<{ path: string; snippet: string; score: number }[]>;
@@ -116,12 +119,21 @@ export function createMcpHandler(deps: HandlerDeps): {
     if (hasEdits === hasText) return failure("invalid_args", MESSAGES.eitherEditsOrText);
     if (typeof path !== "string" || !isTextPath(path)) return extension();
     const tabPath = typeof req.args?.tabPath === "string" ? req.args.tabPath : path;
-    const tab = deps.findOpenTab(tabPath);
+    let tab = deps.findOpenTab(tabPath);
     // The native side sent this here because the tab was open here. It has moved or closed
     // since, and may be open in another window: writing the file would bypass that editor.
     if (!tab && typeof req.args?.tabPath === "string") return conflict();
     const operationPath = tab ? tabPath : path;
     if (tab?.kind === "other") return extension();
+    // Another app wrote the file since the tab read it. Saving the tab would drop that text,
+    // so a tab without edits takes it first; with edits on both sides only the owner can choose.
+    if (tab && (await deps.diskChanged(operationPath))) {
+      if (deps.findOpenTab(tabPath)?.dirty) return diskConflict();
+      await deps.reloadTab(tab.id);
+      tab = deps.findOpenTab(tabPath);
+      if (!tab) return conflict();
+      if (await deps.diskChanged(operationPath)) return tab.dirty ? diskConflict() : conflict();
+    }
     const before = tab ? deps.getText(tab.id) : await deps.readDisk(path);
     if (byteLength(before) > MAX_BYTES) return tooLarge();
 
@@ -157,19 +169,15 @@ export function createMcpHandler(deps: HandlerDeps): {
       return success({ revision: hashText(next), saved: true, snapshot });
     }
 
-    if (await deps.diskChanged(operationPath)) {
-      const diskText = await deps.readDisk(operationPath);
-      const refused = await requireSnapshot(operationPath, diskText, `Before ${req.client} edit (disk version)`);
-      if (refused) return refused;
-      snapshot = true;
-    }
     if (throttle.due(operationPath, req.client, tab.dirty)) {
       const refused = await requireSnapshot(operationPath, before, `Before ${req.client} edit`);
       if (refused) return refused;
       throttle.record(operationPath, req.client);
       snapshot = true;
     }
-    // The owner may have typed, or closed the tab, while the snapshots were saved.
+    // Another app may have written the file, or the owner typed or closed the tab, while
+    // the snapshot was saved.
+    if (await deps.diskChanged(operationPath)) return conflict();
     if (deps.findOpenTab(tabPath)?.id !== tab.id || deps.getText(tab.id) !== before) return conflict();
     deps.applyChanges(tab.id, changes);
     await deps.saveTab(tab.id);
