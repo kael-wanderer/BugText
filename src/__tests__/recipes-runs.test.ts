@@ -34,3 +34,18 @@ describe("recipe runs", () => {
     expect(JSON.parse(text).version).toBe(1);
   });
 });
+
+describe("recipe runs file size", () => {
+  it("drops the oldest records when the file would pass its limit, and keeps the new one", async () => {
+    const big = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`é${i}.md`, "x".repeat(64)]));
+    let text = JSON.stringify({ version: 1, runs: {
+      newer: { at: "2026-11-02", output: null, sources: big(20) },
+      oldest: { at: "2026-11-01", output: null, sources: big(20) },
+    } });
+    const io = { read: async () => text, write: async (next: string) => { text = next; } };
+    const limit = new TextEncoder().encode(text).length + 50;
+    await recordRun(io, "mine", { at: "2026-11-03", output: null, sources: big(20) }, limit);
+    expect(Object.keys(parseRuns(text)).sort()).toEqual(["mine", "newer"]);
+    expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(limit);
+  });
+});

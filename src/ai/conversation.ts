@@ -23,8 +23,9 @@ export function escapeAttribute(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
+/** Escapes every closing form of `tag` a model could read as the end of the block. */
 export function sealBlockContent(tag: string, content: string): string {
-  return content.split(`</${tag}>`).join(`&lt;/${tag}>`);
+  return content.replace(new RegExp(`<(?=\\s*/\\s*${tag}\\s*>)`, "gi"), "&lt;");
 }
 
 export function buildMessages(options: {

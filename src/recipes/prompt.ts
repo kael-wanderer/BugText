@@ -18,7 +18,7 @@ export function recipeMessages(args: {
   const blocks: ContextBlock[] = args.sources.map(source => ({
     prefix: `<context source="${escapeAttribute(source.label)}">\n`,
     // Neither a closing nor an opening tag inside the text can end or forge a block.
-    content: sealBlockContent("context", source.text).split("<context").join("&lt;context"),
+    content: sealBlockContent("context", source.text).replace(/<(?=\s*context)/gi, "&lt;"),
     suffix: "\n</context>",
   }));
   const files: ContextSent["files"] = [];

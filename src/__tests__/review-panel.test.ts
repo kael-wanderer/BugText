@@ -6,7 +6,7 @@ import type { ReviewItem, ReviewSnapshot } from "../review/types";
 const item = (path: string, state: ReviewItem["state"] = "changed"): ReviewItem => ({
   path, state, digest: "d", changedAt: 0, route: "outside", reviewedAt: 0, baseline: false, hasText: true, added: 2, removed: 1,
 });
-const snap = (items: ReviewItem[]): ReviewSnapshot => ({ folder: "/r", tracked: 9, startedAt: 0, items });
+const snap = (items: ReviewItem[]): ReviewSnapshot => ({ folder: "/r", tracked: 9, startedAt: 0, seq: 1, items });
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 function setup(over: Partial<ReviewPanelDeps> = {}) {

@@ -122,24 +122,27 @@ and on disk under `<app config dir>/review/<folder-id>/` (`index.json`, plus
 index when a folder is set. Every full workspace refresh passes the folder's file list
 (skipped while the list still belongs to another folder) and its context-excluded notes
 to `review_scan` without awaiting it; a record is removed only when its note is gone
-from disk, no longer tracked, or excluded, never because a list omitted it; Rust stats
+from disk (checked twice, 100 ms apart, since some apps save by deleting and writing again), no
+longer tracked, or excluded, never because a list omitted it; an empty first list of a folder
+that holds notes is not taken as the baseline; Rust stats
 each tracked file, hashes only those whose size or modification time changed, and reads
 and hashes with no lock held. `write_atomic_at` (and `create_file_at`, template and link
 note creation) call a hook before and after the write, so a write BugText makes itself
 counts as the owner's: the reviewed version moves only if the note was Reviewed before
 the save, and a change on disk that no scan has seen yet is recorded first. The hook
-swallows every error and never blocks a save; the store writes its own files with
+covers every open folder that holds the file (folders can be nested), swallows every error and never blocks a save; the store writes its own files with
 `write_atomic_raw` so it never re-enters the hook. A coding CLI run's summary card compares
 before/after `FolderScan` values (`ai/run-summary.ts`: `state`, `failed`, `listed`,
 `complete`); `diffScans` leaves out files either scan could not check and returns nothing
 when a listing failed, and the card then says the list may be incomplete. Deleted files are
 listed; changed files `isReviewTracked` rejects (such as `.txt`) are marked "not in review
 queue". Its link to the unfiltered queue says "Open review queue". MCP saves and coding CLI runs leave a
-route hint (`review_expect`, kept 60 s) so their writes are labelled MCP or AI panel
+route hint (`review_expect`, kept 60 s, taken back with `review_unexpect` when an MCP write fails) so their writes are labelled MCP or AI panel
 run instead of owner; scans pause while a CLI run is active (at most 15 minutes). Line
 counts are computed outside the lock with a 50 ms diff deadline; the hook stays idle
 until a folder's first scan has baselined it; close and reset raise a per-folder
-generation so a scan already running cannot bring the folder back. The Reading view
+generation so a scan already running cannot bring the folder back. Each snapshot carries a rising
+`seq`; the controller drops one older than what it shows. The Reading view
 skips change marks when the two texts are too large for the line diff. The first scan of a folder
 records every file as a baseline and queues nothing. Files over 2 MB (hashed as a
 stream) or not UTF-8 keep a digest only. Later and Dismissed are dropped once a note
@@ -216,7 +219,7 @@ expected text, new note through `create_from_template`; it refuses when the fold
 note changed after the diff. Chat output goes through `AIPanel.runPrepared` (the
 `runAction` answer path with prepared messages; the conversation keeps a one-line summary,
 not the sources). Run digests (`runs.ts`, `hashText` per source) live in
-`<app config dir>/recipe-runs.json` (`recipe_runs_read` / `recipe_runs_write`, 2 MB cap)
+`<app config dir>/recipe-runs.json` (`recipe_runs_read` / `recipe_runs_write`, 2 MB cap; the oldest records go first)
 and give "N sources changed since last run". The editor is `settings-screen/recipe-form.ts`;
 the Actions page saves the full list by id, so the My actions and Recipes sections are
 only filtered views.
@@ -231,7 +234,8 @@ IPv6 including mapped, NAT64 and 6to4 forms) and pins the client to the first on
 `ClientBuilder::resolve`, so the HTTP client never looks the name up again. The client
 has `https_only`, `no_proxy` and no automatic redirects; redirects are followed by hand,
 each one checked like the first address, four requests in all. Bodies must be HTML
-and are read up to 5 MB. The HTML is cleaned in the webview (`clean.ts`) in an inert
+and are read up to 5 MB. A UTF-8 page comes back as text, any other as bytes that `charset.ts` decodes
+(byte order mark, then header, then meta charset, else windows-1252). The HTML is cleaned in the webview (`clean.ts`) in an inert
 `DOMParser` document, because Rust has no HTML parser and Pandoc's reader drops the
 elements a filter would need: page chrome and active elements are removed, a few
 attributes kept, links resolved against the final address (a `<base>` is ignored), non-http

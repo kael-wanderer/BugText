@@ -69,7 +69,13 @@ pub struct Item {
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct Snapshot { pub folder: String, pub tracked: usize, pub started_at: u64, pub items: Vec<Item> }
+pub struct Snapshot { pub folder: String, pub seq: u64, pub tracked: usize, pub started_at: u64, pub items: Vec<Item> }
+
+/// The next snapshot number: the frontend drops a snapshot older than the one it shows.
+fn next_seq() -> u64 {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+}
 
 #[derive(Serialize, Clone, Debug)]
 pub struct MarkResult { pub snapshot: Snapshot, pub stale: Vec<String> }
@@ -230,7 +236,7 @@ pub(crate) fn snapshot(folder: &str, active: &Active) -> Snapshot {
         })
     }).collect();
     items.sort_by(|a, b| b.changed_at.cmp(&a.changed_at).then_with(|| a.path.cmp(&b.path)));
-    Snapshot { folder: folder.to_string(), tracked: active.index.records.len(), started_at: active.index.started_at, items }
+    Snapshot { folder: folder.to_string(), seq: next_seq(), tracked: active.index.records.len(), started_at: active.index.started_at, items }
 }
 
 fn take_hint(active: &mut Active, path: &str, now: u64) -> Option<Route> {
@@ -285,6 +291,42 @@ pub(crate) fn apply_seen(active: &mut Active, path: &str, seen: &Seen, first: bo
     }
 }
 
+/// How long a missing file gets to come back: some apps save by deleting and writing again.
+const REPLACE_PAUSE: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// The paths that are untracked, or missing both before and after `pause` (only run when some are missing).
+fn still_gone(root: &Path, paths: Vec<String>, pause: &dyn Fn()) -> Vec<String> {
+    let missing = |path: &String| !tracked(path) || !fs::symlink_metadata(root.join(path)).is_ok_and(|m| m.is_file());
+    let mut gone: Vec<String> = paths.into_iter().filter(missing).collect();
+    if gone.iter().any(|path| tracked(path)) {
+        pause();
+        gone.retain(missing);
+    }
+    gone
+}
+
+/// Whether the folder holds a note, looking at up to 2,000 entries. A folder that cannot
+/// be read counts as holding some: an empty listing of it says nothing.
+fn holds_notes(root: &Path) -> bool {
+    let mut dirs = vec![root.to_path_buf()];
+    let mut left = 2_000;
+    while let Some(dir) = dirs.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            if dir == root { return true; }
+            continue;
+        };
+        for entry in entries.flatten() {
+            if left == 0 { return false; }
+            left -= 1;
+            let Ok(kind) = entry.file_type() else { continue };
+            if entry.file_name().to_string_lossy().starts_with('.') { continue; }
+            if kind.is_dir() { dirs.push(entry.path()); }
+            else if kind.is_file() && relative_of(root, &entry.path()).is_some() { return true; }
+        }
+    }
+    false
+}
+
 type Reader<'a> = &'a dyn Fn(&Path, &str) -> Option<Seen>;
 
 /// What a record looked like when a scan or write started; used to detect a change
@@ -316,6 +358,13 @@ pub(crate) fn scan_at(config: &Path, folder: &str, files: &[String], excluded: &
         let copies: HashMap<String, Copy> = active.index.records.iter().map(|(k, r)| (k.clone(), Copy::of(r))).collect();
         (copies, active.dir.clone(), first, generation)
     };
+    // An empty first listing of a folder with notes is a failed one, not a baseline:
+    // taking it would queue every note as new on the next scan.
+    if first && files.is_empty() && excluded.is_empty() && holds_notes(&root) {
+        let mut inner = lock()?;
+        let (active, _) = ensure(&mut inner, config, &root, folder, now)?;
+        return Ok((snapshot(folder, active), false));
+    }
     // 2. Stat everything, read and diff only what changed, holding no lock.
     let mut seen: Vec<(String, Seen, Option<Counts>)> = Vec::new();
     for path in files {
@@ -329,16 +378,13 @@ pub(crate) fn scan_at(config: &Path, folder: &str, files: &[String], excluded: &
         seen.push((path.clone(), found, counted));
     }
     // Records whose file is gone or no longer tracked, checked without the lock.
-    let gone: Vec<String> = copies.keys()
-        .filter(|path| !tracked(path) || !fs::symlink_metadata(root.join(path)).is_ok_and(|m| m.is_file()))
-        .cloned()
-        .collect();
+    let gone = still_gone(&root, copies.keys().cloned().collect(), &|| std::thread::sleep(REPLACE_PAUSE));
     let excluded: HashSet<String> = excluded.iter().filter(|p| valid_relative(p)).cloned().collect();
     // 3. Apply under the lock, skipping records that changed meanwhile.
     let mut inner = lock()?;
     if inner.generations.get(&root).copied().unwrap_or(0) != generation {
         // The folder was closed or reset while this scan ran: do not bring it back.
-        return Ok((Snapshot { folder: folder.to_string(), tracked: 0, started_at: now, items: Vec::new() }, false));
+        return Ok((Snapshot { folder: folder.to_string(), seq: next_seq(), tracked: 0, started_at: now, items: Vec::new() }, false));
     }
     let (active, still_first) = ensure(&mut inner, config, &root, folder, now)?;
     let first = first && still_first;
@@ -412,6 +458,16 @@ pub(crate) fn expect_at(folder: &str, paths: &[String], route: Route, now: u64) 
     Ok(())
 }
 
+/// Takes back `expect_at` for a write that did not happen.
+pub(crate) fn unexpect_at(folder: &str, paths: &[String]) -> Result<(), String> {
+    let root = canonical_folder(folder)?;
+    let mut inner = lock()?;
+    if let Some(active) = inner.folders.get_mut(&root) {
+        for path in paths { active.hints.remove(path); }
+    }
+    Ok(())
+}
+
 pub(crate) fn base_at(folder: &str, path: &str) -> Result<Option<String>, String> {
     if !valid_relative(path) { return Ok(None); }
     let root = canonical_folder(folder)?;
@@ -438,7 +494,7 @@ pub(crate) fn reset_at(config: &Path, folder: &str, now: u64) -> Result<Snapshot
     if fs::symlink_metadata(&blobs).is_ok_and(|m| m.is_dir()) {
         fs::remove_dir_all(&blobs).map_err(|_| ERROR.to_string())?;
     }
-    Ok(Snapshot { folder: folder.to_string(), tracked: 0, started_at: now, items: Vec::new() })
+    Ok(Snapshot { folder: folder.to_string(), seq: next_seq(), tracked: 0, started_at: now, items: Vec::new() })
 }
 
 /// Loads a folder's review index into memory without scanning, so the write hook
@@ -499,6 +555,11 @@ pub async fn review_expect(folder: String, paths: Vec<String>, route: Route) -> 
 }
 
 #[tauri::command]
+pub async fn review_unexpect(folder: String, paths: Vec<String>) -> Result<(), String> {
+    blocking(move || unexpect_at(&folder, &paths)).await
+}
+
+#[tauri::command]
 pub async fn review_base(folder: String, path: String) -> Result<Option<String>, String> {
     blocking(move || base_at(&folder, &path)).await
 }
@@ -548,21 +609,29 @@ fn relative_of(root: &Path, target: &Path) -> Option<String> {
     (valid_relative(&relative) && tracked(&relative)).then_some(relative)
 }
 
-/// Called before BugText writes `target`. None when the file is not a tracked file of
-/// an active folder. Never fails: any problem means "do nothing".
-pub(crate) fn before_write(target: &Path) -> Option<Ticket> {
-    let target = locate(target)?;
+/// Called before BugText writes `target`: one ticket per open folder that tracks the file
+/// (folders can be nested). Never fails: any problem means "do nothing".
+pub(crate) fn before_write(target: &Path) -> Vec<Ticket> {
+    let Some(target) = locate(target) else { return Vec::new() };
+    let roots: Vec<PathBuf> = match global().lock() {
+        Ok(inner) => inner.folders.keys().filter(|root| target.starts_with(root)).cloned().collect(),
+        Err(_) => return Vec::new(),
+    };
+    roots.iter().filter_map(|root| ticket_for(root, &target)).collect()
+}
+
+fn ticket_for(root: &Path, target: &Path) -> Option<Ticket> {
     let (root, relative, copy, dir) = {
         let inner = global().lock().ok()?;
-        let active = inner.folders.values().find(|a| target.starts_with(&a.root))?;
+        let active = inner.folders.get(root)?;
         // Until the first scan has baselined the folder, that scan records this file too.
         if active.baseline_pending { return None; }
-        let relative = relative_of(&active.root, &target)?;
+        let relative = relative_of(&active.root, target)?;
         if active.excluded.contains(&relative) { return None; }
         let copy = active.index.records.get(&relative).map(Copy::of);
         (active.root.clone(), relative, copy, active.dir.clone())
     };
-    let meta = fs::symlink_metadata(&target).ok().filter(|m| m.is_file());
+    let meta = fs::symlink_metadata(target).ok().filter(|m| m.is_file());
     let existed = meta.is_some();
     // The disk holds a change no scan has seen yet: record it before our write hides it.
     let unseen = meta.as_ref().is_some_and(|m| copy.as_ref().is_none_or(|c| (c.mtime_ms, c.size) != (mtime_ms(m), m.len())));
@@ -587,8 +656,11 @@ pub(crate) fn before_write(target: &Path) -> Option<Ticket> {
 
 /// Called after BugText's write of `bytes` succeeded. Never fails. Hashing and diffing
 /// happen without the lock; only the record update and the index write hold it.
-pub(crate) fn after_write(ticket: Option<Ticket>, bytes: &[u8]) {
-    let Some(ticket) = ticket else { return };
+pub(crate) fn after_write(tickets: Vec<Ticket>, bytes: &[u8]) {
+    for ticket in tickets { record_write(ticket, bytes); }
+}
+
+fn record_write(ticket: Ticket, bytes: &[u8]) {
     let seen = written_seen(&ticket.root, &ticket.relative, bytes);
     let path = ticket.relative.as_str();
     let (copy, dir) = {
@@ -995,6 +1067,45 @@ mod hook_tests {
         });
         rx.recv_timeout(std::time::Duration::from_secs(5)).expect("deadlock");
     }
+    #[test] fn a_save_inside_nested_open_folders_counts_in_both() {
+        let e = env();
+        e.put("sub/a.md", b"a");
+        e.scan(&["sub/a.md"]);
+        let inner = Env { config: e.config.clone(), folder: e.folder.join("sub") };
+        inner.scan(&["a.md"]);
+        save(&e, "sub/a.md", "a\nb");
+        assert!(e.scan(&["sub/a.md"]).items.is_empty(), "outer folder");
+        assert!(inner.scan(&["a.md"]).items.is_empty(), "inner folder");
+    }
+    #[test] fn a_hint_taken_back_does_not_label_the_next_change() {
+        let e = env();
+        e.put("a.md", b"a");
+        e.scan(&["a.md"]);
+        expect_at(&e.f(), &["a.md".to_string()], Route::Mcp, now_ms()).unwrap();
+        unexpect_at(&e.f(), &["a.md".to_string()]).unwrap();
+        e.put("a.md", b"outside");
+        assert_eq!(item(&e.scan(&["a.md"]), "a.md").unwrap().route, Route::Outside);
+    }
+    #[test] fn snapshots_are_numbered_in_order() {
+        let e = env();
+        e.put("a.md", b"a");
+        let first = e.scan(&["a.md"]).seq;
+        assert!(e.scan(&["a.md"]).seq > first);
+    }
+    #[test] fn a_file_back_after_the_pause_is_not_gone() {
+        let e = env();
+        let root = e.folder.canonicalize().unwrap();
+        let paths = vec!["back.md".to_string(), "deleted.md".to_string(), "x.pdf".to_string()];
+        let gone = still_gone(&root, paths, &|| e.put("back.md", b"replaced"));
+        assert_eq!(gone, ["deleted.md", "x.pdf"]);
+    }
+    #[test] fn an_empty_listing_of_a_folder_with_notes_is_not_a_baseline() {
+        let e = env();
+        e.put("sub/a.md", b"a");
+        e.scan(&[]);
+        assert!(e.scan(&["sub/a.md"]).items.is_empty());
+        assert_eq!(e.scan(&["sub/a.md"]).tracked, 1);
+    }
 }
 
 #[cfg(test)]
@@ -1057,7 +1168,7 @@ mod owner_race_tests {
         e.scan(&["a.md"]);
         let target = e.folder.canonicalize().unwrap().join("a.md");
         let ticket = before_write(&target);
-        assert!(ticket.is_some());
+        assert!(!ticket.is_empty());
         write_atomic_raw(&target, b"owner typed this").unwrap();
         let s = e.scan(&["a.md"]);
         assert!(item(&s, "a.md").is_some(), "the scan saw the write first");
@@ -1112,7 +1223,7 @@ mod excluded_hook_tests {
         let root = e.folder.canonicalize().unwrap();
         fs::create_dir_all(root.join("private")).unwrap();
         expect_at(&e.f(), &excluded, Route::Mcp, now_ms()).unwrap();
-        assert!(before_write(&root.join("private/p.md")).is_none());
+        assert!(before_write(&root.join("private/p.md")).is_empty());
         write_atomic_at(&root.join("private/p.md"), b"secret").unwrap();
         let s = scan_at(&e.config, &e.f(), &["a.md".to_string()], &excluded, now_ms(), &read_seen).unwrap().0;
         assert_eq!(s.tracked, 1);

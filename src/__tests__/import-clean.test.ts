@@ -64,14 +64,13 @@ describe("cleanPage", () => {
     expect(text).toContain("b");
   });
 
-  it("keeps https images only and counts them", () => {
+  it("keeps https images only", () => {
     const result = cleanPage(
       `<img src="/a.png"><img src="http://e.com/b.png"><img src="data:image/png;base64,AAAA"><img src="https://c.com/c.png">`,
       BASE,
     );
     const sources = Array.from(parse(result.html).querySelectorAll("img")).map((img) => img.getAttribute("src"));
     expect(sources).toEqual(["https://e.com/a.png", "https://c.com/c.png"]);
-    expect(result.webImages).toBe(2);
   });
 
   it("ignores a base tag when resolving", () => {
@@ -134,5 +133,13 @@ describe("cleanPage", () => {
     expect(doc.querySelectorAll("table")).toHaveLength(1);
     expect(doc.querySelector("table")!.textContent).toBe("inner");
     expect(doc.body.textContent).toContain("deep");
+  });
+});
+
+describe("images without an address", () => {
+  it("are removed", () => {
+    const result = cleanPage('<article><p>Text</p><img alt="lazy"><img src="https://e.com/a.png"></article>', "https://e.com/");
+    expect(result.html).not.toContain("lazy");
+    expect(result.html).toContain("https://e.com/a.png");
   });
 });

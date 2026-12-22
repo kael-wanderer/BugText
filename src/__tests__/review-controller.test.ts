@@ -5,7 +5,8 @@ import type { ReviewItem, ReviewSnapshot } from "../review/types";
 const item = (path: string, digest = `d-${path}`): ReviewItem => ({
   path, state: "changed", digest, changedAt: 1, route: "outside", reviewedAt: 0, baseline: false, hasText: true, added: 1, removed: 0,
 });
-const snap = (folder: string, items: ReviewItem[] = []): ReviewSnapshot => ({ folder, tracked: items.length, startedAt: 0, items });
+let seq = 0;
+const snap = (folder: string, items: ReviewItem[] = []): ReviewSnapshot => ({ folder, seq: ++seq, tracked: items.length, startedAt: 0, items });
 
 function setup(over: Partial<ReviewDeps> = {}) {
   let folder: string | null = "/r";
@@ -118,5 +119,28 @@ describe("review controller", () => {
     const off = setup({ enabled: () => false });
     await off.controller.open();
     expect(off.invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("review controller ordering and hints", () => {
+  it("ignores a snapshot older than the one it shows", () => {
+    const { controller, onChange } = setup();
+    const older = snap("/r", [item("old.md")]);
+    const newer = snap("/r", [item("new.md")]);
+    controller.accept(newer);
+    controller.accept(older);
+    expect(controller.snapshot()).toBe(newer);
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+
+  it("takes back the hint when the write did not happen", async () => {
+    const { controller, invoke } = setup();
+    const commands = () => invoke.mock.calls.map(c => c[0]);
+    expect(await controller.routed("/r/a.md", "mcp", async () => true)).toBe(true);
+    expect(commands()).toEqual(["review_expect"]);
+    expect(await controller.routed("/r/a.md", "mcp", async () => false)).toBe(false);
+    expect(commands()).toEqual(["review_expect", "review_expect", "review_unexpect"]);
+    await expect(controller.routed("/r/a.md", "mcp", async () => { throw new Error("disk"); })).rejects.toThrow("disk");
+    expect(invoke.mock.calls[invoke.mock.calls.length - 1]).toEqual(["review_unexpect", { folder: "/r", paths: ["a.md"] }]);
   });
 });

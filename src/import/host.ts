@@ -2,6 +2,7 @@
 // indexes and the Explorer. Loaded on first use, so none of it is in the
 // startup chunk.
 
+import { pageHtml, type FetchedText } from "./charset";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { WorkspaceIndex } from "../ai/workspace-index";
@@ -45,7 +46,10 @@ export async function startImport(kind: ImportKind, host: ImportHost): Promise<v
       });
       return typeof picked === "string" ? picked : null;
     },
-    fetchPage: (address) => invoke("import_fetch_page", { address }),
+    fetchPage: async (address) => {
+      const page = await invoke<FetchedText & { url: string; digest: string }>("import_fetch_page", { address });
+      return { url: page.url, digest: page.digest, html: pageHtml(page) };
+    },
     htmlToMarkdown: (html) => invoke("import_html_to_markdown", { html }),
     probe: (path, file) => invoke("import_probe", { path, kind: file }),
     readCsv: (path) => invoke("import_read_csv", { path }),

@@ -43,8 +43,8 @@ export function outputPath(pattern: string, ctx: PathContext): { relative: strin
   if (filled.includes("\\")) return { error: OUTSIDE };
   const segments = filled.split("/");
   if (segments.some(s => s === "" || s === "." || s === "..")) return { error: OUTSIDE };
-  const last = segments[segments.length - 1];
-  if (/\.md$/i.test(last)) return { relative: filled };
-  if (/\.[A-Za-z][A-Za-z0-9]{0,7}$/.test(last)) return { error: OUTSIDE };
+  // The extension is what the pattern says: dots inside a filled-in title are part of the name.
+  if (/\.md$/i.test(pattern)) return { relative: filled };
+  if (/\.[A-Za-z][A-Za-z0-9]{0,7}$/.test(pattern)) return { error: OUTSIDE };
   return { relative: `${filled}.md` };
 }

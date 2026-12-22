@@ -37,9 +37,10 @@ export function generatedNote(
   let text = defangRemote(unfence(reply).trim());
   const { now } = meta;
   const at = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  // A reply whose own front matter does not parse is kept as body under fresh properties.
+  // A reply whose own front matter does not parse, or that only opens with text between two
+  // rules (a heading reads as a YAML comment), is kept as body under fresh properties.
   const read = props.readProperties(text);
-  if (read && !read.ok) text = `---\n---\n${text}`;
+  if (read && (!read.ok || Object.keys(read.props).length === 0)) text = `---\n---\n${text}`;
   text = set(text, "generated_by", meta.name, props);
   text = set(text, "generated_at", at, props);
   return set(text, "sources", meta.sourceRelatives.map(s => formatLinkTarget(meta.outputRelative, s)), props);

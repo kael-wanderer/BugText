@@ -6,7 +6,7 @@ export type ReviewItem = {
   path: string; state: ReviewState; digest: string; changedAt: number; route: ReviewRoute;
   reviewedAt: number | null; baseline: boolean; hasText: boolean; added: number | null; removed: number | null;
 };
-export type ReviewSnapshot = { folder: string; tracked: number; startedAt: number; items: ReviewItem[] };
+export type ReviewSnapshot = { folder: string; /** Rises with every snapshot Rust takes. */ seq: number; tracked: number; startedAt: number; items: ReviewItem[] };
 
 export const REVIEW_ERROR = "Review data could not be read";
 export const REVIEW_EVENT = "bugtext://review-changed";

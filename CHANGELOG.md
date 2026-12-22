@@ -123,6 +123,17 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Review queue: with a folder and one of its subfolders open in two windows, a save in BugText counts as yours in both. Before, one of them could list your own save as a change from outside. (BUG-071)
+- Review queue: a note another app saves by deleting and writing it again keeps its reviewed state, a folder whose first listing comes back empty no longer queues every note as new, an MCP write that fails no longer labels the next change "MCP", and an older state that arrives late no longer replaces a newer one. (BUG-071)
+- Saving an excerpt or task to a note that is a link to a file outside the folder no longer copies that file's text into Recovery before the save is refused. (BUG-072)
+- The Notes button's count follows a companion note you edit by hand. (BUG-072)
+- ⌘K no longer opens the palette behind an open sheet or dialog. (BUG-073)
+- Settings ▸ AI ▸ MCP server fits the window: the Register buttons were cut off at the right in a narrow window. (BUG-077)
+- Recipes: a note title with dots (`report.final.md`) works in an output path; the editor says why Save is off and refuses a path a run would refuse; completed tasks include ticks not saved yet; a recipe cannot run twice at once; when Chat is off or busy you are told before the run sheet; a result put in an open tab says it still has to be saved; the run history drops its oldest entries instead of no longer updating at 2 MB; a reply that starts with a heading between two rules keeps it as text. (BUG-074)
+- Import: web pages in encodings other than UTF-8 (Shift-JIS, windows-1252 and others) keep their characters, images without an address are left out, and a failed Word or CSV import says where the original was copied. More reserved IPv6 ranges are refused. (BUG-075)
+- Settings ▸ AI ▸ API providers: a local server that answers with an error, such as a rejected key, shows that error instead of "Could not reach … — is it running?". (BUG-076)
+- AI: a closing tag in capitals or with spaces inside a note can no longer end the block that marks the note as untrusted text. "Searched N notes" leaves out notes excluded from AI context.
+- Export suggests the note's own name and folder instead of "Untitled". Disabled buttons in Settings look disabled.
 - Only one question about a changed file is open at a time. Before, choosing Overwrite could bring up "File changed on disk" straight after, which took the next keystrokes, and ⌘S during that question could later save older text over a file you had just reloaded. (BUG-070)
 - Saving a note over a version another app wrote, after Overwrite or Use draft, puts that version in Version History first ("Before overwrite"). Before, it was gone. If the copy cannot be stored, the note is not saved and BugText says so. (BUG-068)
 - The draft comparison's left title is no longer covered by the macOS window buttons. (BUG-069)

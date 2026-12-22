@@ -73,3 +73,12 @@ describe("propertiesReply", () => {
     expect(propertiesReply("title: B", "Body\n", props)).toEqual({ text: "---\ntitle: B\n---\nBody\n" });
   });
 });
+
+describe("generatedNote with a rule at the top", () => {
+  it("keeps text between two rules as body when it holds no properties", () => {
+    const text = generatedNote("---\n# Summary\n---\nbody", { name: "R", now: new Date(2026, 10, 12, 9, 5), outputRelative: "out.md", sourceRelatives: [] }, props);
+    const front = props.findFrontMatter(text)!;
+    expect(front.block).not.toContain("# Summary");
+    expect(text.slice(front.end)).toBe("---\n# Summary\n---\nbody");
+  });
+});

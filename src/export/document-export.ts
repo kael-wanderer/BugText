@@ -70,7 +70,7 @@ export function createDocumentExport(deps: DocumentExportDeps) {
         diagnostics: refresh => invoke("export_diagnostics", { refresh }), copy: copyText });
       if (!choice) return;
       if (choice.action === "edit") { const { selectExportPreset } = await import("../settings-screen/page-export"); selectExportPreset(choice.preset.id); deps.openExportSettings(); return; }
-      const out = await pickExportPath(kind);
+      const out = await pickExportPath(kind, tab.path ?? tab.name);
       if (!out) return;
       const preset = choice.preset;
       let heading = "";
@@ -126,8 +126,9 @@ export function createDocumentExport(deps: DocumentExportDeps) {
   }
 
   async function exportImage(kind: "png" | "svg"): Promise<void> {
-    if (!deps.activeTab()) return;
-    const out = await pickExportPath(kind);
+    const tab = deps.activeTab();
+    if (!tab) return;
+    const out = await pickExportPath(kind, tab.path ?? tab.name);
     if (!out) return;
     try {
       if (kind === "svg") {

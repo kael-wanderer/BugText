@@ -59,6 +59,8 @@ All 10 tasks are built and every automated check passes. Fable reviewed the bran
 
 ## Deferred minors (Fable review)
 
+All fixed 2026-12-22 (BUG-074); an empty Chat reply still shows only in Chat.
+
 3. `path.ts`: the extension rule runs on the filled path, so `out/{{title}}` from `report.final.md` is refused.
 4. Save accepts `a.txt`, `a//b`, `./x` output paths; they fail only at Run.
 5. Completed tasks read the index source, not unsaved tab text.

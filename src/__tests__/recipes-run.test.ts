@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseNote } from "../links/index";
 import { DEFAULT_AI_SETTINGS, type UseRow } from "../ai/aisettings";
 import type { Recipe, SavedAction } from "../ai/actions-store";
-import { runRecipe, type RunDeps, type RunPlan, type RunUI } from "../recipes/run";
+import { runOnce, runRecipe, type RunDeps, type RunPlan, type RunUI } from "../recipes/run";
 import { parseRuns } from "../recipes/runs";
 
 const now = new Date(2026, 10, 12, 9, 5);
@@ -33,7 +33,7 @@ function setup(over: Partial<RunDeps> = {}, disk: Record<string, string> = {}) {
     create: vi.fn(async (a: { folder: string; relativeDir: string; stem: string; contents: string }) => `/r/${a.relativeDir}/${a.stem}.md`),
     settings: () => DEFAULT_AI_SETTINGS, clis: () => [], props,
     stream: vi.fn(async (_row, _messages, onChunk, signal: AbortSignal) => { signals.push(signal); onChunk(reply); }),
-    chat: vi.fn(async () => true),
+    chat: vi.fn(async () => true), chatBlocked: () => null,
     runs: { read: async () => runsText, write: vi.fn(async (t: string) => { runsText = t; }) },
     engineLabel: () => "omlx · m",
     abort: () => new AbortController(),
@@ -210,5 +210,35 @@ describe("runRecipe", () => {
     empty.setReply("  ");
     await runRecipe(action(weekly), empty.d, empty.ui);
     expect(empty.ui.fail).toHaveBeenCalledWith("The AI returned an empty reply.");
+  });
+});
+
+describe("runRecipe before and after the run", () => {
+  it("says why Chat cannot take the recipe before asking to run it", async () => {
+    const { d, ui } = setup({ chatBlocked: () => "Chat is busy." });
+    await runRecipe(action({ ...weekly, output: { kind: "chat" } }), d, ui);
+    expect(ui.fail).toHaveBeenCalledWith("Chat is busy.");
+    expect(ui.confirm).not.toHaveBeenCalled();
+    expect(d.chat).not.toHaveBeenCalled();
+  });
+
+  it("does not claim an open note was written to disk", async () => {
+    const tab = { text: "# Week\nbefore", apply: vi.fn(() => true) };
+    const { d, ui } = setup({ findOpen: p => p === "/r/Reviews/2026-W46.md" ? tab : null });
+    await runRecipe(action(weekly), d, ui);
+    expect(tab.apply).toHaveBeenCalledOnce();
+    expect(ui.done).toHaveBeenCalledWith("Changed Reviews/2026-W46.md in its open tab. Save it to keep the change.");
+  });
+
+  it("runs one copy of a recipe at a time", async () => {
+    let finish = () => {};
+    const first = runOnce("r1", () => new Promise<void>(resolve => { finish = resolve; }));
+    const second = vi.fn(async () => {});
+    expect(await runOnce("r1", second)).toBe(false);
+    expect(second).not.toHaveBeenCalled();
+    finish();
+    expect(await first).toBe(true);
+    await expect(runOnce("r1", async () => { throw new Error("x"); })).rejects.toThrow("x");
+    expect(await runOnce("r1", second)).toBe(true);
   });
 });

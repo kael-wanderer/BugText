@@ -1,5 +1,6 @@
 /** Settings ▸ AI ▸ Actions: the recipe editor (spec 5.3). All text by textContent / .value. */
 import { validRecipe, type Recipe, type RecipeInput, type SavedAction } from "../ai/actions-store";
+import { outputPath } from "../recipes/path";
 import { button, group, row, select } from "./controls";
 
 export type RecipeEditorDeps = {
@@ -43,6 +44,9 @@ export function recipeFields(form: HTMLElement, draft: RecipeDraft, deps: Recipe
   const box = document.createElement("div"); box.className = "st-recipe-fields";
   form.append(box);
   const folder = deps?.folder() ?? null;
+  const problem = document.createElement("p"); problem.className = "st-note st-recipe-problem"; problem.setAttribute("role", "status");
+  const edited = changed;
+  changed = () => { problem.textContent = recipeProblem(draft) ?? ""; edited(); };
 
   function inputControls(input: RecipeInput, index: number): HTMLElement {
     const controls = document.createElement("div"); controls.className = "st-recipe-input";
@@ -106,9 +110,23 @@ export function recipeFields(form: HTMLElement, draft: RecipeDraft, deps: Recipe
       if (value) recipe.template = value; else delete recipe.template;
       changed();
     }, true)));
+    box.append(problem);
     changed();
   }
   paint();
 }
 
-export const recipeValid = (draft: RecipeDraft): boolean => validRecipe(draft.recipe);
+/** Why this recipe cannot be saved yet, or null. A path is checked as a run would check it. */
+export function recipeProblem({ recipe }: RecipeDraft): string | null {
+  const { output } = recipe;
+  const usesCurrent = recipe.inputs.some(i => i.kind === "current-note");
+  if (output.kind === "note") {
+    if (!output.path) return "Enter an output path.";
+    const current = usesCurrent ? "note.md" : null;
+    const path = outputPath(output.path, { now: new Date(), current });
+    if ("error" in path) return path.error;
+  }
+  if (validRecipe(recipe)) return null;
+  if (output.kind === "properties" && !usesCurrent) return "Add Current note to the inputs to change its properties.";
+  return "Complete the inputs.";
+}

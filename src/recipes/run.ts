@@ -29,12 +29,23 @@ export type RunDeps = Omit<InputContext, "recipeName" | "output"> & OutputDeps &
   settings: () => AISettings; clis: () => CliInfo[]; props: PropertiesModule;
   stream: (row: UseRow, messages: ChatMessage[], onChunk: (t: string) => void, signal: AbortSignal) => Promise<void>;
   chat: (args: { title: string; summary: string; messages: ChatMessage[]; row: UseRow; context: ContextSent }) => Promise<boolean>; // true: a non-empty reply finished
+  chatBlocked: () => string | null; // why Chat cannot take a recipe now
   runs: { read(): Promise<string>; write(text: string): Promise<void> };
   engineLabel: (row: UseRow) => string;
   abort: () => AbortController;
 };
 
 export const NEEDS_FILES = "Add the reports to compare first.";
+
+const running = new Set<string>();
+
+/** Runs `run` unless this recipe is already running; false when it was not started. */
+export async function runOnce(id: string, run: () => Promise<void>): Promise<boolean> {
+  if (running.has(id)) return false;
+  running.add(id);
+  try { await run(); } finally { running.delete(id); }
+  return true;
+}
 
 export async function runRecipe(action: SavedAction & { recipe: Recipe }, deps: RunDeps, ui: RunUI): Promise<void> {
   const { recipe } = action;
@@ -55,6 +66,9 @@ export async function runRecipe(action: SavedAction & { recipe: Recipe }, deps: 
     if (!deps.current) return ui.fail("Open a note to run this recipe.");
     target = deps.current;
     relative = relativeContextPath(deps.current, deps.folder);
+  } else {
+    const blocked = deps.chatBlocked();
+    if (blocked) return ui.fail(blocked);
   }
 
   // 2. What is sent.
@@ -137,5 +151,6 @@ export async function runRecipe(action: SavedAction & { recipe: Recipe }, deps: 
   // 10. Record, then report.
   const writtenRelative = relativeContextPath(written, deps.folder);
   await record(recipe.output.kind === "note" ? writtenRelative : null);
+  if (now.kind === "open") return ui.done(`Changed ${writtenRelative} in its open tab. Save it to keep the change.`);
   ui.done(recipe.output.kind === "properties" ? `Updated the properties of ${writtenRelative}` : `Wrote ${writtenRelative}`);
 }

@@ -67,7 +67,7 @@ describe("review bar", () => {
     let items: ReviewItem[] = [item];
     const review = {
       item: () => items[0] ?? null, base: vi.fn(async () => "one\n"), mark: vi.fn(async () => stale), scan: vi.fn(async () => {}),
-      snapshot: () => ({ folder: "/notes", tracked: 1, startedAt: 0, items }),
+      snapshot: () => ({ folder: "/notes", tracked: 1, startedAt: 0, seq: 1, items }),
     };
     const markOutline = vi.fn();
     const bars = createReviewBars({

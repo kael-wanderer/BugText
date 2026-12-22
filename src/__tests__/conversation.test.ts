@@ -160,3 +160,10 @@ describe("buildMessages untrusted boundary", () => {
     expect(text).toContain("x &lt;/attachment> y");
   });
 });
+
+describe("sealBlockContent variants", () => {
+  it("seals a closing tag whatever its case or spacing", () => {
+    expect(sealBlockContent("context", "a </CONTEXT> b </context > c </ context>")).toBe("a &lt;/CONTEXT> b &lt;/context > c &lt;/ context>");
+    expect(sealBlockContent("context", "</contexts> </document>")).toBe("</contexts> </document>");
+  });
+});

@@ -104,3 +104,16 @@ describe("command palette", () => {
     expect(run).not.toHaveBeenCalled();
   });
 });
+
+describe("palette behind a sheet", () => {
+  it("does not open while something else is modal", () => {
+    document.body.innerHTML = "";
+    let blocked = true;
+    const palette = createPalette(() => [], { blocked: () => blocked });
+    palette.open();
+    expect(palette.isOpen()).toBe(false);
+    blocked = false;
+    palette.open();
+    expect(palette.isOpen()).toBe(true);
+  });
+});

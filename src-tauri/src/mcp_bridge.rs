@@ -215,14 +215,13 @@ mod tests {
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::net::UnixListener;
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     static SOCKET_COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn temp_socket(label: &str) -> std::path::PathBuf {
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        // Kept short: a socket path has room for about 100 bytes, and the temp folder takes half.
         let counter = SOCKET_COUNTER.fetch_add(1, Ordering::Relaxed);
-        std::env::temp_dir().join(format!("bugtext-mcp-{label}-{}-{nanos}-{counter}.sock", std::process::id()))
+        std::env::temp_dir().join(format!("bt-{label}-{}-{counter}.sock", std::process::id()))
     }
 
     #[test]

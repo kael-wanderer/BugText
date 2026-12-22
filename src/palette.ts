@@ -33,6 +33,8 @@ export type PaletteOptions = {
   searchText?: (query: string) => Promise<PaletteTextResult | null>;
   /** Stops a running content lookup (closing, a new query, another folder). */
   cancelText?: () => void;
+  /** True while something modal is on screen; the palette then stays closed. */
+  blocked?: () => boolean;
   /** Opens the full Find in Folder panel with the query. */
   findInFolder?: (query: string) => void;
   /** Debounce before the content lookup starts, in ms. */
@@ -467,6 +469,7 @@ export function createPalette(
 
   return {
     open: (initial = "") => {
+      if (options.blocked?.()) return;
       if (!isOpen()) {
         const focused = document.activeElement;
         returnFocus = focused instanceof HTMLElement && focused !== document.body ? focused : null;

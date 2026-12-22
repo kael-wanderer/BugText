@@ -20,8 +20,15 @@ export async function pickSavePath(): Promise<string | null> {
   return save({ filters: FILTERS });
 }
 
-export function pickExportPath(ext: string): Promise<string | null> {
+/** The name an export of `source` (a path, or an unsaved tab's name) starts with. */
+export function exportPathFor(source: string, ext: string): string {
+  return `${source.replace(/(?<=[^/])\.[^./]+$/, "")}.${ext}`;
+}
+
+/** Asks where to save an export; `source` suggests the note's own name and folder. */
+export function pickExportPath(ext: string, source?: string): Promise<string | null> {
   return save({
+    ...(source ? { defaultPath: exportPathFor(source, ext) } : {}),
     filters: [
       { name: ext.toUpperCase(), extensions: [ext] },
     ],

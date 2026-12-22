@@ -21,6 +21,8 @@ export function createReviewController(deps: ReviewDeps) {
   const fail = (): void => { cache = null; deps.onChange(null, REVIEW_ERROR); };
   const take = (snapshot: ReviewSnapshot): void => {
     if (snapshot.folder !== deps.folder() || !deps.enabled()) return;
+    // Events and command replies can arrive out of order.
+    if (cache?.folder === snapshot.folder && snapshot.seq < cache.seq) return;
     cache = snapshot;
     deps.onChange(snapshot, null);
   };
@@ -74,6 +76,23 @@ export function createReviewController(deps: ReviewDeps) {
     try { await deps.invoke<void>("review_expect", { folder, paths: relative, route }); } catch { /* labels are best effort */ }
   }
 
+  /** Runs `write` with its change labelled `route`; a write that did not happen (false or an error) leaves no label. */
+  async function routed<T>(path: string, route: ReviewRoute, write: () => Promise<T>): Promise<T> {
+    await expect([path], route);
+    let done = false;
+    try {
+      const result = await write();
+      done = result !== false;
+      return result;
+    } finally {
+      const folder = deps.folder();
+      const relative = !done && folder ? relativeTo(folder, path) : null;
+      if (relative && deps.enabled()) {
+        try { await deps.invoke<void>("review_unexpect", { folder, paths: [relative] }); } catch { /* labels are best effort */ }
+      }
+    }
+  }
+
   /** Loads the folder's review index in Rust so saves before the first scan count as the owner's. */
   async function open(): Promise<void> {
     const folder = deps.folder();
@@ -102,7 +121,7 @@ export function createReviewController(deps: ReviewDeps) {
   }
 
   return {
-    scan, open, mark, expect, base, reset, item,
+    scan, open, mark, expect, routed, base, reset, item,
     accept: take,
     snapshot: (): ReviewSnapshot | null => cache,
   };

@@ -39,7 +39,7 @@ it("reports connection state", () => {
   expect(statusLine(c, true, { ok: true, models: Array(7).fill("m") })).toBe(
     "Connection verified. 7 models available.",
   );
-  expect(statusLine(c, true, { ok: false, message: "failed" })).toBe(
+  expect(statusLine(c, true, { ok: false, message: "Could not reach the server." })).toBe(
     "Could not reach localhost:1234 — is LM Studio running?",
   );
 });
@@ -92,4 +92,8 @@ it("uses native Anthropic discovery and authentication", async () => {
       redirect: "error",
     },
   ]);
+});
+
+it("keeps the server's own answer for a local connection that was reached", () => {
+  expect(statusLine(c, true, { ok: false, message: "The server rejected the API key." })).toBe("The server rejected the API key.");
 });

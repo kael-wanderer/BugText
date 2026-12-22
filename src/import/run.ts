@@ -218,7 +218,7 @@ export async function importFile(kind: "word" | "csv", deps: ImportDeps, ui: Imp
       body = await csvBody(deps, path, probe.name, link);
     }
   } catch (error) {
-    return ui.fail(message(error));
+    return ui.fail(`${message(error)} The original was copied to ${link}.`);
   }
   const contents = importedNote(body, { source: link, importedAt: deps.today(), digest: probe.digest });
   await finish(deps, ui, folder, where, contents, problems, link);

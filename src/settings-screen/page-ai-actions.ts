@@ -7,7 +7,7 @@ import type { Engine } from "../ai/aisettings";
 import { button, caption, row, toggle, select, group } from "./controls";
 import { describeRecipe } from "../recipes/list";
 import { STARTER_RECIPES } from "../recipes/starters";
-import { freshRecipe, recipeFields, recipeValid, type RecipeDraft, type RecipeEditorDeps } from "./recipe-form";
+import { freshRecipe, recipeFields, recipeProblem, type RecipeDraft, type RecipeEditorDeps } from "./recipe-form";
 import type { RecipeHost } from "../recipes/host";
 export type ActionsPageDeps = {
   getFile(): ActionsFile;
@@ -102,7 +102,7 @@ export function renderActions(host: HTMLElement, deps: ScreenDeps): void {
     const recipe = a.recipe ? a as RecipeDraft : null;
     const save = button("Save", () => { const next = validated(); if (next) { draft = null; void persist(next); } }, "primary");
     if (recipe) {
-      recipeFields(form, recipe, recipeDeps, () => { save.disabled = !recipeValid(recipe); });
+      recipeFields(form, recipe, recipeDeps, () => { save.disabled = recipeProblem(recipe) !== null; });
       engineRows();
       form.append(group(button("Cancel", () => { draft = null; draw(); }), save)); page.append(form);
       return;

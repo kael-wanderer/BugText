@@ -43,8 +43,17 @@ export function digests(sources: Source[], folder: string): Record<string, strin
   return out;
 }
 
-export async function recordRun(io: RunsIO, key: string, record: RunRecord): Promise<void> {
+/** Rust refuses a larger `recipe-runs.json` (`RECIPE_RUNS_LIMIT` in files.rs). */
+const FILE_LIMIT = 2 * 1024 * 1024;
+
+/** Saves one run. The oldest other records go when the file would pass `limit` bytes. */
+export async function recordRun(io: RunsIO, key: string, record: RunRecord, limit = FILE_LIMIT): Promise<void> {
   const runs = parseRuns(await io.read());
   runs[key] = record;
-  await io.write(JSON.stringify({ version: 1, runs }));
+  const serialize = () => JSON.stringify({ version: 1, runs });
+  const size = (text: string) => new TextEncoder().encode(text).length;
+  const oldest = Object.keys(runs).filter(k => k !== key).sort((a, b) => runs[a].at.localeCompare(runs[b].at));
+  let text = serialize();
+  while (size(text) > limit && oldest.length) { delete runs[oldest.shift()!]; text = serialize(); }
+  await io.write(text);
 }

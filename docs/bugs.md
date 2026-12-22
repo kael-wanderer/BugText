@@ -76,6 +76,13 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-068 | 2026-12-22 | Save / Recovery | Minor | VM test of build 298 | Saving over a file another app had changed (Overwrite, or Use draft) kept no copy of the replaced version | fixed (build 299) |
 | BUG-069 | 2026-12-22 | Recovery | Cosmetic | VM check of BUG-065 | The macOS window buttons covered the left title of the draft comparison | fixed (build 299) |
 | BUG-070 | 2026-12-22 | Save / external changes | Major | VM check of BUG-068 | Two questions about the same changed file could be open at once: after Overwrite a reload question took the next keystrokes, and ⌘S during a reload question asked to overwrite the reloaded file with older text | fixed (build 299) |
+| BUG-071 | 2026-12-22 | Review queue | Minor | Review-queue backlog (2026-11-14) | A save in one of two nested open folders was listed as an outside change in the other; records were lost or mislabelled after a delete-and-write save, an empty first listing or a failed MCP write | fixed (unreleased) |
+| BUG-072 | 2026-12-22 | Capture / Recovery | Minor | Fable review of capture (2026-11-15) | Saving an excerpt to a symlink that leaves the folder copied the outside file's text into Recovery before the write was refused | fixed (unreleased) |
+| BUG-073 | 2026-12-22 | Palette / sheets | Minor | Import run (2026-11-15) | ⌘K opened the palette under an open sheet | fixed (unreleased) |
+| BUG-074 | 2026-12-22 | Recipes | Minor | Fable review of recipes (2026-11-15) | Eight small faults: dotted titles refused, bad paths accepted at Save, unsaved ticks missed, history stuck at 2 MB, double runs, late Chat refusal, "Wrote" for an unsaved tab, a heading read as front matter | fixed (unreleased) |
+| BUG-075 | 2026-12-22 | Import | Minor | Fable review of import (2026-11-15) | Pages not in UTF-8 lost their characters; a failed file import did not say the original was copied; some reserved IPv6 ranges passed | fixed (unreleased) |
+| BUG-076 | 2026-12-22 | Settings / AI | Minor | S4 native check (2026-10-28) | A local AI server that rejected the key was reported as not reachable | fixed (unreleased) |
+| BUG-077 | 2026-12-22 | Settings / MCP | Minor | VM check of BUG-071 to 076 | The MCP server page was wider than a narrow window, so the Register buttons were cut off | fixed (unreleased) |
 
 > Delete the example row once real bugs are logged.
 
@@ -750,3 +757,12 @@ Copy this template for each new bug:
 - **Cause:** closing a dialog gives the window focus, which starts a reload check. The check did not wait for the save that was still writing, and a save did not wait for an open check.
 - **Fix:** `checkActiveForExternalChange` takes its turn in the same per-file queue as saves. A save that waited writes nothing if the tab is clean by then (`alreadySettled` in `save-binding.ts`).
 - **Status:** fixed (build 299). Checked in a macOS 27.2.1 VM: typing arrived after Overwrite in 6 of 6 tries; ⌘S then Reload left the file alone; ⌘S then Keep mine asked about Overwrite next.
+
+### BUG-071 to BUG-076 — Leftovers of earlier reviews
+
+- **Found:** listed as "deferred minors" or "backlog" in `docs/plans/{review-queue,capture,recipes,import}/results.md` and the S4 results; checked against the code on 2026-12-22 and each reproduced by a failing test, except BUG-072 and the wiring of BUG-073, which are in `main.ts`.
+- **BUG-071:** the write hook looked up one open folder for a path (`before_write` now returns one ticket per open folder); `still_gone` looks twice, 100 ms apart, before a record is dropped; an empty first listing is not a baseline while the folder holds notes; `review_unexpect` takes a hint back; snapshots carry `seq`.
+- **BUG-072:** capture reads the target through `read_file` with `folder`, which refuses a path that leaves it. The Notes count is read again after any note changes.
+- **BUG-073:** `createPalette` takes `blocked`; `main.ts` passes "a visible `aria-modal` element exists".
+- **BUG-074, BUG-075, BUG-076:** see the changelog lines and the tests in `recipes-*.test.ts`, `import-*.test.ts` and `connections.test.ts`.
+- **Status:** fixed (unreleased).

@@ -286,4 +286,11 @@ describe("importFile", () => {
     expect(ui.fail).toHaveBeenCalledWith("Could not create the note. The original was copied to assets/originals/report.docx.");
     expect(deps.created).not.toHaveBeenCalled();
   });
+
+  it("says where the original went when the conversion fails", async () => {
+    const { deps, ui } = setup({ answers: [{ savePath: "report.md", again: false }] });
+    deps.word = vi.fn(async () => Promise.reject("Pandoc could not read this file."));
+    await importFile("word", deps, ui);
+    expect(ui.fail).toHaveBeenCalledWith("Pandoc could not read this file. The original was copied to assets/originals/report.docx.");
+  });
 });

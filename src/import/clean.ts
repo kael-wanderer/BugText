@@ -3,7 +3,7 @@
 // trimmed to its content, and returned as HTML that holds only plain elements,
 // a few safe attributes, resolved links and https images.
 
-export type Cleaned = { html: string; title: string; webImages: number };
+export type Cleaned = { html: string; title: string };
 
 const REMOVED =
   "script, style, noscript, template, nav, header, footer, aside, form, iframe, frame, object, embed, " +
@@ -99,7 +99,6 @@ export function cleanPage(html: string, baseUrl: string): Cleaned {
   removeComments(doc, doc);
   const root = keptRoot(doc);
   flattenTables(root, doc);
-  let webImages = 0;
   for (const element of Array.from(root.querySelectorAll("*"))) {
     for (const name of element.getAttributeNames()) {
       if (!KEPT_ATTRIBUTES.has(name)) element.removeAttribute(name);
@@ -124,7 +123,8 @@ export function cleanPage(html: string, baseUrl: string): Cleaned {
         continue;
       } else element.removeAttribute("src");
     }
-    if (tag === "img") webImages += 1;
+    // An image with no address (often lazy-loaded) would show nothing.
+    else if (tag === "img") element.remove();
   }
-  return { html: root.innerHTML, title, webImages };
+  return { html: root.innerHTML, title };
 }

@@ -18,7 +18,7 @@ import type { RecipeEditorDeps } from "../settings-screen/recipe-form";
 import { resolveInputs } from "./inputs";
 import { openRecipes, statusText } from "./list";
 import { outputPath } from "./path";
-import { NEEDS_FILES, runRecipe, type RunDeps } from "./run";
+import { NEEDS_FILES, runOnce, runRecipe, type RunDeps } from "./run";
 import { changedSources, digests, parseRuns, runKey } from "./runs";
 import { recipeUI } from "./sheet";
 import type { StarterRecipe } from "./starters";
@@ -36,6 +36,7 @@ export type RecipeHost = {
   toast: (text: string) => void;
   views: (create: () => SavedViewStore) => SavedViewStore;
   chatPanel: () => AIPanel | null; // shows the panel first
+  chatBusy: () => string | null; // why the panel cannot take a run now, without showing it
   refreshExplorer: () => Promise<void>;
   files: () => string[]; // the open folder's files, relative to it
   openActions: () => void; // Settings ▸ AI ▸ Actions
@@ -92,14 +93,17 @@ export async function runRecipeById(id: string, host: RecipeHost): Promise<void>
   if (!action?.recipe) return;
   const folder = host.state().folder;
   if (!folder) { host.toast("Open a folder to run a recipe."); return; }
-  try {
+  const run = async () => {
     const deps = await recipeDeps(folder, host);
     if (host.state().folder !== folder) return;
     const ui = recipeUI(document.getElementById("app") ?? document.body, host.toast);
     // A recipe with an empty file list opens its editor so the files can be chosen.
     const fail = ui.fail;
     ui.fail = text => { if (text === NEEDS_FILES) { host.toast(text); editRecipe(host, action); } else fail(text); };
-    await runRecipe({ ...action, recipe: action.recipe }, deps, ui);
+    await runRecipe({ ...action, recipe: action.recipe! }, deps, ui);
+  };
+  try {
+    if (!await runOnce(action.id, run)) host.toast(`${action.name} is already running.`);
   } catch { host.toast("Could not run the recipe."); }
 }
 
@@ -142,8 +146,8 @@ export async function recipeDeps(folder: string, host: RecipeHost): Promise<RunD
     },
     settings: host.settings, clis: host.clis, props,
     stream: (row, messages, onChunk, signal) => streamChat(row, host.settings(), messages, onChunk, { folder: null, write: false, signal }),
+    chatBlocked: () => host.settings().enabled.chat ? host.chatBusy() : "Turn on Chat in Settings ▸ AI to send a recipe to Chat.",
     chat: async args => {
-      if (!host.settings().enabled.chat) { host.toast("Turn on Chat in Settings ▸ AI to send a recipe to Chat."); return false; }
       const panel = host.chatPanel();
       return panel ? panel.runPrepared(args) : false;
     },

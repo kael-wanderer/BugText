@@ -264,6 +264,7 @@ pub fn run() {
             review_store::review_scan,
             review_store::review_mark,
             review_store::review_expect,
+            review_store::review_unexpect,
             review_store::review_base,
             review_store::review_reset,
             review_store::review_close,

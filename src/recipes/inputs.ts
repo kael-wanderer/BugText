@@ -89,8 +89,10 @@ export function resolveInputs(recipe: Recipe, ctx: InputContext): { sources: Sou
         for (const note of sorted) {
           // The recipe's own output repeats the tasks it listed: reading it back would count them twice.
           if (!allowed(note) || note.path === ctx.output || note.properties?.generated_by === ctx.recipeName) continue;
-          const sourceLines = note.source.split("\n");
-          for (const task of noteTasks(note)) {
+          // An open tab may hold ticks that are not on disk yet.
+          const text = ctx.textOf(note.path) ?? note.source;
+          const sourceLines = text.split("\n");
+          for (const task of noteTasks(text === note.source ? note : { ...note, source: text })) {
             if (!task.checked) continue;
             const line = sourceLines[task.line - 1].trim();
             const date = completionDate(line);

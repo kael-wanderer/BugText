@@ -95,7 +95,7 @@ Seen, not from this branch: a plain click on a link in the Sub pane moves the ta
 
 ## Backlog
 
-From Fable's review, not fixed in this phase:
+From Fable's review, not fixed in this phase. The last two (stale Notes count, Choose Note… on a symlink) were fixed 2026-12-22 as BUG-072; the first two remain (harmless; and a naming decision for the owner):
 
 - A hand-written quote whose last line starts "— [link]" is read as a capture link; following it may toast "This passage changed after it was saved."
 - `page.md` and `page.html` in one folder share the companion `page.notes.md`.

@@ -117,6 +117,7 @@ import {
 } from "./filesys";
 import { resolvePaletteHit } from "./palette-hit";
 import { runExclusiveFileOp } from "./file-op-guard";
+import { sheetOpen } from "./sheet-open";
 import { createPalette, PALETTE_TEXT_LIMIT, type PaletteItem, type PaletteTextResult } from "./palette";
 import { windowTitle } from "./window-title";
 import { lineMatchRange } from "./line-match";
@@ -697,8 +698,7 @@ const mcpHandler = createMcpHandler({
       const current = getState().windows.find((item) => item.tabs.some((candidate) => candidate.id === id));
       const currentTab = current?.tabs.find((candidate) => candidate.id === id);
       if (queued && currentTab && !currentTab.dirty && editorForTab(id).revision(id) === binding.revision) return;
-      await review.expect([path], "mcp");
-      await invoke<void>("save_file", { path, contents: text });
+      await review.routed(path, "mcp", () => invoke<void>("save_file", { path, contents: text }));
       await recordStat(path);
       workspaceIndex.onFileChanged(path, text);
       linkIndex.onFileChanged(path, text);
@@ -708,15 +708,13 @@ const mcpHandler = createMcpHandler({
   },
   readDisk: (path) => invoke<string>("read_file", { path }),
   writeDiskAtomic: async (path, text, expected) => {
-    await review.expect([path], "mcp");
-    if (!(await invoke<boolean>("mcp_write_note", { path, contents: text, expected }))) return false;
+    if (!(await review.routed(path, "mcp", () => invoke<boolean>("mcp_write_note", { path, contents: text, expected })))) return false;
     workspaceIndex.onFileChanged(path, text);
     linkIndex.onFileChanged(path, text);
     return true;
   },
   createDiskNew: async (path, text) => {
-    await review.expect([path], "mcp");
-    if (!(await invoke<boolean>("mcp_create_note", { path, contents: text }))) return false;
+    if (!(await review.routed(path, "mcp", () => invoke<boolean>("mcp_create_note", { path, contents: text })))) return false;
     workspaceIndex.onFileChanged(path, text);
     linkIndex.onFileChanged(path, text);
     return true;
@@ -1119,6 +1117,7 @@ const palette = createPalette(() => [
     setSearchActive(true);
     searchPanel.setQuery(query);
   },
+  blocked: () => sheetOpen(), // it would open behind the sheet
 });
 
 // "Second file": choose another document to show beside the active one. It goes to the
@@ -1128,6 +1127,7 @@ const secondFilePicker = createPalette(secondFileItems, {
   filters: false,
   label: "Choose a second file",
   placeholder: "Choose a file to show beside this one…",
+  blocked: () => sheetOpen(), // it would open behind the sheet
 });
 function secondFileItems(): PaletteItem[] {
   const folder = getState().folder;
@@ -1853,7 +1853,7 @@ function recipeHost(): import("./recipes/host").RecipeHost {
     activePath: () => activeMeta()?.path ?? null, editorForTab, linkIndex, workspaceIndex,
     settings: () => aiSettings.current, clis: () => cliInfos, toast: showToast,
     views: create => (savedViews ??= create()),
-    chatPanel: () => { setAIVisible(true); return aiPanel; },
+    chatPanel: () => { setAIVisible(true); return aiPanel; }, chatBusy: () => aiPanel?.preparedBlocked() ?? null,
     refreshExplorer: () => refreshExpandedDirs().then(refreshFileList),
     files: () => fileList, openActions: () => settingsScreen.open("ai", "actions"),
   };
@@ -4322,7 +4322,8 @@ async function withCapture(run: (c: Capture) => Promise<void>): Promise<void> {
         },
         appendToTab: (tabId, text) => editorForTab(tabId).appendText(tabId, text),
         exists: async (path) => { try { await invoke("file_stat", { path }); return true; } catch { return false; } },
-        read: (path) => invoke<string>("read_file", { path }),
+        // Confined to the folder: a symlink out of it must not put that file's text in Recovery.
+        read: (path) => invoke<string>("read_file", { path, folder }),
         snapshot: (path, text, label) => manualSnapshot(path, text, label, true),
         append: (root, relative, text) => invoke<string>("append_note", { folder: root, relative, text }),
         create: (args) => invoke<string>("create_from_template", args),
@@ -4377,6 +4378,12 @@ async function askAboutPassage(passage: Passage): Promise<void> {
 
 // The Notes button: entries in each companion note, read when a document becomes active.
 const notesCounts = new Map<string, number>();
+// Counts to read again when next shown: a note changed, maybe a companion edited by hand.
+const staleNotesCounts = new Set<string>();
+linkIndex.subscribe(() => {
+  for (const path of notesCounts.keys()) staleNotesCounts.add(path);
+  views.forEach((view) => view.refreshNotes());
+});
 function companionOf(path: string): string | null {
   const folder = getState().folder?.replace(/\/+$/, "");
   if (!folder || !path.startsWith(`${folder}/`) || !(isMarkdownFile(path) || isHtmlFile(path))) return null;
@@ -4386,7 +4393,7 @@ function companionOf(path: string): string | null {
 function notesButtonLabel(path: string): string | null {
   const companion = companionOf(path);
   if (!companion) return null;
-  if (!notesCounts.has(companion)) void loadNotesCount(companion);
+  if (!notesCounts.has(companion) || staleNotesCounts.delete(companion)) void loadNotesCount(companion);
   return notesLabel(notesCounts.get(companion) ?? 0);
 }
 async function loadNotesCount(companion: string): Promise<void> {

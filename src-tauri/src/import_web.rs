@@ -51,13 +51,13 @@ fn public_v6(ip: Ipv6Addr) -> bool {
     if s[0] == 0x2002 {
         return public_v4(embedded(s[1], s[2]));
     }
-    !((s[0] & 0xfe00) == 0xfc00 // unique local
-        || (s[0] & 0xffc0) == 0xfe80 // link-local
-        || (s[0] & 0xffc0) == 0xfec0 // old site-local
-        || (s[0] & 0xff00) == 0xff00 // multicast
-        || (s[0] == 0x2001 && s[1] == 0x0db8) // documentation
-        || (s[0] == 0x2001 && s[1] == 0) // Teredo
-        || s[..4] == [0x100, 0, 0, 0]) // discard
+    // Only 2000::/3 is handed out for the public internet; these parts of it are special.
+    let special = match s[0] {
+        0x2001 => s[1] < 0x0200 || s[1] == 0x0db8, // protocol assignments (Teredo, benchmarking, ORCHID), documentation
+        0x3fff => s[1] < 0x1000,                   // documentation
+        _ => false,
+    };
+    (s[0] & 0xe000) == 0x2000 && !special
 }
 
 /// True only for an address on the public internet.
@@ -145,10 +145,27 @@ pub fn html_type(content_type: Option<&str>) -> bool {
 }
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Page {
     pub url: String,
+    /// Empty when `bytes` is set.
     pub html: String,
+    /// A page in another encoding than UTF-8, for the webview to decode.
+    pub bytes: Option<Vec<u8>>,
+    pub content_type: Option<String>,
     pub digest: String,
+}
+
+/// The page as text when it is UTF-8, else its bytes. ISO-2022-JP is plain ASCII
+/// except for its escape character, so a page holding one stays bytes too.
+fn page_text(body: Vec<u8>) -> (String, Option<Vec<u8>>) {
+    if body.contains(&0x1b) {
+        return (String::new(), Some(body));
+    }
+    match String::from_utf8(body) {
+        Ok(html) => (html, None),
+        Err(error) => (String::new(), Some(error.into_bytes())),
+    }
 }
 
 fn network_error(error: reqwest::Error) -> String {
@@ -195,6 +212,10 @@ pub async fn import_fetch_page(address: String) -> Result<Page, String> {
             .send()
             .await
             .map_err(network_error)?;
+        // A second lock behind the pinned address: nothing from a private peer is used.
+        if response.remote_addr().is_some_and(|peer| !public_ip(peer.ip())) {
+            return Err(NOT_PUBLIC.into());
+        }
         let status = response.status().as_u16();
         if matches!(status, 301 | 302 | 303 | 307 | 308) {
             let location = response
@@ -228,7 +249,8 @@ pub async fn import_fetch_page(address: String) -> Result<Page, String> {
             body.extend_from_slice(&chunk);
         }
         let digest = Sha256::digest(&body).iter().map(|byte| format!("{byte:02x}")).collect();
-        return Ok(Page { url: url.to_string(), html: String::from_utf8_lossy(&body).into_owned(), digest });
+        let (html, bytes) = page_text(body);
+        return Ok(Page { url: url.to_string(), html, bytes, content_type, digest });
     }
     Err(TOO_MANY.into())
 }
@@ -250,12 +272,22 @@ mod tests {
             "203.0.113.1", "224.0.0.1", "240.0.0.1", "255.255.255.255", "::", "::1", "fc00::1",
             "fd12::1", "fe80::1", "ff02::1", "2001:db8::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1",
             "64:ff9b::7f00:1", "2002:7f00:1::1",
+            "64:ff9b:1::1", "::ffff:0:102:304", "2001:2::1", "2001:10::1", "2001:20::1", "3fff::1",
+            "4000::1", "100::1",
         ] {
             assert!(!public_ip(ip(text)), "{text} should not be public");
         }
         for text in ["1.1.1.1", "93.184.216.34", "172.32.0.1", "2606:4700:4700::1111", "::ffff:1.1.1.1"] {
             assert!(public_ip(ip(text)), "{text} should be public");
         }
+    }
+
+    #[test]
+    fn page_text_keeps_other_encodings_as_bytes() {
+        assert_eq!(page_text("é".as_bytes().to_vec()), ("é".to_string(), None));
+        assert_eq!(page_text(vec![b'a', 0xe9]), (String::new(), Some(vec![b'a', 0xe9])));
+        // ISO-2022-JP is all ASCII bytes, told apart by its escapes.
+        assert_eq!(page_text(b"\x1b$B".to_vec()), (String::new(), Some(b"\x1b$B".to_vec())));
     }
 
     #[test]

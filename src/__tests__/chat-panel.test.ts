@@ -470,3 +470,22 @@ it("can cancel its own request after another window starts streaming into the sa
   sendButton.click();
   await vi.waitFor(() => expect(aborted).toBe(true));
 });
+
+it("counts only the notes folder search may read", async () => {
+  deps.getSettings().context.exclude = ["private/**"];
+  deps.getFileList = () => ["/notes/a.md", "/notes/b.md", "/notes/private/salary.md", "/notes/c.png"].map(path => ({ path, name: path.split("/").pop()! })) as ReturnType<AIPanelDeps["getFileList"]>;
+  createAIPanel(root, deps); send();
+  await vi.waitFor(() => expect(root.querySelector(".ai-reply-meta")).not.toBeNull());
+  expect(root.querySelector(".ai-reply-meta")!.textContent).toContain("Searched 2 notes");
+});
+
+it("says a prepared run must wait while a reply is streaming", async () => {
+  let finish = () => {};
+  vi.mocked(streamChat).mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+  const panel = createAIPanel(root, deps);
+  expect(panel.preparedBlocked()).toBeNull();
+  send(); await vi.waitFor(() => expect(streamChat).toHaveBeenCalled());
+  expect(panel.preparedBlocked()).toBe("Chat is still answering. Wait for it to finish, then run the recipe.");
+  finish();
+  await vi.waitFor(() => expect(panel.preparedBlocked()).toBeNull());
+});

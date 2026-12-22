@@ -148,3 +148,11 @@ describe("completionDate", () => {
     expect(completionDate("- [x] a")).toBeNull();
   });
 });
+
+describe("completed tasks in open tabs", () => {
+  it("reads the unsaved text of an open note", () => {
+    const r = resolveInputs(recipe({ kind: "completed-tasks", days: 7 }),
+      ctx({ textOf: p => p === "/r/tasks.md" ? "- [ ] ship\n- [x] unsaved ✅ 2026-11-12" : files[p] ?? null }));
+    expect(r.sources.map(s => s.text)).toEqual(["- [x] unsaved ✅ 2026-11-12 — tasks.md"]);
+  });
+});

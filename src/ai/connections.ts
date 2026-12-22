@@ -109,6 +109,8 @@ function statusError(status: number): string {
       ? "No such endpoint — check the server address."
       : `Server answered ${status}.`;
 }
+/** The request never got an answer, as opposed to an error status from the server. */
+const NO_ANSWER = "Could not reach the server.";
 async function request(
   c: Connection,
   path: "/models" | "/chat/completions" | "/messages",
@@ -144,7 +146,7 @@ async function request(
   } catch (error) {
     if (signal?.aborted)
       throw new DOMException("AI request cancelled.", "AbortError");
-    throw new Error("Could not reach the server.");
+    throw new Error(NO_ANSWER);
   }
   if (!response.ok) {
     // A bearer connection with no key read (Keychain refused, or never saved) was
@@ -185,7 +187,7 @@ export async function listModels(c: Connection): Promise<TestResult> {
     return {
       ok: false,
       message:
-        error instanceof Error ? error.message : "Could not reach the server.",
+        error instanceof Error ? error.message : NO_ANSWER,
     };
   }
 }
@@ -222,7 +224,7 @@ export async function testTextModel(
     return {
       ok: false,
       message:
-        error instanceof Error ? error.message : "Could not reach the server.",
+        error instanceof Error ? error.message : NO_ANSWER,
     };
   }
 }
@@ -274,7 +276,7 @@ export function statusLine(
     return c.auth === "bearer" && !hasKey ? "Needs API Key" : "Not Tested";
   if (result.ok)
     return `Connection verified. ${result.models.length} models available.`;
-  if (isLocalUrl(c.baseUrl)) {
+  if (result.message === NO_ANSWER && isLocalUrl(c.baseUrl)) {
     const host = new URL(c.baseUrl).host;
     const app = QUICK_FILL.find((q) => new URL(q.baseUrl).host === host)?.label;
     return `Could not reach ${host} — is ${app ?? host} running?`;

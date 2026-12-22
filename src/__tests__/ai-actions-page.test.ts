@@ -127,3 +127,19 @@ describe("Actions settings with recipes", () => {
     expect(ui.host.querySelector<HTMLInputElement>('[aria-label="Name"]')!.value).toBe("R1");
   });
 });
+
+describe("recipe output path", () => {
+  it("says why Save is off and refuses a path a run would refuse", () => {
+    const ui = setup({ version: 2, actions: [] }, editorDeps());
+    ui.click("＋ New recipe");
+    const save = [...ui.host.querySelectorAll("button")].find(b => b.textContent === "Save")!;
+    const reason = () => ui.host.querySelector(".st-recipe-problem")!.textContent;
+    const path = (value: string) => { const input = ui.host.querySelector<HTMLInputElement>('[aria-label="Output path"]')!; input.value = value; input.dispatchEvent(new Event("input")); };
+    expect(save.disabled).toBe(true);
+    expect(reason()).toBe("Enter an output path.");
+    for (const bad of ["a.txt", "a//b", "./x"]) { path(bad); expect(save.disabled, bad).toBe(true); expect(reason()).toBe("The output path must be a Markdown note inside this folder."); }
+    path("out/{{title}}");
+    expect(save.disabled).toBe(false);
+    expect(reason()).toBe("");
+  });
+});

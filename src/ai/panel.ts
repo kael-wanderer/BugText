@@ -102,6 +102,8 @@ export type AIPanel = {
   runAction(action: RunnableAction, deps: QuickActionDeps): Promise<boolean>;
   /** Streams already-built messages into a new conversation; true when a non-empty reply finished. */
   runPrepared(args: { title: string; summary: string; messages: ChatMessage[]; row: UseRow; context: ContextSent }): Promise<boolean>;
+  /** Why `runPrepared` would refuse now, or null. */
+  preparedBlocked(): string | null;
   destroy(): void;
   newChat(): void;
   render(): void;
@@ -673,7 +675,7 @@ export function createAIPanel(
           const meta = element(
             "div",
             "ai-reply-meta",
-            `${workingDir && sentChips.search ? `Searched ${deps.getFileList().filter((file) => /\.(md|markdown|txt)$/i.test(file.path)).length} notes · ` : ""}${model} · ${((Date.now() - started) / 1000).toFixed(1)}s`,
+            `${workingDir && sentChips.search ? `Searched ${deps.getFileList().filter((file) => /\.(md|markdown|txt)$/i.test(file.path) && !excluded(file.path)).length} notes · ` : ""}${model} · ${((Date.now() - started) / 1000).toFixed(1)}s`,
           );
           for (const path of sources)
             meta.append(
@@ -789,6 +791,8 @@ export function createAIPanel(
         getWorkingDir: deps.getWorkingDir, makeAbort: () => new AbortController(),
       });
     },
+    preparedBlocked: () => activeRequest ? "Chat is still answering. Wait for it to finish, then run the recipe." :
+      remotelyLocked ? "This chat is in use in another window. Wait for it to finish, then run the recipe." : null,
     destroy: () => { activeRequest?.abort(); switcher.destroy(); },
     newChat: () => { void historyReady.then(() => switcher.newChat()); },
     render,

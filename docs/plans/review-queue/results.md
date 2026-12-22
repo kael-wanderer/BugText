@@ -88,7 +88,7 @@ Every decision made during the build:
 
 ## Deferred minors
 
-Still open:
+Closed 2026-12-22 (BUG-071):
 
 - M5: An older snapshot can briefly overwrite a newer one in the UI.
 - M6: A failed MCP write leaves its hint active for 60 s.
@@ -100,7 +100,7 @@ Closed:
 
 ## Backlog
 
-Recorded at the final review, not fixed on this branch:
+Recorded at the final review, fixed 2026-12-22 (BUG-071):
 
 - An empty first listing saves an empty baseline.
 - A file missing for one scan loses its record.

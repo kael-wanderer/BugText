@@ -47,3 +47,11 @@ describe("outputPath", () => {
     expect(outputPath("{{title}}.md", { now, current: null })).toEqual({ error: "This recipe's output path uses the current note. Add Current note to its inputs." });
   });
 });
+
+describe("outputPath with dots in a filled name", () => {
+  it("judges the extension of the pattern, not of the note's title", () => {
+    expect(outputPath("out/{{title}}", { now, current: "report.final.md" })).toEqual({ relative: "out/report.final.md" });
+    expect(outputPath("out/{{title}}", { now, current: "notes.md.md" })).toEqual({ relative: "out/notes.md.md" });
+    expect(outputPath("out/{{title}}.txt", { now, current: "a.md" })).toEqual(OUTSIDE);
+  });
+});
