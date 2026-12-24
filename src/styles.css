@@ -306,6 +306,8 @@ body.overlay-titlebar #titlebar {
   background: var(--bg-editor);
 }
 .window .pane-preview { background: var(--bg-preview); flex: 1; }
+/* Focused from code so the keyboard leaves a hidden editor; a ring around the whole pane says nothing. */
+.window .pane-preview:focus-visible { outline: none; }
 
 .preview-find {
   position: absolute;
@@ -1748,7 +1750,7 @@ button.search-file:hover,
 
 .pdf-thumbnail-panel header {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
@@ -1763,6 +1765,7 @@ button.search-file:hover,
 .pdf-thumbnail-panel header span {
   color: var(--muted);
   font: calc(var(--ui-size, 14px) - 3px) var(--font-ui);
+  white-space: nowrap;
 }
 
 .pdf-thumbnail-panel button {
@@ -1776,6 +1779,10 @@ button.search-file:hover,
 .pdf-thumbnail-panel header button {
   height: 24px;
   padding: 0 8px;
+}
+
+.pdf-thumbnail-panel header .pdf-thumbnail-organize {
+  grid-column: 1 / -1;
 }
 
 .pdf-thumbnail-panel button:hover {

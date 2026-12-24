@@ -37,3 +37,12 @@ describe("AI run card file lines (BUG-045)", () => {
     expect(rules(".ai-run-file.deleted")).toMatch(/color:\s*color-mix\([^;]*var\(--text\)/);
   });
 });
+
+describe("PDF Pages panel header (BUG-085)", () => {
+  it("keeps the title, count and close button on one row, with Organize… below them", () => {
+    // Four parts in three columns put × on a second row, and Organize… ran past the edge.
+    expect(rules(".pdf-thumbnail-panel header")).toMatch(/grid-template-columns:\s*auto 1fr auto/);
+    expect(rules(".pdf-thumbnail-panel header span")).toMatch(/white-space:\s*nowrap/);
+    expect(rules(".pdf-thumbnail-panel header .pdf-thumbnail-organize")).toMatch(/grid-column:\s*1 \/ -1/);
+  });
+});

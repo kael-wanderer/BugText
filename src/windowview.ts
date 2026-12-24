@@ -333,7 +333,7 @@ export function createWindowView(
   function hideGraph() { graphShown = false; graphHost.hidden = true; root.classList.remove("graph-active"); }
   function closeGraph(): boolean {
     if (!graphShown) return false;
-    hideGraph(); graphView?.destroy(); graphView = null; graphTab.destroy(); render(); editor.focus(); return true;
+    hideGraph(); graphView?.destroy(); graphView = null; graphTab.destroy(); render(); focusContent(); return true;
   }
   function showGraph(mode?: "local" | "folder") {
     if (!h.graphIndex) return;
@@ -350,6 +350,7 @@ export function createWindowView(
   }
   let lineNums = true;
   let focusedPane: "editor" | "preview" = "editor";
+  let focusLeftEditor = false;
   let cursorLine = 1;
   let displayedTabId: string | null = null;
   let restoringPosition = false;
@@ -733,6 +734,7 @@ export function createWindowView(
       renderPreview(previewText, previewPathOrName);
     }
     lastMode = effectiveMode;
+    moveFocusWithEditor();
     root.classList.toggle("active", getState().activeWindowId === windowId);
     // toolbar active states
     root.querySelectorAll<HTMLElement>("[data-mode]").forEach((btn) => {
@@ -1212,6 +1214,43 @@ export function createWindowView(
   // Which surface the zoom shortcuts act on. PDF has no editor, and reading
   // (preview-only) mode hides it, so zoom must target the preview there regardless of
   // the last-focused pane (which defaults to "editor"). In split, follow the focus.
+  /** Whether the editor pane is on screen. Focus mode shows it in every view (see `.focus-active` in styles.css). */
+  function editorVisible(): boolean {
+    if (graphShown || !tableHost.hidden || !overviewHost.hidden) return false;
+    return !root.classList.contains("window-mode-preview") || document.body.classList.contains("focus-active");
+  }
+  function focusContent(): void {
+    if (!tableHost.hidden) { tableHost.querySelector<HTMLElement>("tbody tr")?.focus(); return; }
+    if (!overviewHost.hidden) { overviewHost.querySelector<HTMLElement>("button")?.focus(); return; }
+    if (graphShown) { graphHost.querySelector<HTMLElement>("select")?.focus(); return; }
+    if (!editorVisible()) { previewPane.focus({ preventScroll: true }); return; }
+    focusedPane = "editor";
+    editor.focus();
+  }
+  /**
+   * WebKit types wherever the text selection is. Clicking a toolbar button takes
+   * the focus from the editor but leaves the selection, also once CSS hides the
+   * editor, so typing in Reading view would edit the note unseen. Take both out
+   * when the editor hides, and give the keyboard back when the editor returns,
+   * unless the user has gone elsewhere.
+   */
+  function moveFocusWithEditor(): void {
+    const focused = document.activeElement;
+    if (!editorVisible()) {
+      const selection = document.getSelection();
+      const selected = !!selection?.anchorNode && editorPane.contains(selection.anchorNode);
+      const inside = editorPane.contains(focused);
+      if (!selected && !inside) return;
+      if (inside) (focused as HTMLElement).blur();
+      if (selected) selection.removeAllRanges();
+      if (!inside && focused && focused !== document.body) return;
+      focusLeftEditor = true;
+      focusContent();
+    } else if (focusLeftEditor) {
+      focusLeftEditor = false;
+      if (!focused || focused === document.body || focused === previewPane) focusContent();
+    }
+  }
   function zoomTarget(): "editor" | "preview" {
     if (isPdfFile(previewPathOrName)) return "preview";
     const mode = getWindow(windowId)?.mode;
@@ -1329,12 +1368,7 @@ export function createWindowView(
     },
     requestMeasure: () => editor.requestMeasure(),
     refreshTextMetrics: () => editor.refreshTextMetrics(),
-    focus: () => {
-      if (!tableHost.hidden) { tableHost.querySelector<HTMLElement>("tbody tr")?.focus(); return; }
-      if (!overviewHost.hidden) { overviewHost.querySelector<HTMLElement>("button")?.focus(); return; }
-      focusedPane = "editor";
-      editor.focus();
-    },
+    focus: focusContent,
     destroy: () => {
       destroyed = true;
       closeMermaidFullscreen();

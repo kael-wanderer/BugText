@@ -89,8 +89,8 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-081 | 2026-12-24 | Save / chosen paths | Major | VM check of the Source Control split | A file or folder opened from Finder while BugText was not running was not put on the chosen-paths list, so the first save or Git action there asked for permission | fixed (build 305) |
 | BUG-082 | 2026-12-24 | Updates / build | Major | Building 305; About in build 304 | Build 304 showed and compared build number 295, so the update check would have offered 304 to itself for good | fixed (build 305) |
 | BUG-083 | 2026-12-24 | AI / Settings | Minor | VM check of the one-actions-list work | Dragging an action in Settings ▸ AI ▸ Actions never changed the order | fixed (build 306) |
-| BUG-084 | 2026-12-24 | Editor / Reading view | Major | Guide screenshots, build 306 | With the cursor in a note, switching to Reading view leaves the keyboard in the hidden editor: typed text goes into the note unseen | open |
-| BUG-085 | 2026-12-24 | PDF viewer | Cosmetic | Guide screenshots, build 306 | In the Pages panel, **Organize…** sticks out past the panel's edge and the close button wraps to a second row | open |
+| BUG-084 | 2026-12-24 | Editor / Reading view | Major | Guide screenshots, build 306 | With the cursor in a note, switching to Reading view leaves the keyboard in the hidden editor: typed text goes into the note unseen | fixed (build 307) |
+| BUG-085 | 2026-12-24 | PDF viewer | Cosmetic | Guide screenshots, build 306 | In the Pages panel, **Organize…** sticks out past the panel's edge and the close button wraps to a second row | fixed (build 307) |
 
 > Delete the example row once real bugs are logged.
 
@@ -818,12 +818,14 @@ Copy this template for each new bug:
 
 ### BUG-084 — Typing in Reading view edits the hidden note
 
-- **Found:** 2026-12-24, taking guide screenshots with build 306 in a VM. Reproduced: click in a Markdown note, click **Read**, type. The word count grows and the status says Unsaved, while nothing shows a cursor. Typing a chat question after clicking **AI assistant** went into the note the same way, its letters in reverse order.
-- **Cause:** not confirmed. The code in `windowview.ts` that applies the view mode only switches a class that hides the editor pane; nothing seen there moves the focus away.
-- **Workaround:** Undo (⌘Z) in the editor removes the text. Click the chat's message box before typing.
-- **Status:** open.
+- **Found:** 2026-12-24, taking guide screenshots with build 306 in a VM. Click in a Markdown note, click **Read**, type: the word count grows and the status says Unsaved, while nothing shows a cursor. A chat question typed after clicking **AI assistant** went into the note the same way, its letters in reverse order.
+- **Cause:** WebKit types wherever the text selection is. Clicking **Read** moves the focus to the page body but leaves the selection in the editor, and changing the view only hides the editor with CSS. Seen with a probe in the real app: focus on `BODY`, selection in the editor; clearing the selection stopped the typing. `focus()` in `windowview.ts` also always chose the editor. The project overview, table view and graph hide the editor the same way.
+- **Fix:** `moveFocusWithEditor` takes the selection and the focus out when the editor hides and gives the keyboard back when it returns, unless it went elsewhere (the chat, for example). A first fix that moved only the focus passed its unit tests and failed in the VM. `focusContent` focuses the reading pane when the editor is hidden. Tests: `windowview-focus.test.ts`. Checked in a VM: Read, chat, overview, graph, and ⌘P there and back.
+- **Status:** fixed (build 307).
 
 ### BUG-085 — The Pages panel header does not fit
 
-- **Found:** 2026-12-24, a one-page PDF in a 1,200 pt wide window, build 306. **Organize…** overflows the right edge of the panel and × is on its own row.
-- **Status:** open. The guide's PDF picture shows the reader without the panel.
+- **Found:** 2026-12-24, a one-page PDF in a 1,200 pt wide window, build 306. **Organize…** overflowed the right edge of the panel and × was on its own row.
+- **Cause:** the header had four parts in a three-column grid, in a panel 154 px wide.
+- **Fix:** title, page count and × share the first row; **Organize…** has the full width below. Test: `css-layout-rules.test.ts`.
+- **Status:** fixed (build 307).

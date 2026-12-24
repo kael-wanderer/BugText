@@ -1253,13 +1253,14 @@ export async function renderPdf(
     const close = window.document.createElement("button");
     const organize = window.document.createElement("button");
     organize.type = "button";
+    organize.className = "pdf-thumbnail-organize";
     organize.textContent = "Organize…";
     organize.addEventListener("click", () => { void openOrganizer(); });
     close.type = "button";
     close.textContent = "×";
     close.title = "Close page thumbnails";
     close.addEventListener("click", closeThumbnailPanel);
-    header.append(title, meta, organize, close);
+    header.append(title, meta, close, organize);
     thumbnailPanel.appendChild(header);
 
     const list = window.document.createElement("div");

@@ -127,6 +127,8 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Typing in Reading view no longer edits the note behind it. The hidden editor kept the text selection after you switched to Read, or opened the graph, a table or the project overview over a note, so typed text went into the note unseen. Switching back puts the cursor where it was. (BUG-084)
+- PDF Pages panel: **Organize…** fits inside the panel, and the close button is beside the title. (BUG-085)
 - Settings ▸ AI ▸ Actions: dragging an action to reorder it works in the app. The drop never reached the page, so the order did not change. (BUG-083)
 - Opening a file or folder from Finder while BugText is not running counts as choosing it, so the first save or Git action there no longer asks for permission. (BUG-081)
 - About, Settings and the update check use the build's real number again; build 304 took itself for 295, so it would have kept offering an update to itself. (BUG-082)
