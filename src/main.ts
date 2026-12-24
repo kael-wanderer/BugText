@@ -3,7 +3,6 @@ import { createStatusBar } from "./status-bar/view";
 import { createSessionTracker, crossed } from "./writing-goals/session";
 import { reachedToast } from "./writing-goals/labels";
 import { countWords } from "./status-bar/model";
-import { refreshOnCitationStyleChange } from "./settings-screen/citation-refresh";
 import { suggestSpelling, ignoreSpelling, learnSpelling } from "./spell/api";
 import { spellMenuItems, replaceMisspelling } from "./spell/menu";
 import { spellCache } from "./spell/cache";
@@ -76,6 +75,7 @@ import { glyphs } from "./glyphs";
 import { clampRatio, makeDividerAccessible } from "./divider-keys";
 import type { AISettings } from "./ai/aisettings";
 import { createAISettingsStore } from "./ai/aisettings-store";
+import { createSettingsStore } from "./settings-store";
 import { lazyLoad } from "./lazy-load";
 import { createAIPanel, type AIPanel } from "./ai/panel";
 import { showDiff, type EditReviewDeps } from "./ai/edit-review";
@@ -100,10 +100,8 @@ import {
   pickSavePath,
   saveDocument,
   saveFailure,
-  writeSettingsFile,
 } from "./files";
 import {
-  getSettingsFile,
   listFilesRecursive,
   pickFolder,
   copyText,
@@ -144,11 +142,8 @@ import { clearPdfEditDraft, hasPdfEditDraft } from "./pdfview";
 import {
   applySettings,
   DEFAULT_APP_ICON,
-  FRESH_SETTINGS_JSON,
   normalizeThemeName,
-  parseSettings,
   FOCUS_WIDTHS,
-  tryParseSettings,
   type ThemeName,
   type Settings,
 } from "./settings";
@@ -329,7 +324,7 @@ const linksPanel = createLinksPanel(outlineView.linksHost, linkIndex, () => {
   const tab = activeMeta();
   const context = tab && linkContext(tab.id);
   if (context) void followLink(target, context);
-}, { card: hoverCard, enabled: () => currentSettings.links.hoverPreview }, mentionsSection, () => { focusMode.exit(); settingsScreen.close(); activeView().showGraph("local"); });
+}, { card: hoverCard, enabled: () => appSettings.current.links.hoverPreview }, mentionsSection, () => { focusMode.exit(); settingsScreen.close(); activeView().showGraph("local"); });
 // The Filter panel loads the first time its tab opens, which keeps it out of the startup bundle.
 let savedViews: SavedViewStore | undefined;
 // The saved-view store is small and already loaded by bookmarks, so only the panel is deferred.
@@ -352,15 +347,28 @@ function updateOutline(force = false): void {
   const view = views.get(getState().activeWindowId);
   if (view) outlineView.setActive(view.navigationLine());
 }
-let currentSettings = parseSettings("{}");
+const appSettings = createSettingsStore({
+  simpleBefore: !!legacySession && sessionKind(legacySession) === "simple" && hasDocuments(legacySession),
+  view: () => { syncReviewTracking(); refreshFirstRunHint(); refreshStatusBar(); applySoftWrap(); syncViewMenu(); },
+  keymap: applyKeymap,
+  native: syncMcpEnabled,
+  measure: requestWindowMeasure,
+  redraw: renderAll,
+  hoverPreview: on => hoverCard.setEnabled(on),
+  previewLinks: refreshPreviewLinks,
+  citations: refreshCitationPreviews,
+  sourceControl: () => void sourceControl.refreshAvailability(),
+  dockIcon: id => { if (isMac) void invoke<void>("set_dock_icon", { id }).catch(() => {}); },
+  refreshScreen: () => settingsScreen.refresh(),
+  saved: () => broadcastSettingsChange("settings"),
+});
 let openingDocuments = 1; // Startup restore may open a document asynchronously.
 let firstRunHint: ReturnType<typeof createFirstRunHint> | null = null;
-const onboarding = createOnboarding({ get: () => currentSettings, set: settings => { currentSettings = settings; }, write: writeSettings, toast: showToast, refresh: refreshFirstRunHint });
+const onboarding = createOnboarding({ get: () => appSettings.current, set: appSettings.set, write: appSettings.write, toast: showToast, refresh: refreshFirstRunHint });
 function refreshFirstRunHint(): void {
   firstRunHint?.update(windowKind !== "simple" && shouldShowHint({ dismissed: onboarding.dismissed(), folder: getState().folder, tabCount: getState().windows.reduce((n, w) => n + w.tabs.length, 0), loading: openingDocuments > 0, settingsOpen: document.body.classList.contains("settings-active"), recoveryOpen: !!document.querySelector(".recovery-scrim") }));
 }
 function markOnboarded(): void { onboarding.mark(); }
-let settingsPath = "";
 const aiSettings = createAISettingsStore({ changed: () => aiPanel?.render(), saved: () => broadcastSettingsChange("agent") });
 let cliInfos: CliInfo[] = [];
 let modelsCache: Record<string, string[]> = {};
@@ -516,7 +524,7 @@ const focusMode = createFocusMode({
   overlayOpen: focusOverlayOpen,
   captureView: () => { const view = activeView(), tab = activeMeta()!; focusSource = { windowId: getState().activeWindowId, tabId: tab.id }; const selection = view.editor.getSelection(); return { topLine: view.editor.visibleTopLine(), selection: { from: selection.from, to: selection.to } }; },
   restoreView: snapshot => { const source = focusSource; focusSource = null; requestAnimationFrame(() => { if (!source || getState().activeWindowId !== source.windowId || activeMeta()?.id !== source.tabId) return; const editor = activeView().editor; editor.requestMeasure(); const top = focusExitScroll(snapshot, editor.getSelection()); if (top === null) editor.scrollCaretIntoView(); else editor.scrollLineToTop(top, false); }); },
-  onChange: () => { requestWindowMeasure(); syncViewMenu(); if (document.body.classList.contains("focus-active")) void ensureFocusPill(); refreshStatusBar(); }, toast: showToast, exitHint: () => keyHint("view.focus_mode", currentSettings.keymap),
+  onChange: () => { requestWindowMeasure(); syncViewMenu(); if (document.body.classList.contains("focus-active")) void ensureFocusPill(); refreshStatusBar(); }, toast: showToast, exitHint: () => keyHint("view.focus_mode", appSettings.current.keymap),
 });
 let presentController: ReturnType<typeof import("./present/controller").createPresentController> | null = null;
 async function present(fromCursor: boolean): Promise<void> {
@@ -524,7 +532,7 @@ async function present(fromCursor: boolean): Promise<void> {
   if (!presentController) {
     const { createPresentController } = await import("./present/controller");
     const savePresentation = (patch: Partial<Settings["presentation"]>) =>
-      saveSettingsFromPanel({ ...currentSettings, presentation: { ...currentSettings.presentation, ...patch } });
+      appSettings.save({ ...appSettings.current, presentation: { ...appSettings.current.presentation, ...patch } });
     presentController = createPresentController({
       host: document.body,
       text: () => { const tab = activeMeta(); return tab && !isVirtualTab(tab) && isMarkdownFile(tab.path ?? tab.name) && !activeView().graphActive() ? activeView().editor.getText(tab.id) : null; },
@@ -534,11 +542,11 @@ async function present(fromCursor: boolean): Promise<void> {
       restore: snapshot => { const place = snapshot as { view: WindowView; windowId: string; tabId: string }; if (getState().activeWindowId === place.windowId && activeMeta()?.id === place.tabId) void place.view.restoreReadingPosition(); },
       isFullscreen: () => currentNativeWindow?.isFullscreen() ?? Promise.resolve(false),
       setFullscreen: on => currentNativeWindow?.setFullscreen(on) ?? Promise.resolve(),
-      appTone: () => isLightTheme(document.documentElement.dataset.theme ?? currentSettings.theme) ? "light" : "dark",
+      appTone: () => isLightTheme(document.documentElement.dataset.theme ?? appSettings.current.theme) ? "light" : "dark",
       themeName: () => document.documentElement.dataset.theme ?? "dark",
-      notesSize: () => currentSettings.presentation.notesSize,
+      notesSize: () => appSettings.current.presentation.notesSize,
       saveNotesSize: notesSize => savePresentation({ notesSize }),
-      presenterBounds: () => currentSettings.presentation.presenterWindow,
+      presenterBounds: () => appSettings.current.presentation.presenterWindow,
       savePresenterBounds: presenterWindow => savePresentation({ presenterWindow }),
       toast: showToast,
       catchEscape: on => invoke<void>("present_escape_capture", { on }),
@@ -568,7 +576,7 @@ function refreshStatusBar(): void {
   const noteGoal = noteData?.goal.kind === "set" ? { goal: noteData.goal.goal, words: noteData.words } : null;
   const session = writingSession.state();
   statusBar.update({
-    enabled: currentSettings.showStatusBar,
+    enabled: appSettings.current.showStatusBar,
     pathOrName: tab && editor && !isVirtualTab(tab) ? tab.path ?? tab.name : null,
     cursor: editor?.cursorPosition() ?? { line: 1, column: 1 },
     selection: editor?.getSelection().text ?? "",
@@ -576,7 +584,7 @@ function refreshStatusBar(): void {
     dirty: tab?.dirty ?? false,
     recovered: tab ? recoveredDraftIds.has(tab.id) : false,
     largeFolder,
-    readingTime: currentSettings.writingGoals.readingTime, noteGoal, session,
+    readingTime: appSettings.current.writingGoals.readingTime, noteGoal, session,
   });
   focusMode.sync();
   if (focusMode.active() && windowState && !focusPills.has(windowState.id)) void ensureFocusPill();
@@ -618,11 +626,11 @@ function goalNote() {
 async function openGoals(anchor: HTMLElement): Promise<void> {
   const note = goalNote();
   const { showGoals } = await import("./writing-goals/actions");
-  showGoals(anchor, { note, session: writingSession.state(), readingTime: currentSettings.writingGoals.readingTime,
+  showGoals(anchor, { note, session: writingSession.state(), readingTime: appSettings.current.writingGoals.readingTime,
     update(session, readingTime) {
       if (session === null) writingSession.clear();
       else if (typeof session === "number") writingSession.start(session, statusWordCounts, Date.now());
-      if (readingTime !== currentSettings.writingGoals.readingTime) saveSettingsFromPanel({ ...currentSettings, writingGoals: { readingTime } });
+      if (readingTime !== appSettings.current.writingGoals.readingTime) appSettings.save({ ...appSettings.current, writingGoals: { readingTime } });
       refreshStatusBar();
     },
   });
@@ -653,7 +661,7 @@ const review = createReviewController({
   folder: () => getState().folder,
   listing: () => ({ folder: fileListFolder, files: fileList, complete: !linkIndex.capped }),
   exclude: () => aiSettings.current.context.exclude,
-  enabled: () => currentSettings.review.track,
+  enabled: () => appSettings.current.review.track,
   onChange(snapshot, error) {
     for (const listener of reviewListeners) listener(snapshot, error);
   },
@@ -661,8 +669,8 @@ const review = createReviewController({
 void listen<ReviewSnapshot>(REVIEW_EVENT, ({ payload }) => review.accept(payload));
 let reviewTracking = true;
 function syncReviewTracking(): void {
-  if (currentSettings.review.track === reviewTracking) return;
-  reviewTracking = currentSettings.review.track;
+  if (appSettings.current.review.track === reviewTracking) return;
+  reviewTracking = appSettings.current.review.track;
   const folder = getState().folder;
   if (!reviewTracking && folder) void invoke("review_close", { folder }).catch(() => {});
   void (reviewTracking ? review.open() : Promise.resolve()).then(() => review.scan());
@@ -775,73 +783,13 @@ function broadcastSettingsChange(file: SettingsFile): void {
   void emit(SETTINGS_CHANGED_EVENT, { file, from: nativeWindowLabel }).catch(() => {});
 }
 
-function writeSettings(next: Settings): Promise<void> {
-  if (!settingsPath) return Promise.reject(new Error("Settings unavailable"));
-  return runSerialized("settings-write", async () => {
-    const { contents } = await getSettingsFile(FRESH_SETTINGS_JSON);
-    const previous = JSON.parse(contents);
-    if (!previous || typeof previous !== "object" || Array.isArray(previous)) throw new Error("Settings must be a JSON object.");
-    await writeSettingsFile("settings", JSON.stringify({ ...previous, ...next }, null, 2));
-  }).then(() => { syncMcpEnabled(); broadcastSettingsChange("settings"); });
-}
-
-function inheritSimpleRestore(raw: string, parsed: Settings): Settings {
-  if (!legacySession || sessionKind(legacySession) !== "simple" || !hasDocuments(legacySession)) return parsed;
-  const fromDisk = tryParseSettings(raw);
-  if (!fromDisk || Object.prototype.hasOwnProperty.call(JSON.parse(raw), "restoreSimpleWindows")) return parsed;
-  return { ...parsed, restoreSimpleWindows: parsed.restoreSession };
-}
-
-async function loadSettings(): Promise<void> {
-  try {
-    const file = await getSettingsFile(FRESH_SETTINGS_JSON);
-    settingsPath = file.path;
-    currentSettings = inheritSimpleRestore(file.contents, parseSettings(file.contents));
-  } catch {
-    currentSettings = parseSettings("{}");
-  }
-  void invoke("window_open_preference", { active: currentSettings.fileOpenTarget === "active" }).catch(() => {});
-  hoverCard.setEnabled(currentSettings.links.hoverPreview);
-  applySettings(currentSettings);
-  syncReviewTracking();
-  refreshFirstRunHint();
-  refreshStatusBar();
-  setTableFormatting(currentSettings.tables.formatOnEdit);
-  syncMcpEnabled();
-  applySoftWrap();
-  applyKeymap();
-  syncViewMenu();
-}
-
 /** Reload one settings file after another window changed it. Never writes or re-broadcasts. */
 async function reloadSettingsFromDisk(file: SettingsFile): Promise<void> {
   try {
     if (file === "ai-actions") {
       await reloadActions();
     } else if (file === "settings") {
-      const raw = await getSettingsFile(FRESH_SETTINGS_JSON);
-      const next = tryParseSettings(raw.contents);
-      if (!next) return;
-      const citationChanged = next.export.citationStyle !== currentSettings.export.citationStyle;
-      const themeChanged = next.theme !== currentSettings.theme || next.darkTheme !== currentSettings.darkTheme || next.lightTheme !== currentSettings.lightTheme;
-      const hoverChanged = next.links.hoverPreview !== currentSettings.links.hoverPreview;
-      const gitVisibilityChanged = next.git.showSourceControl !== currentSettings.git.showSourceControl;
-      currentSettings = inheritSimpleRestore(raw.contents, next);
-      void invoke("window_open_preference", { active: next.fileOpenTarget === "active" }).catch(() => {});
-      if (gitVisibilityChanged) void sourceControl.refreshAvailability();
-      if (hoverChanged) { hoverCard.setEnabled(currentSettings.links.hoverPreview); refreshPreviewLinks(); renderAll(); }
-      refreshFirstRunHint();
-      applySettings(currentSettings);
-      syncReviewTracking();
-      refreshStatusBar();
-      setTableFormatting(currentSettings.tables.formatOnEdit);
-      syncMcpEnabled();
-      applySoftWrap();
-      applyKeymap();
-      syncViewMenu();
-      requestWindowMeasure();
-      if (themeChanged) renderAll();
-      if (citationChanged) refreshCitationPreviews();
+      return await appSettings.reread();
     } else if (file === "agent") {
       // Not loaded cleanly at launch (unreadable file, keys still in it): another
       // window may have fixed the file, so run the full load and its key move again.
@@ -872,7 +820,7 @@ let quickNoteAnywhereSent = "";
 /** Registers or drops the Quick Note global shortcut to match settings (primary window only). */
 function syncQuickNoteAnywhere(): void {
   if (!isPrimaryNativeWindow) return;
-  const t = currentSettings.templates;
+  const t = appSettings.current.templates;
   const wanted = JSON.stringify([t.anywhere, t.anywhereShortcut, t.anywhereFolder]);
   if (wanted === quickNoteAnywhereSent) return;
   quickNoteAnywhereSent = wanted;
@@ -883,7 +831,7 @@ function syncQuickNoteAnywhere(): void {
 function syncMcpEnabled(): void {
   syncQuickNoteAnywhere();
   if (!isPrimaryNativeWindow) return;
-  const enabled = (currentSettings as Settings & { mcp?: { enabled?: boolean } }).mcp?.enabled === true;
+  const enabled = (appSettings.current as Settings & { mcp?: { enabled?: boolean } }).mcp?.enabled === true;
   void invoke<void>("mcp_set_enabled", { enabled })
     .then(() => invoke<typeof mcpStatus>("mcp_status"))
     .then((status) => { mcpStatus = status; settingsScreen.refresh(); })
@@ -922,7 +870,7 @@ async function refreshFileList(): Promise<void> {
 // Opening a settings file shows it as a tab, so leave the settings screen first.
 function openSettings(): void {
   settingsScreen.close();
-  if (settingsPath) void doOpenPath(settingsPath);
+  if (appSettings.path) void doOpenPath(appSettings.path);
 }
 
 function openAISettings(): void {
@@ -935,29 +883,6 @@ function refreshCitationPreviews(): void {
     const window = getWindow(wid); const tab = window?.tabs.find(t => t.id === window.activeTabId);
     if (tab && isMarkdownFile(tab.path ?? tab.name)) view.renderPreview(view.editor.getText(tab.id), tab.path ?? tab.name);
   }
-}
-
-function saveSettingsFromPanel(settings: Settings): void {
-  const previousSettings = currentSettings;
-  const hoverChanged = settings.links.hoverPreview !== currentSettings.links.hoverPreview;
-  const themeChanged = settings.theme !== currentSettings.theme || settings.darkTheme !== currentSettings.darkTheme || settings.lightTheme !== currentSettings.lightTheme;
-  const gitVisibilityChanged = settings.git.showSourceControl !== currentSettings.git.showSourceControl;
-  currentSettings = settings;
-  void invoke("window_open_preference", { active: settings.fileOpenTarget === "active" }).catch(() => {});
-  if (gitVisibilityChanged) void sourceControl.refreshAvailability();
-  if (hoverChanged) { hoverCard.setEnabled(currentSettings.links.hoverPreview); refreshPreviewLinks(); renderAll(); }
-  applySettings(currentSettings);
-  syncReviewTracking();
-  refreshStatusBar();
-  setTableFormatting(currentSettings.tables.formatOnEdit);
-  syncMcpEnabled();
-  applySoftWrap();
-  applyKeymap();
-  syncViewMenu();
-  requestWindowMeasure();
-  if (themeChanged) renderAll();
-  refreshOnCitationStyleChange(previousSettings, settings, refreshCitationPreviews);
-  void writeSettings(settings).catch(() => {});
 }
 
 function saveAISettingsFromPanel(settings: AISettings): void {
@@ -981,7 +906,7 @@ function allCommandItems(): PaletteItem[] {
     label: string,
     run: () => void,
   ): PaletteItem => {
-    const hint = keyHint(id, currentSettings.keymap);
+    const hint = keyHint(id, appSettings.current.keymap);
     return hint ? { id, label, kind: "command", run, hint } : { id, label, kind: "command", run };
   };
   const activeWindowId = (): string => getState().activeWindowId;
@@ -1240,7 +1165,7 @@ const handlers = {
   renderTable: renderTableSurface,
   renderOverview: renderOverviewTab,
   tabStatus: (tab: TabMeta) => tabStatus(tab),
-  livePreviewEnabled: () => currentSettings.editor.livePreview,
+  livePreviewEnabled: () => appSettings.current.editor.livePreview,
   onActivateTab: (wid: string, tid: string) => activateTab(wid, tid),
   onCloseTab: (wid: string, tid: string) => void closeTab(wid, tid),
   onTabContextMenu: (
@@ -1254,8 +1179,7 @@ const handlers = {
   onToggleSub: () => toggleSub(),
   onSecondFile: () => secondFilePicker.open(),
   onToggleSyncScroll: () => {
-    currentSettings = { ...currentSettings, syncScroll: !currentSettings.syncScroll };
-    persistCurrentSettings();
+    appSettings.change({ syncScroll: !appSettings.current.syncScroll });
     renderAll();
   },
   onFocusWindow: (wid: string) => {
@@ -1316,7 +1240,7 @@ const handlers = {
     if (focusMode.active() && activeMeta()?.id === tabId) focusPills.get(getState().activeWindowId)?.typing();
     refreshStatusBar();
   },
-  syncScrollEnabled: () => currentSettings.syncScroll,
+  syncScrollEnabled: () => appSettings.current.syncScroll,
   onDocChange: (wid: string, tid: string, text: string) => onDocChange(wid, tid, text),
   onPdfEditDirtyChange: (wid: string, tid: string, dirty: boolean) =>
     onPdfEditDirtyChange(wid, tid, dirty),
@@ -1332,8 +1256,8 @@ const handlers = {
     void doOpen();
   },
   onThemeChange: (theme: ThemeName) => setMenuTheme(theme),
-  getTheme: () => currentSettings.theme,
-  getCitationStyle: () => currentSettings.export.citationStyle ?? "chicago",
+  getTheme: () => appSettings.current.theme,
+  getCitationStyle: () => appSettings.current.export.citationStyle ?? "chicago",
   onEditorContextMenu: async (wid: string, x: number, y: number) => {
     if (getState().activeWindowId !== wid) {
       const tab = getWindow(wid)?.tabs.find(tab => tab.id === getWindow(wid)?.activeTabId);
@@ -1346,10 +1270,10 @@ const handlers = {
     }
     const editor = views.get(wid)!.editor;
     const tabId = getWindow(wid)?.activeTabId;
-    const hit = currentSettings.editor.spellCheck ? editor.misspellingAtPoint(x, y) : null;
+    const hit = appSettings.current.editor.spellCheck ? editor.misspellingAtPoint(x, y) : null;
     const suggestions = hit ? await suggestSpelling(hit.word) : [];
     if (getWindow(wid)?.activeTabId !== tabId) return;
-    const spelling = hit && tabId && currentSettings.editor.spellCheck ? spellMenuItems(hit.word, suggestions, {
+    const spelling = hit && tabId && appSettings.current.editor.spellCheck ? spellMenuItems(hit.word, suggestions, {
       replace: text => { if (getWindow(wid)?.activeTabId === tabId) replaceMisspelling(editor, tabId, hit, text); },
       ignore: () => { void ignoreSpelling(hit.word).then(ok => { if (ok) spellRefreshAll(); }); },
       learn: () => { void learnSpelling(hit.word).then(ok => { if (ok) spellRefreshAll(); }); },
@@ -1373,7 +1297,7 @@ const handlers = {
     if (table) showContextMenu(x, y, tableMenuItems(table, runTableCommand));
   },
   onPasteText: (wid: string, tid: string, html: string, text: string, inCode: boolean) => {
-    if (inCode || !currentSettings.tables.pasteAsTable || !isImageNote(wid, tid)) return null;
+    if (inCode || !appSettings.current.tables.pasteAsTable || !isImageNote(wid, tid)) return null;
     const table = tableFromClipboard(html, text);
     if (table) showToast("Pasted as a table. ⌘Z to undo.");
     return table;
@@ -1415,8 +1339,8 @@ async function ensureNoteSaved(windowId: string, tabId: string): Promise<string 
 }
 
 const noteImages = createNoteImages({
-  folder: () => currentSettings.images.folder,
-  pasteName: () => currentSettings.images.pasteName,
+  folder: () => appSettings.current.images.folder,
+  pasteName: () => appSettings.current.images.pasteName,
   ensureSaved: ensureNoteSaved,
   insert: (windowId, tabId, text, at, cursor) => views.get(windowId)?.editor.insertText(tabId, text, at, cursor),
   toast: showToast,
@@ -1614,11 +1538,11 @@ function showTabContextMenu(
 function makeView(windowId: string, isMain: boolean): WindowView {
   const v = createWindowView(windowsHost, windowId, isMain, handlers);
   v.setLineNumbersFlag(ui.lineNumbers);
-  v.editor.setSoftWrapMode(currentSettings.softWrapMode, currentSettings.wrapColumn);
-  v.editor.setTypewriter(currentSettings.editor.typewriterScrolling);
-  v.editor.setSpellCheck(currentSettings.editor.spellCheck);
+  v.editor.setSoftWrapMode(appSettings.current.softWrapMode, appSettings.current.wrapColumn);
+  v.editor.setTypewriter(appSettings.current.editor.typewriterScrolling);
+  v.editor.setSpellCheck(appSettings.current.editor.spellCheck);
   v.editor.setLineNumbers(ui.lineNumbers);
-  v.editor.setTaskStamp(() => (currentSettings.tasks.stampCompletion ? localToday() : null));
+  v.editor.setTaskStamp(() => (appSettings.current.tasks.stampCompletion ? localToday() : null));
   views.set(windowId, v);
   return v;
 }
@@ -1841,7 +1765,7 @@ function taskWriter(): import("./task-inbox/write").TaskWriteDeps {
     snapshot: async (path, text) => { await manualSnapshot(path, text, "Before task edit", true); },
     write: async (path, contents, expected) => { if (getState().folder !== folder) throw new Error("The folder changed. Refresh the tasks list."); await invoke("write_file_atomic", { path, contents, folder, expected }); },
     changed: (path, text, saved) => { linkIndex.onFileChanged(path, text, saved); workspaceIndex.onFileChanged(path, text); },
-    stamp: () => (currentSettings.tasks.stampCompletion ? localToday() : null),
+    stamp: () => (appSettings.current.tasks.stampCompletion ? localToday() : null),
   };
 }
 /** Runs a saved recipe (spec 5.1–5.4). Everything under src/recipes loads on first use. */
@@ -1859,7 +1783,7 @@ function recipeHost(): import("./recipes/host").RecipeHost {
 /** File ▸ Import (spec 5.5). Everything under src/import loads on first use. */
 function startImport(kind: "web" | "word" | "csv"): void {
   void import("./import/host").then(m => m.startImport(kind, {
-    folder: () => getState().folder, activePath: () => activeMeta()?.path ?? null, imagesFolder: () => currentSettings.images.folder,
+    folder: () => getState().folder, activePath: () => activeMeta()?.path ?? null, imagesFolder: () => appSettings.current.images.folder,
     linkIndex, workspaceIndex, refreshExplorer: () => refreshExpandedDirs().then(refreshFileList), openPath: path => doOpenPath(path),
     sheetHost: () => document.getElementById("app")!,
   }), () => showToast("Could not load import."));
@@ -1891,7 +1815,7 @@ function withOrganize(run: (actions: OrganizeActions) => void): void {
       openPath: async (path) => { await doOpenPath(path); },
       refreshExplorer: async () => { await refreshExpandedDirs(); await refreshFileList(); },
       afterDiskWrite,
-      getTemplates: () => currentSettings.templates,
+      getTemplates: () => appSettings.current.templates,
       taskWriter,
     });
     run(organizeActions!);
@@ -1899,9 +1823,8 @@ function withOrganize(run: (actions: OrganizeActions) => void): void {
 }
 
 function toggleLivePreview(): void {
-  const on = !currentSettings.editor.livePreview;
-  currentSettings = { ...currentSettings, editor: { ...currentSettings.editor, livePreview: on } };
-  persistCurrentSettings();
+  const on = !appSettings.current.editor.livePreview;
+  appSettings.change({ editor: { ...appSettings.current.editor, livePreview: on } });
   showToast(on ? "Live preview on for Markdown notes." : "Live preview off.");
 }
 
@@ -2375,7 +2298,7 @@ type ImageDrop = { windowId: string; tabId: string; images: string[]; editor: HT
 function imageDropAt(point: DropPoint, paths: string[]): ImageDrop | null {
   const images = paths.filter(isImagePath);
   if (!images.length) return null;
-  const copy = currentSettings.images.dropMode === "copy";
+  const copy = appSettings.current.images.dropMode === "copy";
   if (copy === optionHeld) return null;
   const hit = document.elementFromPoint(point.x, point.y) as HTMLElement | null;
   const editor = hit?.closest<HTMLElement>(".pane-editor");
@@ -2398,7 +2321,7 @@ function showImageDropHint(point: DropPoint): void {
   const drop = imageDropAt(point, draggedPaths);
   if (!drop) return;
   const count = drop.images.length === 1 ? "1 image" : `${drop.images.length} images`;
-  drop.editor.dataset.dropLabel = `Drop to add ${count} to ${folderLabel(currentSettings.images.folder)}`;
+  drop.editor.dataset.dropLabel = `Drop to add ${count} to ${folderLabel(appSettings.current.images.folder)}`;
   drop.editor.classList.add("image-drop-target");
 }
 
@@ -2487,11 +2410,11 @@ function afterDiskWrite(path: string): void {
 const templateActions = createTemplateActions({
   host: () => document.getElementById("app")!,
   getFolder: () => getState().folder,
-  getTemplates: () => currentSettings.templates,
+  getTemplates: () => appSettings.current.templates,
   setLastUsed: (lastUsed) => {
-    if (lastUsed === currentSettings.templates.lastUsed) return;
-    currentSettings = { ...currentSettings, templates: { ...currentSettings.templates, lastUsed } };
-    void writeSettings(currentSettings).catch(() => {});
+    if (lastUsed === appSettings.current.templates.lastUsed) return;
+    appSettings.set({ ...appSettings.current, templates: { ...appSettings.current.templates, lastUsed } });
+    void appSettings.write(appSettings.current).catch(() => {});
   },
   refreshExplorer: async () => { await refreshExpandedDirs(); await refreshFileList(); },
   revealInExplorer: revealExplorerPath,
@@ -2609,7 +2532,7 @@ async function doSave(saveAs = false): Promise<boolean> {
     }
     const previousPath = t.path;
     if (!saveAs && currentTab?.path === saveTarget) await keepReplacedFile(saveTarget, cleanText.get(t.id), text);
-    await saveDocument(target, text, new Map([[settingsPath, "settings"], [aiSettings.path, "agent"], [actionsPath, "actions"], [workspacesPath, "workspaces"]]));
+    await saveDocument(target, text, new Map([[appSettings.path, "settings"], [aiSettings.path, "agent"], [actionsPath, "actions"], [workspacesPath, "workspaces"]]));
     if (saveAs && previousPath && dirOf(previousPath) !== dirOf(target) && isMarkdownFile(target)) {
       await offerImageCopy(previousPath, target, localImageLinks(text));
     }
@@ -2619,27 +2542,8 @@ async function doSave(saveAs = false): Promise<boolean> {
     aiPanel?.updateWorkspaceFile(target, text);
     void recordStat(target);
     void snapshotOnSave(target, text);
-    if (target === settingsPath) {
-      const previous = currentSettings;
-      currentSettings = inheritSimpleRestore(text, tryParseSettings(text) ?? previous);
-      void invoke("window_open_preference", { active: currentSettings.fileOpenTarget === "active" }).catch(() => {});
-      if (currentSettings.git.showSourceControl !== previous.git.showSourceControl) void sourceControl.refreshAvailability();
-      if (currentSettings.links.hoverPreview !== previous.links.hoverPreview) { hoverCard.setEnabled(currentSettings.links.hoverPreview); refreshPreviewLinks(); renderAll(); }
-      applySettings(currentSettings);
-      syncReviewTracking();
-      refreshStatusBar();
-      setTableFormatting(currentSettings.tables.formatOnEdit);
-      syncMcpEnabled();
-      applySoftWrap();
-      applyKeymap();
-      syncViewMenu();
-      requestWindowMeasure();
-      if (isMac && currentSettings.appIcon !== previous.appIcon) {
-        void invoke<void>("set_dock_icon", { id: currentSettings.appIcon }).catch(() => {});
-      }
-      if (currentSettings.export.citationStyle !== previous.export.citationStyle) refreshCitationPreviews();
-      if (currentSettings.theme !== previous.theme || currentSettings.darkTheme !== previous.darkTheme || currentSettings.lightTheme !== previous.lightTheme) renderAll();
-      broadcastSettingsChange("settings");
+    if (target === appSettings.path) {
+      appSettings.useText(text);
     }
     if (target === aiSettings.path) {
       aiSettings.useText(text);
@@ -2884,7 +2788,7 @@ const refreshRunner = createRefreshRunner(async (kind, reason) => {
       tick.walkMs = performance.now() - walkStart;
       if (getState().folder && !linkIndex.ready) await linkIndex.ensure(getState().folder).catch(() => {});
       else await linkIndex.refresh().catch(() => {});
-      largeFolder = decideLarge(largeFolder, linkIndex, currentSettings.performance.largeFolders);
+      largeFolder = decideLarge(largeFolder, linkIndex, appSettings.current.performance.largeFolders);
       setExplorerNotice(linkIndex.capped ? "Indexed the first 5,000 files. Some notes are not included." : null);
       // Not awaited: a first baseline must never delay the Explorer. Paused during a CLI run
       // so the run's edits are labelled when it ends.
@@ -2956,7 +2860,7 @@ function openDraft(draft: DraftRecord): void {
 
 const documentExport = createDocumentExport({
   activeTab: activeMeta, activeView,
-  settings: () => currentSettings, saveSettings: saveSettingsFromPanel,
+  settings: () => appSettings.current, saveSettings: appSettings.save,
   openExportSettings: () => settingsScreen.open("export"), toast: showToast,
 });
 
@@ -3004,7 +2908,7 @@ let renameNotes: IndexedNote[] = [];
 function handleExplorerPathChange(from: string, to: string | null): void {
   const folder = getState().folder;
   if (to) void movePdfAnnotations(from, to).catch(() => showToast("Could not move PDF annotations"));
-  const plans = to && folder && currentSettings.links.onRename === "ask" ? planRename(renameNotes, from, to, folder) : [];
+  const plans = to && folder && appSettings.current.links.onRename === "ask" ? planRename(renameNotes, from, to, folder) : [];
   renameNotes = [];
   for (const note of linkIndex.notes()) {
     const path = to ? movedPath(note.path, from, to) : note.path;
@@ -3122,116 +3026,83 @@ function toggleLineNumbers(): void {
 
 function applyKeymap(): void {
   void invoke("set_accelerators", {
-    accelerators: menuAccelerators(currentSettings.keymap),
+    accelerators: menuAccelerators(appSettings.current.keymap),
   });
-  setSearchKeyHint(keyHint("palette.open", currentSettings.keymap), keyHint("search.find_in_files", currentSettings.keymap));
+  setSearchKeyHint(keyHint("palette.open", appSettings.current.keymap), keyHint("search.find_in_files", appSettings.current.keymap));
 }
 
 function resolvedAccel(id: string): string {
   const command = KEYMAP_COMMANDS.find((entry) => entry.id === id);
-  return command ? resolveAccelerator(command, currentSettings.keymap) : "";
+  return command ? resolveAccelerator(command, appSettings.current.keymap) : "";
 }
 
 function applySoftWrap(): void {
-  document.body.dataset.wrap = currentSettings.softWrapMode;
-  document.body.style.setProperty("--focus-width", `${FOCUS_WIDTHS[currentSettings.focus.width]}px`);
-  if (currentSettings.softWrapMode === "guide") document.body.style.setProperty("--guide-width", `${currentSettings.wrapColumn}ch`);
+  document.body.dataset.wrap = appSettings.current.softWrapMode;
+  document.body.style.setProperty("--focus-width", `${FOCUS_WIDTHS[appSettings.current.focus.width]}px`);
+  if (appSettings.current.softWrapMode === "guide") document.body.style.setProperty("--guide-width", `${appSettings.current.wrapColumn}ch`);
   else document.body.style.removeProperty("--guide-width");
   for (const v of views.values()) {
-    v.editor.setTypewriter(currentSettings.editor.typewriterScrolling);
-    v.editor.setSpellCheck(currentSettings.editor.spellCheck);
-    v.setLivePreviewFlag(currentSettings.editor.livePreview);
+    v.editor.setTypewriter(appSettings.current.editor.typewriterScrolling);
+    v.editor.setSpellCheck(appSettings.current.editor.spellCheck);
+    v.setLivePreviewFlag(appSettings.current.editor.livePreview);
     v.editor.setSoftWrapMode(
-      currentSettings.softWrapMode,
-      currentSettings.wrapColumn,
+      appSettings.current.softWrapMode,
+      appSettings.current.wrapColumn,
     );
   }
 }
 
 function syncViewMenu(): void {
   void invoke("sync_view_menu", {
-    wrap: currentSettings.softWrapMode,
-    theme: currentSettings.theme,
-    font: currentSettings.main.font,
-    size: currentSettings.main.size,
-    explorerSize: currentSettings.explorer.size,
-    automaticUpdates: currentSettings.updateMode === "auto",
-    syncScroll: currentSettings.syncScroll,
-    showStatusBar: currentSettings.showStatusBar,
-    typewriter: currentSettings.editor.typewriterScrolling,
-    spellCheck: currentSettings.editor.spellCheck,
-    livePreview: currentSettings.editor.livePreview,
+    wrap: appSettings.current.softWrapMode,
+    theme: appSettings.current.theme,
+    font: appSettings.current.main.font,
+    size: appSettings.current.main.size,
+    explorerSize: appSettings.current.explorer.size,
+    automaticUpdates: appSettings.current.updateMode === "auto",
+    syncScroll: appSettings.current.syncScroll,
+    showStatusBar: appSettings.current.showStatusBar,
+    typewriter: appSettings.current.editor.typewriterScrolling,
+    spellCheck: appSettings.current.editor.spellCheck,
+    livePreview: appSettings.current.editor.livePreview,
     focusMode: focusMode.active(),
   });
 }
 
-function persistCurrentSettings(): void {
-  applySettings(currentSettings);
-  syncReviewTracking();
-  applySoftWrap();
-  refreshStatusBar();
-  setTableFormatting(currentSettings.tables.formatOnEdit);
-  requestWindowMeasure();
-  syncViewMenu();
-  void writeSettings(currentSettings).catch(() => {});
-  settingsScreen.refresh();
-}
-
 function setWrapMode(mode: SoftWrapMode): void {
-  currentSettings = { ...currentSettings, softWrapMode: mode };
-  applySoftWrap();
-  persistCurrentSettings();
+  appSettings.change({ softWrapMode: mode });
 }
 
 function cycleSoftWrap(): void {
   const order: SoftWrapMode[] = ["off", "window", "guide"];
-  const next = order[(order.indexOf(currentSettings.softWrapMode) + 1) % order.length];
+  const next = order[(order.indexOf(appSettings.current.softWrapMode) + 1) % order.length];
   setWrapMode(next);
 }
 
 function setMenuFont(value: string): void {
-  currentSettings = {
-    ...currentSettings,
-    main: { ...currentSettings.main, font: value },
-    sub: { ...currentSettings.sub, font: value },
-  };
-  persistCurrentSettings();
+  const { main, sub } = appSettings.current;
+  appSettings.change({ main: { ...main, font: value }, sub: { ...sub, font: value } });
 }
 
 function setMenuSize(size: number): void {
-  currentSettings = {
-    ...currentSettings,
-    main: { ...currentSettings.main, size },
-    sub: { ...currentSettings.sub, size },
-  };
-  persistCurrentSettings();
+  const { main, sub } = appSettings.current;
+  appSettings.change({ main: { ...main, size }, sub: { ...sub, size } });
 }
 
 function setMenuExplorerSize(size: number): void {
-  currentSettings = {
-    ...currentSettings,
-    explorer: { ...currentSettings.explorer, size },
-  };
-  persistCurrentSettings();
+  appSettings.change({ explorer: { ...appSettings.current.explorer, size } });
 }
 
 function setMenuTheme(theme: string): void {
-  const selected = normalizeThemeName(theme) ?? currentSettings.theme;
-  currentSettings = {
-    ...currentSettings,
+  const selected = normalizeThemeName(theme) ?? appSettings.current.theme;
+  appSettings.change({
     theme: selected,
     ...(selected !== "system" ? isLightTheme(selected) ? { lightTheme: selected } : { darkTheme: selected } : {}),
-  };
-  persistCurrentSettings();
-  renderAll();
+  });
 }
 
 function toggleAutomaticUpdates(): void {
-  currentSettings = {
-    ...currentSettings,
-    updateMode: currentSettings.updateMode === "auto" ? "manual" : "auto",
-  };
-  persistCurrentSettings();
+  appSettings.change({ updateMode: appSettings.current.updateMode === "auto" ? "manual" : "auto" });
 }
 
 function ensureSubWindow(): void {
@@ -3245,10 +3116,10 @@ function ensureSubWindow(): void {
   });
   addSplitter();
   makeView("sub", false);
-  applySettings(currentSettings);
+  applySettings(appSettings.current);
   syncReviewTracking();
   refreshStatusBar();
-  setTableFormatting(currentSettings.tables.formatOnEdit);
+  setTableFormatting(appSettings.current.tables.formatOnEdit);
   renderAll();
   requestWindowMeasure();
 }
@@ -3519,7 +3390,7 @@ function buildAIPanel(): void {
       }));
     },
     getWorkspaceContext: () => ({
-      k: currentSettings.workspaceContextK,
+      k: appSettings.current.workspaceContextK,
     }),
     isSuperseded: (path: string) => statusByPath.get(path) === "superseded",
     getActions: availableActions,
@@ -3708,8 +3579,8 @@ async function refreshMcpStatus(): Promise<void> {
   settingsScreen.refresh();
 }
 const mcpPageDeps: McpPageDeps = {
-  getSettings: () => currentSettings,
-  onSettingsChange: saveSettingsFromPanel,
+  getSettings: () => appSettings.current,
+  onSettingsChange: appSettings.save,
   getStatus: () => mcpStatus,
   getClientStatus: (client) => invoke("mcp_client_status", { client }),
   register: async (client) => { await invoke("mcp_register", { client }); await refreshMcpStatus(); },
@@ -3719,7 +3590,7 @@ const mcpPageDeps: McpPageDeps = {
 
 const settingsScreen = createSettingsScreen(
   {
-    getSettings: () => currentSettings,
+    getSettings: () => appSettings.current,
     getAISettings: () => aiSettings.current,
     getClis: () => cliInfos,
     rescan: rescanClis,
@@ -3734,7 +3605,7 @@ const settingsScreen = createSettingsScreen(
       openFile: () => { if (actionsPath) void doOpenPath(actionsPath); settingsScreen.close(); },
       recipeHost,
     },
-    onSettingsChange: saveSettingsFromPanel,
+    onSettingsChange: appSettings.save,
     onAISettingsChange: saveAISettingsFromPanel,
     onManageWorkspaces: () => { settingsScreen.close(); void showSwitcher(); },
     onOpenSettingsFile: openSettings,
@@ -3764,7 +3635,7 @@ const settingsScreen = createSettingsScreen(
   [{ id: "general", async render(host, deps) { const { generalPage } = await import("./settings-screen/page-general"); await generalPage.render(host, deps); } }, { id: "editing", async render(host, deps) { const { editingPage } = await import("./settings-screen/page-editing"); await editingPage.render(host, deps); } }, { id: "export", async render(host, deps) { const { exportPage } = await import("./settings-screen/page-export"); await exportPage.render(host, deps); } }, { id: "git", async render(host, deps) { const { gitPage } = await import("./settings-screen/page-git"); await gitPage.render(host, deps); } }, { id: "theme", async render(host, deps) { const { themePage } = await import("./settings-screen/page-theme"); await themePage.render(host, deps); } }, shortcutsPage, aiPage],
 );
 firstRunHint = createFirstRunHint(document.getElementById("first-run-hint")!, {
-  openFolder: openFolderDialog, newNote: newDoc, showShortcuts: () => settingsScreen.open("shortcuts"), dismiss: markOnboarded, keymap: () => currentSettings.keymap,
+  openFolder: openFolderDialog, newNote: newDoc, showShortcuts: () => settingsScreen.open("shortcuts"), dismiss: markOnboarded, keymap: () => appSettings.current.keymap,
 });
 new MutationObserver(() => refreshFirstRunHint()).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 new MutationObserver(records => {
@@ -3887,7 +3758,7 @@ const sourceControl = createSourceControl({
   button: gitButton,
   host: gitHost,
   guard: gitGuard,
-  enabled: () => currentSettings.git.showSourceControl,
+  enabled: () => appSettings.current.git.showSourceControl,
   isActive: () => sidebarPanel === "git",
   setActive: setGitActive,
   closeSettings: () => settingsScreen.close(),
@@ -3917,7 +3788,7 @@ async function loadReviewPanel(): Promise<NonNullable<typeof reviewPanel>> {
     confirm: text => confirm(text, { title: "Review", kind: "warning" }),
     reset: () => review.reset(),
     now: () => Date.now(),
-    reason: () => !currentSettings.review.track ? "off" : getState().folder ? null : "no-folder",
+    reason: () => !appSettings.current.review.track ? "off" : getState().folder ? null : "no-folder",
   });
   return reviewPanel;
 }
@@ -4158,11 +4029,11 @@ initExplorer(
     onNewNote: newDoc,
     onNewFromTemplateRoot: () => templateActions.newFromTemplate(),
     onDailyNote: () => void openDailyNote(),
-    keyHint: id => keyHint(id, currentSettings.keymap),
+    keyHint: id => keyHint(id, appSettings.current.keymap),
     onBeforePathChange: async () => {
       const folder = getState().folder;
       renameNotes = [];
-      if (!folder || currentSettings.links.onRename === "never") return;
+      if (!folder || appSettings.current.links.onRename === "never") return;
       await linkIndex.ensure(folder);
       await linkIndex.refresh();
       renameNotes = linkIndex.notes().map((note) => {
@@ -4190,14 +4061,14 @@ initExplorer(
     },
     onToggleLineNumbers: () => toggleLineNumbers(),
     onRefresh: () => void refreshRunner.request("full", "manual"),
-    isShowingHidden: () => currentSettings.showHiddenFiles,
+    isShowingHidden: () => appSettings.current.showHiddenFiles,
     onToggleHidden: () =>
-      saveSettingsFromPanel({ ...currentSettings, showHiddenFiles: !currentSettings.showHiddenFiles }),
+      appSettings.save({ ...appSettings.current, showHiddenFiles: !appSettings.current.showHiddenFiles }),
   },
 );
 
 configureCitationCompletion({
-  enabled: () => currentSettings.links.complete,
+  enabled: () => appSettings.current.links.complete,
   load: async (id, text) => {
     const tab = getState().windows.flatMap(w => w.tabs).find(t => t.id === id);
     return loadCitationLibrary(tab?.path ?? null, text);
@@ -4209,7 +4080,7 @@ configureLinkCompletion({
     const tab = getState().windows.flatMap((w) => w.tabs).find((t) => t.id === id);
     return tab ? { path: tab.path ?? `${getState().folder}/untitled.md`, untitled: !tab.path } : null;
   },
-  enabled: () => currentSettings.links.complete,
+  enabled: () => appSettings.current.links.complete,
 });
 function linkContext(id: string) {
   const found = getState().windows.flatMap((w) => w.tabs).find((t) => t.id === id);
@@ -4217,7 +4088,7 @@ function linkContext(id: string) {
 }
 configureLinks({
   index: linkIndex,
-  hoverCard, hoverPreview: () => currentSettings.links.hoverPreview,
+  hoverCard, hoverPreview: () => appSettings.current.links.hoverPreview,
   context: linkContext,
   open: async (path, other) => {
     if (other && getState().windows.some((w) => w.id === "sub")) { await openInSub(path); return "sub"; }
@@ -4285,8 +4156,8 @@ async function withCapture(run: (c: Capture) => Promise<void>): Promise<void> {
         },
         refreshExplorer: async () => { await refreshExpandedDirs(); await refreshFileList(); },
       }),
-      settings: () => currentSettings,
-      saveSettings: (next) => { currentSettings = next; void writeSettings(next).catch(() => {}); },
+      settings: () => appSettings.current,
+      saveSettings: (next) => { appSettings.set(next); void appSettings.write(next).catch(() => {}); },
       noteFiles: () => fileList.filter((file) => isMarkdownFile(file)),
       openInSub: (path) => openInSub(path),
       copy: (text) => writeClipboardText(text),
@@ -4383,7 +4254,7 @@ makeView("main", true);
 if (ui.aiVisible) buildAIPanel();
 patchWindow("main", { mode: ui.viewMode });
 for (const v of views.values()) {
-  v.editor.setSoftWrapMode(currentSettings.softWrapMode, currentSettings.wrapColumn);
+  v.editor.setSoftWrapMode(appSettings.current.softWrapMode, appSettings.current.wrapColumn);
   v.editor.setLineNumbers(ui.lineNumbers);
 }
 renderAll();
@@ -4464,7 +4335,7 @@ void currentNativeWindow?.onFocusChanged(({ payload: focused }) => {
 });
 
 window.setInterval(() => {
-  largeFolder = decideLarge(largeFolder, linkIndex, currentSettings.performance.largeFolders);
+  largeFolder = decideLarge(largeFolder, linkIndex, appSettings.current.performance.largeFolders);
   void refreshRunner.request(tickKind({ large: largeFolder, focused: nativeFocused, now: Date.now(), lastFullAt }), "timer");
 }, BASE_MS);
 
@@ -4506,8 +4377,8 @@ listenScoped<string>("menu", (event) => {
     case "view.present": return void present(false);
     case "view.present_here": return void present(true);
     case "view.focus_mode": return focusMode.toggle();
-    case "edit.spell_check": currentSettings = { ...currentSettings, editor: { ...currentSettings.editor, spellCheck: !currentSettings.editor.spellCheck } }; persistCurrentSettings(); return;
-    case "view.typewriter": currentSettings = { ...currentSettings, editor: { ...currentSettings.editor, typewriterScrolling: !currentSettings.editor.typewriterScrolling } }; persistCurrentSettings(); return;
+    case "edit.spell_check": appSettings.change({ editor: { ...appSettings.current.editor, spellCheck: !appSettings.current.editor.spellCheck } }); return;
+    case "view.typewriter": appSettings.change({ editor: { ...appSettings.current.editor, typewriterScrolling: !appSettings.current.editor.typewriterScrolling } }); return;
     case "file.add_bookmark": return void bookmarkActions.add();
     case "file.show_bookmarks": return bookmarkActions.show();
     case "go.back": return travelHistory("back");
@@ -4611,11 +4482,9 @@ listenScoped<string>("menu", (event) => {
     case "edit.paste_plain":
       return void pastePlainText();
     case "view.status_bar":
-      currentSettings = { ...currentSettings, showStatusBar: !currentSettings.showStatusBar };
-      return persistCurrentSettings();
+      return appSettings.change({ showStatusBar: !appSettings.current.showStatusBar });
     case "view.sync_scroll":
-      currentSettings = { ...currentSettings, syncScroll: !currentSettings.syncScroll };
-      return persistCurrentSettings();
+      return appSettings.change({ syncScroll: !appSettings.current.syncScroll });
     case "view.toggle_explorer":
       return void document.getElementById("ab-explorer")?.click();
     case "view.toggle_preview":
@@ -4760,10 +4629,10 @@ function layoutRestoreDeps(layout: WorkspaceLayout): Parameters<typeof restoreLa
         setState({ windows: [...getState().windows, { id: "sub", tabs: [], activeTabId: null, mode: layout.panes[1].mode }] });
         addSplitter();
         makeView("sub", false);
-        applySettings(currentSettings);
+        applySettings(appSettings.current);
         syncReviewTracking();
         refreshStatusBar();
-        setTableFormatting(currentSettings.tables.formatOnEdit);
+        setTableFormatting(appSettings.current.tables.formatOnEdit);
         const main = windowsHost.querySelector<HTMLElement>('.window[data-window-id="main"]')!;
         const sub = windowsHost.querySelector<HTMLElement>('.window[data-window-id="sub"]')!;
         main.style.flex = `${layout.splitRatio} 1 0`;
@@ -4938,12 +4807,12 @@ async function openRoutedDocument(path: string): Promise<boolean> {
 
 async function boot(): Promise<void> {
   if (isPrimaryNativeWindow) await invoke("path_grants_seed", { paths: knownPaths() }).catch(() => {});
-  await loadSettings();
+  await appSettings.load();
   const drain = await connectWindowOpening(listenScoped, openRoutedDocument, error => { void showOpenError(error); })
     .catch(() => async () => {});
   const plan = await planStartup({
     primary: isPrimaryNativeWindow,
-    settings: () => currentSettings,
+    settings: () => appSettings.current,
     launch: seal => invoke<Launch>("window_launch", { seal }),
     takeFolder: () => invoke<string | null>("take_window_folder"),
     takeWorkspace: () => invoke<string | null>("take_window_workspace"),
@@ -5022,7 +4891,7 @@ async function boot(): Promise<void> {
   await listenScoped("bugtext://present-recovery", () => void presentRecovery()).catch(() => {});
   windowSession.ready();
   persistUiState();
-  const presentsRecovery = await invoke<boolean>("window_ready", { kind: windowKind, active: currentSettings.fileOpenTarget === "active" }).catch(() => false);
+  const presentsRecovery = await invoke<boolean>("window_ready", { kind: windowKind, active: appSettings.current.fileOpenTarget === "active" }).catch(() => false);
   reportWindow();
   await drain();
   for (const session of plan.otherSessions) {
@@ -5036,11 +4905,11 @@ async function boot(): Promise<void> {
   }
   if (plan.focusAfterRestore) void invoke("workspace_focus", { label: nativeWindowLabel }).catch(() => {});
   renderAll();
-  if (isMac && currentSettings.appIcon !== DEFAULT_APP_ICON && isPrimaryNativeWindow) {
-    void invoke("set_dock_icon", { id: currentSettings.appIcon }).catch(() => {});
+  if (isMac && appSettings.current.appIcon !== DEFAULT_APP_ICON && isPrimaryNativeWindow) {
+    void invoke("set_dock_icon", { id: appSettings.current.appIcon }).catch(() => {});
   }
   if (isPrimaryNativeWindow) {
-    startDailyUpdateChecks(() => currentSettings.updateMode === "auto", updateSource, (update) => {
+    startDailyUpdateChecks(() => appSettings.current.updateMode === "auto", updateSource, (update) => {
       const text = `BugText ${displayVersion(update.version)} is available.`;
       const url = update.releaseUrl;
       showToast(text, 15000, url ? { label: "Download", run: () => void openReleasePage(url) } : undefined);
@@ -5075,5 +4944,5 @@ void initNativeFileDrop().catch((error) => {
 void boot().finally(() => { openingDocuments--; refreshFirstRunHint(); });
 
 window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
-  if (currentSettings.theme === "system") { applySettings(currentSettings); renderAll(); }
+  if (appSettings.current.theme === "system") { applySettings(appSettings.current); renderAll(); }
 });

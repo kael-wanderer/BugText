@@ -32,7 +32,11 @@ stay in per-window queues until the scoped consumer in `window-opening.ts` ackno
 them. Explorer, links and document drops retain their local entry points.
 The application menu still offers the system file-association commands.
 
-Editor settings live at `<app config dir>/settings.json`. AI settings live in
+Editor settings live at `<app config dir>/settings.json`. `createSettingsStore`
+(`settings-store.ts`) loads the file, holds the settings in use and decides what a window
+refreshes: `save` for the settings screen, `change` for menus and commands, `reread` after
+another window wrote the file, `useText` when it was saved in a tab, `set` to replace
+without applying. AI settings live in
 `<app config dir>/agent.json` version 2: `connections`, per-feature `enabled` and
 `uses`, `localCli`, and `maxContextChars`. Legacy `ai.json` migrates to that name;
 v1 settings receive an `agent.v1.json` backup. Startup persists v2 only after
