@@ -89,6 +89,8 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-081 | 2026-12-24 | Save / chosen paths | Major | VM check of the Source Control split | A file or folder opened from Finder while BugText was not running was not put on the chosen-paths list, so the first save or Git action there asked for permission | fixed (build 305) |
 | BUG-082 | 2026-12-24 | Updates / build | Major | Building 305; About in build 304 | Build 304 showed and compared build number 295, so the update check would have offered 304 to itself for good | fixed (build 305) |
 | BUG-083 | 2026-12-24 | AI / Settings | Minor | VM check of the one-actions-list work | Dragging an action in Settings ▸ AI ▸ Actions never changed the order | fixed (build 306) |
+| BUG-084 | 2026-12-24 | Editor / Reading view | Major | Guide screenshots, build 306 | With the cursor in a note, switching to Reading view leaves the keyboard in the hidden editor: typed text goes into the note unseen | open |
+| BUG-085 | 2026-12-24 | PDF viewer | Cosmetic | Guide screenshots, build 306 | In the Pages panel, **Organize…** sticks out past the panel's edge and the close button wraps to a second row | open |
 
 > Delete the example row once real bugs are logged.
 
@@ -813,3 +815,15 @@ Copy this template for each new bug:
 - **Cause:** the rows used HTML5 drag and drop. On macOS Tauri takes the drop of a native drag session, so the page never gets it (the Explorer already avoids this).
 - **Fix:** `settings-screen/row-drag.ts` drags rows with pointer events. The tests now go through the same events. Checked in a VM, up and down.
 - **Status:** fixed (build 306).
+
+### BUG-084 — Typing in Reading view edits the hidden note
+
+- **Found:** 2026-12-24, taking guide screenshots with build 306 in a VM. Reproduced: click in a Markdown note, click **Read**, type. The word count grows and the status says Unsaved, while nothing shows a cursor. Typing a chat question after clicking **AI assistant** went into the note the same way, its letters in reverse order.
+- **Cause:** not confirmed. The code in `windowview.ts` that applies the view mode only switches a class that hides the editor pane; nothing seen there moves the focus away.
+- **Workaround:** Undo (⌘Z) in the editor removes the text. Click the chat's message box before typing.
+- **Status:** open.
+
+### BUG-085 — The Pages panel header does not fit
+
+- **Found:** 2026-12-24, a one-page PDF in a 1,200 pt wide window, build 306. **Organize…** overflows the right edge of the panel and × is on its own row.
+- **Status:** open. The guide's PDF picture shows the reader without the panel.

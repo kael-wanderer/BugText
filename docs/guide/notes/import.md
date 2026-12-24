@@ -22,7 +22,7 @@ Import brings outside material into your folder as an ordinary Markdown note. Th
 
 A result sheet says where the note was saved and lists anything worth knowing, such as images that stay linked to the web. **Open Note** opens it; **Done** closes the sheet.
 
-![The import result sheet: Imported research/Queueing theory - Wikipedia.md, with 9 images staying linked to the web, and Done and Open Note buttons](../images/notes/import/import-result.png)
+![The import result sheet: Imported Menu - Wikipedia.md, with 17 images staying linked to the web, and Done and Open Note buttons](../images/notes/import/import-result.png)
 
 Every imported note gets three properties: `source` (the address or file), `imported_at` (when) and `source_digest` (a fingerprint of the original).
 
