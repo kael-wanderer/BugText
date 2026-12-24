@@ -9,7 +9,7 @@ const item = (over: Partial<ReviewItem> = {}): ReviewItem => ({
 });
 const changes = { added: 42, removed: 7, lines: [3] };
 const deps = (over: Partial<ReviewBarDeps> = {}): ReviewBarDeps => ({
-  mark: vi.fn(async () => {}), showDiff: vi.fn(), explain: vi.fn(), step: vi.fn(), canExplain: () => true, dirty: () => false, marks: () => 1, ...over,
+  mark: vi.fn(async () => {}), next: vi.fn(), showDiff: vi.fn(), explain: vi.fn(), step: vi.fn(), canExplain: () => true, dirty: () => false, marks: () => 1, ...over,
 });
 const get = (host: HTMLElement, text: string) => [...host.querySelectorAll<HTMLButtonElement>("button:not([role=menuitem])")].find(b => b.textContent === text)!;
 
@@ -29,8 +29,8 @@ describe("review bar", () => {
     const host = document.createElement("div");
     renderReviewBar(host, item(), changes, 1, deps({ marks: () => 2 }));
     expect(host.querySelectorAll(".review-bar-row")).toHaveLength(1);
-    expect(rowLabels(host)).toEqual(["‹", "Next change ›", "Show diff", "More ▾", "Mark reviewed"]);
-    expect(menuLabels(host)).toEqual(["Show diff", "Explain changes", "Later"]);
+    expect(rowLabels(host)).toEqual(["‹", "Next change ›", "Show diff", "More ▾", "Mark reviewed", "Review & next"]);
+    expect(menuLabels(host)).toEqual(["Show diff", "Explain changes", "Review & next", "Later"]);
     expect(host.querySelector(".review-step-pos")!.textContent).toBe("2 changes");
     expect(get(host, "‹").getAttribute("aria-label")).toBe("Previous change");
     expect(get(host, "Mark reviewed").classList.contains("review-mark")).toBe(true);
@@ -40,8 +40,8 @@ describe("review bar", () => {
   it("new file: status, More with Later only, Mark reviewed", () => {
     const host = document.createElement("div");
     renderReviewBar(host, item({ state: "new", reviewedAt: null, hasText: false }), null, 0, deps({ marks: () => 0 }));
-    expect(rowLabels(host)).toEqual(["More ▾", "Mark reviewed"]);
-    expect(menuLabels(host)).toEqual(["Later"]);
+    expect(rowLabels(host)).toEqual(["More ▾", "Mark reviewed", "Review & next"]);
+    expect(menuLabels(host)).toEqual(["Review & next", "Later"]);
   });
 
   it("hides Show diff without stored text and disables Mark reviewed on a dirty tab", () => {
@@ -56,7 +56,7 @@ describe("review bar", () => {
   it("leaves Explain changes out of More when no AI engine is configured", () => {
     const host = document.createElement("div");
     renderReviewBar(host, item(), changes, 1, deps({ canExplain: () => false }));
-    expect(menuLabels(host)).toEqual(["Show diff", "Later"]);
+    expect(menuLabels(host)).toEqual(["Show diff", "Review & next", "Later"]);
   });
 
   it("omits the stepper when there are no marks", () => {

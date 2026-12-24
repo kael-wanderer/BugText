@@ -1,15 +1,20 @@
 import { showToast } from "../toast";
 import { ago, counts, routeLabel } from "./format";
-import type { ReviewAction, ReviewItem, ReviewSnapshot, ReviewState } from "./types";
+import type { OriginStatus } from "./session";
+import type { MarkOutcome, ReviewAction, ReviewItem, ReviewSnapshot, ReviewState } from "./types";
 
 export type ReviewPanelDeps = {
   open(relativePath: string): void;
-  mark(action: ReviewAction, paths: string[]): Promise<string[]>;
+  mark(action: ReviewAction, paths: string[]): Promise<MarkOutcome>;
   confirm(message: string): Promise<boolean>;
   reset(): Promise<void>;
   now(): number;
   /** Why there is no snapshot when there is no error either. */
   reason?(): "no-folder" | "off" | null;
+  /** Whether the review started from a document that can still be shown. */
+  origin?(): OriginStatus;
+  returnToWork?(): void;
+  showFiles?(): void;
 };
 
 const GROUPS: [ReviewState, string][] = [["changed", "Changed"], ["new", "New"], ["later", "Later"]];
@@ -39,9 +44,9 @@ export function createReviewPanel(host: HTMLElement, deps: ReviewPanelDeps) {
   host.classList.add("review-panel");
 
   async function act(action: ReviewAction, paths: string[]): Promise<void> {
-    const stale = await deps.mark(action, paths);
-    if (stale.length) {
-      const n = stale.length;
+    const outcome = await deps.mark(action, paths);
+    if (outcome.done && outcome.stale.length) {
+      const n = outcome.stale.length;
       showToast(`${n} file${n === 1 ? "" : "s"} changed again and ${n === 1 ? "was" : "were"} not marked.`);
     }
   }
@@ -107,7 +112,12 @@ export function createReviewPanel(host: HTMLElement, deps: ReviewPanelDeps) {
         body.append(group);
       }
     }
-    host.replaceChildren(header, body);
+    const origin = deps.origin?.() ?? "none";
+    if (origin === "none") { host.replaceChildren(header, body); return; }
+    const back = el("div", "review-return");
+    if (origin === "ready") back.append(button("Return to work", () => deps.returnToWork?.()));
+    else back.append(el("p", "review-empty", "The original tab is closed. Your review notes are still open."), button("Show Files", () => deps.showFiles?.()));
+    host.replaceChildren(header, back, body);
   }
 
   return {

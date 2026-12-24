@@ -48,7 +48,7 @@ export function createTabMove(deps: TabMoveDeps) {
     }
     let release: (() => void) | null = null;
     try {
-      const destination = await chooseTransferWindow(kind, compare);
+      const destination = await chooseTransferWindow({ kind, compare, name: tab.name, path: tab.path, dirty: tab.dirty, source: deps.windowLabel });
       if (!destination || !deps.activity.idle()) return;
       const pane = getWindow(windowId);
       const live = pane?.tabs.find(item => item.id === tabId);
@@ -89,7 +89,8 @@ export function createTabMove(deps: TabMoveDeps) {
         await deps.closeEmptyWindow();
       }
     } catch (error) {
-      showToast(String(error), 9000);
+      // Retry looks the windows up again: the one that failed may be gone.
+      showToast(error instanceof Error ? error.message : String(error), 9000, { label: "Retry", run: () => void transferTab(windowId, tabId, kind, compare) });
     } finally {
       release?.();
     }

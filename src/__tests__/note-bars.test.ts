@@ -8,7 +8,7 @@ import { parseAISettings } from "../ai/aisettings";
 import { createLifecycleBars } from "../lifecycle/bars";
 import { createReviewBars } from "../review/bars";
 import type { ReviewController } from "../review/controller";
-import type { ReviewItem } from "../review/types";
+import type { MarkOutcome, ReviewItem } from "../review/types";
 import { getState, setState } from "../store";
 import type { WindowView } from "../windowview";
 
@@ -66,13 +66,13 @@ describe("review bar", () => {
   function setup(views: Map<string, WindowView>, stale: string[] = []) {
     let items: ReviewItem[] = [item];
     const review = {
-      item: () => items[0] ?? null, base: vi.fn(async () => "one\n"), mark: vi.fn(async () => stale), scan: vi.fn(async () => {}),
+      item: () => items[0] ?? null, base: vi.fn(async () => "one\n"), mark: vi.fn(async (): Promise<MarkOutcome> => ({ done: true, stale, items })), scan: vi.fn(async () => {}),
       snapshot: () => ({ folder: "/notes", tracked: 1, startedAt: 0, seq: 1, items }),
     };
     const markOutline = vi.fn();
     const bars = createReviewBars({
       views, review: review as unknown as ReviewController, markOutline, aiSettings: () => parseAISettings("{}"), clis: () => [],
-      summarizeAction: () => undefined, runAction: vi.fn(),
+      summarizeAction: () => undefined, runAction: vi.fn(), open: vi.fn(async () => true), origin: () => "none", returnToWork: vi.fn(), showFiles: vi.fn(),
     });
     return { bars, review, markOutline, empty: () => { items = []; } };
   }
@@ -104,7 +104,7 @@ describe("review bar", () => {
     const { wid, views } = open("one\ntwo\n");
     const { bars, review } = setup(views, ["a.md"]);
     await bars.mark(wid, "reviewed");
-    expect(review.mark).toHaveBeenCalledWith("reviewed", ["a.md"]);
+    expect(review.mark).toHaveBeenCalledWith("reviewed", ["a.md"], {});
     expect(review.scan).toHaveBeenCalledOnce();
   });
 

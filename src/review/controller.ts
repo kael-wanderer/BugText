@@ -1,5 +1,5 @@
 import { relativeTo, trackedFiles } from "./tracked";
-import { REVIEW_ERROR, type ReviewAction, type ReviewItem, type ReviewRoute, type ReviewSnapshot } from "./types";
+import { REVIEW_ERROR, type MarkOutcome, type ReviewAction, type ReviewItem, type ReviewRoute, type ReviewSnapshot } from "./types";
 
 export type ReviewDeps = {
   invoke<T>(command: string, args: Record<string, unknown>): Promise<T>;
@@ -51,19 +51,20 @@ export function createReviewController(deps: ReviewDeps) {
     return running;
   }
 
-  async function mark(action: ReviewAction, paths: string[]): Promise<string[]> {
+  /** `shown` holds the version of each note the owner was looking at, when that may be older than the queue's. */
+  async function mark(action: ReviewAction, paths: string[], shown: Record<string, string> = {}): Promise<MarkOutcome> {
     const folder = deps.folder();
-    if (!folder || !deps.enabled() || paths.length === 0) return [];
-    const digest = (path: string) => cache?.items.find(i => i.path === path)?.digest ?? "";
+    if (!folder || !deps.enabled() || paths.length === 0) return { done: false };
+    const digest = (path: string) => shown[path] ?? cache?.items.find(i => i.path === path)?.digest ?? "";
     try {
       const result = await deps.invoke<{ snapshot: ReviewSnapshot; stale: string[] }>("review_mark", {
         folder, action, items: paths.map(path => ({ path, digest: digest(path) })),
       });
       take(result.snapshot);
-      return result.stale;
+      return deps.folder() === folder && cache ? { done: true, stale: result.stale, items: cache.items } : { done: false };
     } catch {
       if (deps.folder() === folder) fail();
-      return [];
+      return { done: false };
     }
   }
 

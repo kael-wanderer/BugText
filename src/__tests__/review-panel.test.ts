@@ -13,7 +13,7 @@ function setup(over: Partial<ReviewPanelDeps> = {}) {
   const host = document.createElement("aside");
   document.body.append(host);
   const deps: ReviewPanelDeps = {
-    open: vi.fn(), mark: vi.fn(async () => []), confirm: vi.fn(async () => true), reset: vi.fn(async () => {}), now: () => 0, ...over,
+    open: vi.fn(), mark: vi.fn(async () => ({ done: true as const, stale: [], items: [] })), confirm: vi.fn(async () => true), reset: vi.fn(async () => {}), now: () => 0, ...over,
   };
   return { host, deps, panel: createReviewPanel(host, deps) };
 }
@@ -90,7 +90,7 @@ describe("review panel", () => {
   });
 
   it("shows the stale-files toast when mark returns paths", async () => {
-    const { host, panel } = setup({ mark: vi.fn(async () => ["a.md", "b.md"]) });
+    const { host, panel } = setup({ mark: vi.fn(async () => ({ done: true as const, stale: ["a.md", "b.md"], items: [] })) });
     panel.render(snap([item("a.md")]), null);
     buttons(host, "Mark reviewed")[0].click();
     await flush();
@@ -109,6 +109,20 @@ describe("review panel", () => {
     panel.render(null, "Review data could not be read");
     expect(host.textContent).toContain("Review data could not be read");
     expect(buttons(host, "Reset Review Data…")).toHaveLength(1);
+  });
+
+  it("offers the way back while a review detour lasts, and Files once its tab is closed", () => {
+    let origin: "none" | "ready" | "closed" = "none";
+    const returnToWork = vi.fn(), showFiles = vi.fn();
+    const { host, panel } = setup({ origin: () => origin, returnToWork, showFiles });
+    panel.render(snap([item("a.md")]), null);
+    expect(buttons(host, "Return to work")).toHaveLength(0);
+    origin = "ready"; panel.render(snap([]), null);
+    buttons(host, "Return to work")[0].click(); expect(returnToWork).toHaveBeenCalledOnce();
+    origin = "closed"; panel.render(snap([]), null);
+    expect(buttons(host, "Return to work")).toHaveLength(0);
+    expect(host.textContent).toContain("The original tab is closed. Your review notes are still open.");
+    buttons(host, "Show Files")[0].click(); expect(showFiles).toHaveBeenCalledOnce();
   });
 
   it("Reset asks first, then calls reset", async () => {

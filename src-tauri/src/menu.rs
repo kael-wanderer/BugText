@@ -261,6 +261,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let review_show = MenuItemBuilder::with_id("review.show", "Show Review Queue").build(app)?;
     let project_overview = MenuItemBuilder::with_id("view.project_overview", "Project Overview").build(app)?;
     let review_mark = MenuItemBuilder::with_id("review.mark_reviewed", "Mark as Reviewed").build(app)?;
+    // The menu library reads a single "&" as an access key.
+    let review_next_note = MenuItemBuilder::with_id("review.next_note", "Review && Next").build(app)?;
+    let review_return = MenuItemBuilder::with_id("review.return", "Return to Work").build(app)?;
     let review_next = MenuItemBuilder::with_id("review.next_change", "Next Change").build(app)?;
     let review_previous = MenuItemBuilder::with_id("review.previous_change", "Previous Change").build(app)?;
     let status_bar = CheckMenuItemBuilder::with_id("view.status_bar", "Show Status Bar").checked(true).build(app)?;
@@ -344,6 +347,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&review_show)
         .item(&project_overview)
         .item(&review_mark)
+        .item(&review_next_note)
+        .item(&review_return)
         .item(&review_next)
         .item(&review_previous)
         .item(&links_panel)

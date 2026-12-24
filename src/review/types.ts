@@ -8,5 +8,8 @@ export type ReviewItem = {
 };
 export type ReviewSnapshot = { folder: string; /** Rises with every snapshot Rust takes. */ seq: number; tracked: number; startedAt: number; items: ReviewItem[] };
 
+/** What a mark did. `items` is the queue Rust confirmed; `stale` lists notes that changed again and were not marked. */
+export type MarkOutcome = { done: true; stale: string[]; items: ReviewItem[] } | { done: false };
+
 export const REVIEW_ERROR = "Review data could not be read";
 export const REVIEW_EVENT = "bugtext://review-changed";

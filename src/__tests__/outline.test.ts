@@ -25,3 +25,9 @@ describe("heading text and setext boundaries", () => {
     expect(markdownOutline("***\n---\n- item\n===\n> quote\n===")).toEqual([]);
   });
 });
+
+it("reads headings in a note with Windows line endings", () => {
+  expect(markdownOutline("# A\r\ntext\r\n## B ##\r\nTitle\r\n===\r\n")).toEqual([
+    { level: 1, text: "A", line: 1 }, { level: 2, text: "B", line: 3 }, { level: 1, text: "Title", line: 4 },
+  ]);
+});

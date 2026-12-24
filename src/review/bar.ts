@@ -1,9 +1,12 @@
 import { counts, shortDate } from "./format";
 import type { Changes } from "./changes";
+import type { OriginStatus } from "./session";
 import type { ReviewAction, ReviewItem } from "./types";
 
 export type ReviewBarDeps = {
   mark(action: ReviewAction): Promise<void>;
+  /** Marks this note, then opens the next one in the queue. */
+  next(): void;
   showDiff(): void; explain(): void;
   /** Moves to the previous or next marked block; resolves to its index, or -1 when none. */
   step(direction: 1 | -1): Promise<number> | number | void;
@@ -133,13 +136,42 @@ export function renderReviewBar(host: HTMLElement, item: ReviewItem | null, chan
     items.push({ label: "Show diff", run: () => deps.showDiff(), className: "review-more-diff" });
     if (deps.canExplain()) items.push({ label: "Explain changes", run: () => deps.explain() });
   }
+  items.push({ label: "Review & next", run: () => deps.next(), className: "review-more-next" });
   items.push({ label: "Later", run: () => void deps.mark("later") });
   row.append(moreMenu(items));
 
   const mark = button("Mark reviewed", () => void deps.mark("reviewed"), "review-btn review-mark");
-  if (deps.dirty()) { mark.disabled = true; mark.title = "Save your changes first"; }
-  else mark.title = "Records that you have read this version. It does not check facts.";
-  row.append(mark);
+  const next = button("Review & next", () => deps.next(), "review-btn review-next");
+  if (deps.dirty()) { mark.disabled = next.disabled = true; mark.title = next.title = "Save your changes first"; }
+  else {
+    mark.title = "Records that you have read this version. It does not check facts.";
+    next.title = "Marks this note as reviewed and opens the next one in the queue";
+  }
+  row.append(mark, next);
+  host.replaceChildren(row);
+  host.hidden = false;
+}
+
+export type ReviewNotice = { kind: "complete"; later: number } | { kind: "failed"; path: string };
+
+/** What the bar says once its note has left the queue. */
+export function renderReviewNotice(host: HTMLElement, notice: ReviewNotice, origin: OriginStatus, deps: { retry(): void; stay(): void; back(): void; showFiles(): void }): void {
+  const row = document.createElement("div");
+  row.className = "review-bar-row";
+  const text = document.createElement("div");
+  text.className = "review-bar-text";
+  text.setAttribute("role", "status");
+  if (notice.kind === "failed") {
+    text.textContent = `Marked as reviewed. Could not open ${notice.path}.`;
+    row.append(text, button("Stay here", deps.stay), button("Retry open", deps.retry, "review-btn review-mark"));
+  } else {
+    const later = notice.later ? ` · ${notice.later} ${notice.later === 1 ? "note stays" : "notes stay"} in Later` : "";
+    text.textContent = `Review complete${later}${origin === "closed" ? " · The original tab is closed" : ""}`;
+    row.append(text, button("Stay here", deps.stay));
+    if (origin === "ready") row.append(button("Return to work", deps.back, "review-btn review-mark"));
+    if (origin === "closed") row.append(button("Show Files", deps.showFiles));
+  }
+  text.title = text.textContent;
   host.replaceChildren(row);
   host.hidden = false;
 }

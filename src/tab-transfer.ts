@@ -5,6 +5,8 @@ import type { ViewMode } from "./state";
 import type { DiskState } from "./recovery-policy";
 import type { FilePosition } from "./workspaces/layout";
 import type { WindowKind } from "./window-opening";
+import { basename } from "./paths";
+import { pickFolder } from "./pickers";
 
 type Status = "offered" | "prepared" | "committed" | "delivering" | "installed";
 type Offer = { id: number; compare: boolean; path: string | null };
@@ -19,39 +21,93 @@ export type TransferDocument = {
   mode: ViewMode;
 };
 
-async function waitFor<T>(inspect: () => Promise<T | null | false>, stop: () => boolean = () => false): Promise<T> {
-  const deadline = performance.now() + 5000;
+async function waitFor<T>(
+  inspect: () => Promise<T | null | false>, stop: () => boolean = () => false,
+  limit = 5000, late = "The destination did not accept the tab. The original stays open.",
+): Promise<T> {
+  const deadline = performance.now() + limit;
   while (performance.now() < deadline && !stop()) {
     const result = await inspect();
     if (result) return result;
     await new Promise(resolve => setTimeout(resolve, 45));
   }
-  throw new Error("The destination did not accept the tab. The original stays open.");
+  throw new Error(late);
 }
 
-export async function chooseTransferWindow(kind: WindowKind, compare: boolean): Promise<string | null> {
-  const targets = await invoke<Target[]>("transfer_windows", { kind });
-  if (!targets.length && kind === "workspace") throw new Error("Open a workspace folder first.");
+/** Choosing where a tab goes. Each step replaces the one before it in the same dialog. */
+type Step =
+  | { phase: "choosing"; targets: Target[] }
+  | { phase: "waiting"; folder: string }
+  | { phase: "confirming"; target: Target };
+
+type Moving = {
+  kind: WindowKind; compare: boolean;
+  /** The tab as its strip shows it. */
+  name: string; path: string | null; dirty: boolean;
+  /** This window, brought back to the front once the folder's window has opened. */
+  source: string;
+};
+
+const REMAINS = "The document stays at its current path. Undo history resets.";
+
+/** The window to move a tab to: one that is open, or for a Workspace the folder picked here. Null when cancelled. */
+export async function chooseTransferWindow(moving: Moving): Promise<string | null> {
+  const { kind, compare } = moving;
+  const open = () => invoke<Target[]>("transfer_windows", { kind });
+  const targets = await open();
   const dialog = document.createElement("dialog");
   dialog.className = "simple-more";
   dialog.setAttribute("aria-label", compare ? "Open beside a workspace document" : "Move tab to another window");
-  const heading = document.createElement("h2");
-  heading.textContent = compare ? "Open Beside…" : "Move Tab";
-  const warning = document.createElement("p");
-  warning.textContent = "The document stays at its current path. Undo history resets.";
-  dialog.append(heading, warning);
-  const selected = await new Promise<string | null>(resolve => {
-    const add = (text: string, label: string | null): void => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = text;
-      button.addEventListener("click", () => { resolve(label); dialog.close(); });
-      dialog.append(button);
+  let live = true;
+  const selected = await new Promise<string | null>((resolve, reject) => {
+    const finish = (label: string | null): void => { live = false; resolve(label); dialog.close(); };
+    const paragraph = (text: string): HTMLElement => Object.assign(document.createElement("p"), { textContent: text });
+    const button = (text: string, run: () => void): HTMLElement => {
+      const node = Object.assign(document.createElement("button"), { type: "button", textContent: text });
+      node.addEventListener("click", run);
+      return node;
     };
-    for (const target of targets) add(target.title, target.label);
-    if (kind === "simple") add("New Simple Window", "new");
-    add("Cancel", null);
-    dialog.addEventListener("close", () => { resolve(null); dialog.remove(); }, { once: true });
+    function show(step: Step): void {
+      const heading = Object.assign(document.createElement("h2"), { textContent: compare ? "Open Beside…" : "Move Tab" });
+      const subject = paragraph(`${moving.name}${moving.dirty ? " · Unsaved" : ""}`);
+      subject.title = moving.path ?? "Untitled";
+      const cancel = button("Cancel", () => finish(null));
+      if (step.phase === "choosing") {
+        dialog.replaceChildren(heading, subject,
+          paragraph(kind === "workspace" && !step.targets.length ? "No Workspace is open. Choose the project folder to open it." : REMAINS),
+          ...step.targets.map(target => button(target.title, () => finish(target.label))),
+          kind === "simple" ? button("New Simple Window", () => finish("new")) : button("Choose Folder…", () => void choose()), cancel);
+      } else if (step.phase === "waiting") {
+        const status = paragraph(`Opening ${step.folder}…`);
+        status.setAttribute("role", "status");
+        dialog.replaceChildren(heading, subject, status, cancel);
+      } else {
+        const move = button("Move tab", () => finish(step.target.label));
+        dialog.replaceChildren(heading, subject, paragraph(`To ${step.target.title} / ${compare ? "Sub" : "Main"}`), paragraph(REMAINS), move, cancel);
+        move.focus();
+      }
+    }
+    async function choose(): Promise<void> {
+      try {
+        const folder = await pickFolder();
+        if (!live) return;
+        if (!folder) { finish(null); return; }
+        show({ phase: "waiting", folder: basename(folder) });
+        await invoke("route_open_paths", { paths: [folder] });
+        const target = await waitFor(async () => {
+          const owner = await invoke<string | null>("workspace_folder_owner", { folder });
+          return owner !== null && (await open()).find(item => item.label === owner) || null;
+        }, () => !live, 15000, "The folder's window did not open in time. Your original is still open.");
+        if (!live) return;
+        await invoke("workspace_focus", { label: moving.source }).catch(() => {});
+        if (live) show({ phase: "confirming", target });
+      } catch (error) {
+        if (!live) return;
+        live = false; reject(error); dialog.close();
+      }
+    }
+    dialog.addEventListener("close", () => { live = false; resolve(null); dialog.remove(); }, { once: true });
+    show({ phase: "choosing", targets });
     document.body.append(dialog);
     dialog.showModal();
   });

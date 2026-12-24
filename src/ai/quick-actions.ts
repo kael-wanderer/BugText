@@ -9,6 +9,7 @@ import { buildMessages } from "./conversation";
 import { streamChat } from "./client";
 import type { EditBinding } from "./edit-binding";
 import { contextTrimWarning } from "./context-budget";
+import { scopeChanged, type ShownScope } from "./action-scope";
 
 export type QuickActionKind = "edit" | "chat";
 
@@ -78,6 +79,8 @@ export type BubbleHandle = { textContent: string | null };
 
 export type QuickActionDeps = {
   notify?: (text: string) => void;
+  /** What the owner saw when starting the action; a different scope by now stops it. */
+  shown?: ShownScope;
   onContext?: (context: ContextSent) => void;
   /** Called after a reply finishes, with the model that wrote it. */
   onReplyDone?: (meta: { model: string; seconds: number }) => void;
@@ -110,6 +113,8 @@ export async function runQuickAction(
   } : action;
   const doc = deps.getDoc();
   const prepared = "prepared" in action ? action.prepared : undefined;
+  const changed = !prepared && deps.shown ? scopeChanged(normalized, deps.shown, doc) : null;
+  if (changed) { deps.appendBubble("system", changed); return; }
   if (!prepared && isContextExcluded(doc.path, deps.getWorkingDir(), deps.getSettings().context.exclude)) {
     const message = exclusionMessage(doc.path!, deps.getWorkingDir());
     deps.notify?.(message); deps.appendBubble("system", message); return;

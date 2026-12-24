@@ -20,6 +20,18 @@ describe("capture menu", () => {
     expect(element.style.top).toBe("154px");
     menu.destroy();
   });
+  it("shows the current shortcut, and only the action when there is none", () => {
+    const keys: Record<string, string> = { "edit.capture_excerpt": "⇧⌘E" };
+    const run = vi.fn();
+    const menu = createCaptureMenu(document, run, id => keys[id] ?? "");
+    const labels = () => [...document.querySelectorAll(".capture-menu button")].map(b => [b.firstChild!.textContent, [...b.querySelectorAll("kbd")].filter(k => !k.hidden).map(k => k.textContent).join()]);
+    menu.show(new DOMRect(100, 200, 50, 20));
+    expect(labels()).toEqual([["Excerpt", "⇧⌘E"], ["Task", ""], ["Ask AI", ""], ["Copy link", ""]]);
+    keys["edit.capture_excerpt"] = "⌃⌥E"; menu.show(new DOMRect(100, 200, 50, 20)); expect(labels()[0]).toEqual(["Excerpt", "⌃⌥E"]);
+    delete keys["edit.capture_excerpt"]; menu.show(new DOMRect(100, 200, 50, 20)); expect(labels()[0]).toEqual(["Excerpt", ""]);
+    document.querySelector<HTMLButtonElement>(".capture-menu button")!.click(); expect(run).toHaveBeenCalledWith("excerpt");
+    menu.destroy();
+  });
   it("shows below a selection near the top", () => {
     const menu = createCaptureMenu(document, vi.fn());
     menu.show(new DOMRect(10, 20, 50, 20));

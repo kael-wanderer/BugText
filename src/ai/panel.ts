@@ -8,6 +8,7 @@ import { runQuickAction, type QuickActionDeps } from "./quick-actions";
 import { migrateHistory, EARLIER_MESSAGES_NOTICE } from "./conversations";
 import { createConversationSwitcher } from "./conversation-switcher";
 import { renderActionBar } from "./action-bar";
+import { actionLine, scopeLine, shownScope, type ShownScope } from "./action-scope";
 import type { RunnableAction } from "./actions";
 import { invoke } from "@tauri-apps/api/core";
 import { pickFiles } from "../pickers";
@@ -51,7 +52,7 @@ import { openReplyLink, readReply, writeReply } from "./reply-markdown";
 import { openUrl } from "@tauri-apps/plugin-opener";
 export type AIPanelDeps = {
   getActions?(): RunnableAction[];
-  runAction?(id: string): void;
+  runAction?(id: string, shown: ShownScope): void;
   workspaceIndex: WorkspaceIndex;
   getSettings(): AISettings;
   onSettingsChange(settings: AISettings): void;
@@ -192,7 +193,17 @@ export function createAIPanel(
   );
   tools.append(attach, sendButton);
   const actionBar = element("div", "ai-action-bar");
-  inputRow.append(actionBar, attachments, inputWrap, tools);
+  const actionScope = element("div", "ai-note ai-action-scope");
+  actionScope.id = "ai-action-scope";
+  let pointed: RunnableAction | null = null;
+  let scopeOnScreen: ShownScope | null = null;
+  function renderActionScope(doc = deps.getDoc()): void {
+    scopeOnScreen = shownScope(doc);
+    const text = excluded(doc.path) ? "This note is excluded from AI" : pointed ? actionLine(pointed, doc, deps.getSettings(), deps.getClis()) : scopeLine(doc);
+    actionScope.hidden = !actionBar.childElementCount;
+    if (actionScope.textContent !== text) { actionScope.textContent = text; actionScope.title = text; }
+  }
+  inputRow.append(actionBar, actionScope, attachments, inputWrap, tools);
   const header = panelElement.querySelector<HTMLElement>(".ai-header");
   if (header) {
     header.querySelector("strong")?.remove();
@@ -261,8 +272,11 @@ export function createAIPanel(
     const key = JSON.stringify(deps.getSettings().context.exclude);
     if (key !== exclusionsKey) { exclusionsKey = key; workspaceIndex.reset(); }
     renderAttachments();
-    renderActionBar(actionBar, deps.getActions?.() ?? [], id => { if (!remotelyLocked) deps.runAction?.(id); });
-    actionBar.querySelectorAll("button").forEach(button => { button.disabled = remotelyLocked; });
+    renderActionBar(actionBar, deps.getActions?.() ?? [], id => { if (!remotelyLocked) deps.runAction?.(id, scopeOnScreen ?? shownScope(deps.getDoc())); },
+      action => { pointed = action; renderActionScope(); });
+    pointed = null;
+    renderActionScope();
+    actionBar.querySelectorAll("button").forEach(button => { button.disabled = remotelyLocked; button.setAttribute("aria-describedby", actionScope.id); });
     const settings = deps.getSettings();
     const row = resolveUse(settings, "chat", deps.getClis());
     engineSelect.replaceChildren();
@@ -337,6 +351,7 @@ export function createAIPanel(
     referencedFiles = referencedFiles.filter(path => !excluded(path));
     chipState.files = [...referencedFiles];
     const doc = deps.getDoc();
+    renderActionScope(doc);
     renderContextChips(attachments, {
       state: chipState, path: doc.path ? relativeContextPath(doc.path, deps.getWorkingDir()) : "Untitled",
       selection: !!doc.selection.trim(), folder: !!deps.getWorkingDir(), k: deps.getWorkspaceContext().k,

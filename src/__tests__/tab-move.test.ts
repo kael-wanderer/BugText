@@ -106,6 +106,57 @@ describe("moving a tab", () => {
     }
   });
 
+  const press = (label: string) => [...document.querySelectorAll("dialog button")].find(b => b.textContent === label)!.dispatchEvent(new MouseEvent("click"));
+  const says = (text: string) => vi.waitFor(() => expect(document.querySelector("dialog")?.textContent).toContain(text));
+  /** No Workspace is open until the chosen folder's window is ready. */
+  function noWorkspace(on: Record<string, () => unknown> = {}) {
+    let opened = false;
+    return destination({
+      transfer_windows: () => opened ? [{ label: "w9", title: "Cafe Website" }] : [], pick_folder: () => "/notes/Cafe Website",
+      route_open_paths: () => { opened = true; }, workspace_folder_owner: () => opened ? "w9" : null, ...on,
+    });
+  }
+
+  it("opens a chosen folder when no Workspace is open, then asks before moving", async () => {
+    for (const [compare, pane] of [[false, "Main"], [true, "Sub"]] as const) {
+      native.calls = [];
+      setState({ windows: [{ id: "main", tabs: [tab("t1"), tab("t2")], activeTabId: "t1", mode: "editor" }] });
+      const source = setup(); noWorkspace();
+      const moved = source.transferTab("main", "t1", "workspace", compare);
+      await says("No Workspace is open. Choose the project folder to open it."); await says("t1.md · Unsaved");
+      press("Choose Folder…"); await says(`To Cafe Website / ${pane}`);
+      expect(native.calls).not.toContain("transfer_offer");
+      expect(native.calls).toContain("workspace_focus");
+      press("Move tab"); await moved;
+      expect(getWindow("main")!.tabs.map(item => item.id)).toEqual(["t2"]);
+      expect(native.calls.filter(command => command === "transfer_commit")).toHaveLength(1);
+    }
+  });
+
+  it("keeps the tab when the folder picker or the confirmation is cancelled", async () => {
+    const source = setup();
+    noWorkspace({ pick_folder: () => null });
+    let moved = source.transferTab("main", "t1", "workspace");
+    await says("No Workspace is open"); press("Choose Folder…"); await moved;
+    noWorkspace();
+    moved = source.transferTab("main", "t1", "workspace");
+    await says("No Workspace is open"); press("Choose Folder…"); await says("To Cafe Website"); press("Cancel"); await moved;
+    expect(native.calls).not.toContain("transfer_offer");
+    expect(getWindow("main")!.tabs).toHaveLength(2); expect(source.texts.get("t1")).toBe("unsaved");
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("offers Retry with a fresh look at the open windows", async () => {
+    const source = setup();
+    noWorkspace({ route_open_paths: () => { throw new Error("The folder is gone"); } });
+    const moved = source.transferTab("main", "t1", "workspace");
+    await says("No Workspace is open"); press("Choose Folder…"); await moved;
+    expect(document.querySelector(".app-toast")!.textContent).toContain("The folder is gone");
+    destination(); document.querySelector<HTMLButtonElement>(".app-toast button")!.click();
+    await says("Project"); press("Project");
+    await vi.waitFor(() => expect(getWindow("main")!.tabs).toHaveLength(1));
+  });
+
   it("does nothing while the window is closing", async () => {
     const source = setup();
     source.activity.begin({ kind: "closing", attempt: "manual" });

@@ -20,7 +20,7 @@ export function markdownOutline(source: string): OutlineHeading[] {
   const headings: OutlineHeading[] = [];
   for (let i = 0; i < lines.length; i++) {
     if (lines[i].code) continue;
-    const line = lines[i].text;
+    const line = lines[i].text.replace(/\r$/, "");
     const atx = /^ {0,3}(#{1,6})(?:\s+|$)(.*)$/.exec(line);
     if (atx) {
       headings.push({ level: atx[1].length, text: plainHeadingText(atx[2].replace(/\s+#+\s*$/, "")), line: i + 1 });

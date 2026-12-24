@@ -8,7 +8,7 @@ pub struct WorkflowStoreState(pub Mutex<()>);
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Store { version: u32, revision: u64, items: Vec<Value> }
 fn filename(kind: &str) -> Result<String, String> {
-    match kind { "saved-views" | "bookmarks" | "note-types" => Ok(format!("{kind}.json")), _ => Err("Unknown definition kind".into()) }
+    match kind { "saved-views" | "bookmarks" | "note-types" | "text-searches" => Ok(format!("{kind}.json")), _ => Err("Unknown definition kind".into()) }
 }
 fn valid_items(kind: &str, items: &[Value]) -> bool {
     if items.len() > 200 { return false; }
@@ -33,6 +33,12 @@ fn valid_items(kind: &str, items: &[Value]) -> bool {
                 Some("view") => if !d["viewId"].is_string() { return false; },
                 _ => return false,
             }
+        }
+        if kind == "text-searches" {
+            let query = v["query"].as_str().unwrap_or("");
+            if !v["folder"].is_string() || query.trim().is_empty() || query.chars().count() > 1000 || !["caseSensitive", "wholeWord", "regex"].iter().all(|flag| v[*flag].is_boolean()) { return false; }
+            // Only the search itself is kept: no replacement text, no results.
+            if !v.as_object().is_some_and(|o| o.keys().all(|k| matches!(k.as_str(), "id" | "name" | "folder" | "query" | "caseSensitive" | "wholeWord" | "regex"))) { return false; }
         }
         if kind == "note-types" {
             let Some(fields) = v["fields"].as_array() else { return false; };
@@ -77,6 +83,15 @@ pub fn write_workflow_store(app: tauri::AppHandle, state: tauri::State<'_, Workf
 #[cfg(test)] mod tests {
     use super::*;
     #[test] fn rejects_unknown_kind_and_bad_items() { assert!(filename("../x").is_err()); assert!(!valid_items("bookmarks", &[serde_json::json!({"id":"a","label":""})])); }
+    #[test] fn a_text_search_is_a_query_with_its_three_options_and_nothing_else() {
+        let good = serde_json::json!({"id":"a","name":"Launch","folder":"/r","query":"tag:launch winter","caseSensitive":false,"wholeWord":true,"regex":false});
+        assert!(valid_items("text-searches", &[good.clone()]));
+        for (key, value) in [("query", serde_json::json!(" ")), ("query", serde_json::json!("x".repeat(1001))), ("regex", serde_json::json!("yes")), ("folder", serde_json::json!(null)), ("replacement", serde_json::json!("secret")), ("name", serde_json::json!(""))] {
+            let mut bad = good.clone(); bad[key] = value;
+            assert!(!valid_items("text-searches", &[bad]), "{key}");
+        }
+        assert!(!valid_items("text-searches", &[good.clone(), good]));
+    }
     #[test] fn preserves_invalid_and_rejects_stale_revision() {
         let dir = std::env::temp_dir().join(format!("bugtext-workflow-{}", std::process::id())); let _ = fs::remove_dir_all(&dir); fs::create_dir_all(&dir).unwrap();
         let item = serde_json::json!({"id":"a","label":"A","folder":"/r","destination":{"kind":"note","path":"a.md"}});

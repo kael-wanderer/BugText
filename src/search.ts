@@ -12,6 +12,8 @@ import { hasOperators, hasMetadataOperators, parseSearchOperators, pathMatches }
 import type { LinkIndex } from "./links/index";
 import { searchPdf } from "./pdf-search";
 import { firstSearchMatch, searchExpression } from "./search-match";
+import { createSearchRecall } from "./search-recall";
+import type { SavedSearchStore, TextSearch } from "./search-saved";
 import { filterByGlobs, type ReplacePreview } from "./replace/plan";
 
 export type SearchPanel = {
@@ -37,6 +39,7 @@ export type SearchPanelDeps = {
   onResultMenu?: (x: number, y: number, target: { path: string; relative: string; line?: number; open: () => void }) => void;
   /** Shows every file match, in the palette. */
   onShowAllFiles?: (query: string) => void;
+  savedSearches?: SavedSearchStore;
   readPreview?: (path: string) => Promise<string>;
   onOpenBeside?: (path: string, line: number, page?: number) => void;
 };
@@ -65,6 +68,7 @@ export function createSearchPanel(
     <div class="search-status"></div>
     <div class="search-announce" role="status" aria-live="polite" aria-atomic="true"></div>
     <div class="search-notes"></div>
+    <div class="search-recall" hidden></div>
     <div class="search-results"></div>`;
   const input = host.querySelector<HTMLInputElement>(".search-input")!;
   const toggle = host.querySelector<HTMLButtonElement>(".search-replace-toggle")!;
@@ -101,6 +105,7 @@ export function createSearchPanel(
   }
   function openKey(key: string): boolean {
     const open = openers.get(key); if (!open) return false;
+    recall.remember(currentSearch());
     selectedKey = key; lastOpenedKey = key; markSelection(); open(); return true;
   }
   function moveSelection(step: number): void {
@@ -126,6 +131,31 @@ export function createSearchPanel(
     wholeWord: false,
     regex: false,
   };
+
+  const currentSearch = (): TextSearch => ({ query: input.value.trim(), ...options });
+  /** Return was pressed on a search that has not answered yet; it counts once it does. */
+  let returned = "";
+  const recall = createSearchRecall(host.querySelector<HTMLElement>(".search-recall")!, { folder: deps.getFolder, store: deps.savedSearches, run: recallSearch });
+  function setOptions(next: SearchOptions): void {
+    for (const button of host.querySelectorAll<HTMLButtonElement>(".search-option")) {
+      const option = button.dataset.option as keyof SearchOptions;
+      options[option] = next[option];
+      button.classList.toggle("active", next[option]); button.setAttribute("aria-pressed", String(next[option]));
+    }
+  }
+  /** Fills the Find form and runs the normal search; Replace is always closed first. */
+  function recallSearch(search: TextSearch): void {
+    setReplaceOpen(false); setOptions(search); input.value = search.query;
+    input.focus(); returned = search.query;
+    void run();
+  }
+  function showRecall(): void {
+    const search = currentSearch();
+    if (replaceOpen || !deps.getFolder()) recall.show({ kind: "none" });
+    else if (!search.query) recall.show({ kind: "lists" });
+    else if (state.phase === "done" || state.phase === "stopped") recall.show({ kind: "save", search });
+    else recall.pending(search);
+  }
 
   function cancel(): void {
     window.clearTimeout(timer);
@@ -343,6 +373,8 @@ export function createSearchPanel(
     state = new SearchRun(); announce.textContent = ""; progress.hidden = true; results.replaceChildren(); notes.replaceChildren(); input.removeAttribute("aria-invalid");
     if (query !== lastQuery) { selectedKey = ""; lastOpenedKey = ""; lastQuery = query; collapsed.clear(); }
     fileMatches = { query: "", rows: [], total: 0 };
+    if (returned !== query) returned = "";
+    showRecall();
     if (!folder) { groupValid = false; updateButton(); status.textContent = "Open a folder to search its files."; return; }
     if (query.length < (replaceOpen ? 1 : 2)) { groupValid = false; updateButton(); status.textContent = query ? "Type at least 2 characters." : ""; return; }
     groupValid = false; groupError.textContent = ""; message = "";
@@ -364,6 +396,8 @@ export function createSearchPanel(
       const result = useOperators ? await searchOperatorFiles(folder, deps.getFiles(), deps.index!, ops, options, () => current === token) : await searchInFolder(folder, query, options, current);
       if (current !== token || result.cancelled) return;
       state.text(result);
+      if (returned && !replaceOpen) recall.remember(currentSearch());
+      returned = "";
     } catch (error) {
       if (current !== token) return;
       if (options.regex) { state.phase = "error"; state.error = String(error).split(/\r?\n/)[0]; render(textQuery); }
@@ -379,7 +413,7 @@ export function createSearchPanel(
       const label = document.createElement("span"); label.textContent = `Searching PDFs · ${state.pdfDone + 1} of ${state.pdfTotal} · ${relative}`;
       const meter = document.createElement("progress"); meter.max = state.pdfTotal; meter.value = state.pdfDone;
       const stop = document.createElement("button"); stop.type = "button"; stop.textContent = "Stop";
-      stop.addEventListener("click", () => { cancel(); state.phase = "stopped"; progress.hidden = true; render(query); });
+      stop.addEventListener("click", () => { cancel(); state.phase = "stopped"; progress.hidden = true; render(query); showRecall(); });
       progress.append(spinner, label, meter, stop);
       const separator = folder.includes("\\") ? "\\" : "/";
       const path = `${folder.replace(/[\\/]$/, "")}${separator}${relative}`;
@@ -388,7 +422,7 @@ export function createSearchPanel(
       state.pdfDone++; render(textQuery);
     }
     if (current !== token) return;
-    state.phase = "done"; progress.hidden = true; render(textQuery);
+    state.phase = "done"; progress.hidden = true; render(textQuery); showRecall();
   }
 
   toggle.addEventListener("click", () => { setReplaceOpen(!replaceOpen); void run(); });
@@ -419,7 +453,9 @@ export function createSearchPanel(
     if (event.key !== "Enter") return;
     event.preventDefault();
     // A query typed or pasted just now hasn't run yet; run() fills the Files group before its first await.
-    if (input.value.trim() !== lastQuery) { window.clearTimeout(timer); void run(); }
+    if (input.value.trim() !== lastQuery) { window.clearTimeout(timer); returned = input.value.trim(); void run(); }
+    else if (state.phase === "text") returned = lastQuery;
+    else if (state.phase !== "error" && lastQuery.length >= 2) recall.remember(currentSearch());
     openSelected();
   });
   results.addEventListener("keydown", event => {
@@ -436,9 +472,7 @@ export function createSearchPanel(
   host.querySelectorAll<HTMLButtonElement>(".search-option").forEach((button) => {
     button.addEventListener("click", () => {
       const option = button.dataset.option as keyof SearchOptions;
-      options[option] = !options[option];
-      button.classList.toggle("active", options[option]);
-      button.setAttribute("aria-pressed", String(options[option]));
+      setOptions({ ...options, [option]: !options[option] });
       void run();
     });
   });

@@ -1,11 +1,14 @@
 // The small menu shown over a text selection in a Markdown note (spec 3.1).
 
 export type CaptureAction = "excerpt" | "task" | "ask" | "copy";
+/** The command behind a menu action, where it has one that can carry a shortcut. */
+const COMMANDS: Partial<Record<CaptureAction, string>> = { excerpt: "edit.capture_excerpt", task: "edit.capture_task" };
 export type CaptureMenu = { show(rect: DOMRect): void; hide(): void; destroy(): void };
 
 const ACTIONS: [CaptureAction, string][] = [["excerpt", "Excerpt"], ["task", "Task"], ["ask", "Ask AI"], ["copy", "Copy link"]];
 
-export function createCaptureMenu(doc: Document, run: (action: CaptureAction) => void): CaptureMenu {
+export function createCaptureMenu(doc: Document, run: (action: CaptureAction) => void, shortcut: (command: string) => string = () => ""): CaptureMenu {
+  const keys = new Map<string, HTMLElement>();
   const element = doc.createElement("div");
   element.className = "capture-menu";
   element.setAttribute("role", "toolbar");
@@ -18,6 +21,12 @@ export function createCaptureMenu(doc: Document, run: (action: CaptureAction) =>
     // Keep the selection: a click would otherwise collapse it before the action reads it.
     button.addEventListener("mousedown", (event) => event.preventDefault());
     button.addEventListener("click", () => { element.hidden = true; run(action); });
+    const command = COMMANDS[action];
+    if (command) {
+      const key = doc.createElement("kbd");
+      button.append(key);
+      keys.set(command, key);
+    }
     element.append(button);
   }
   doc.body.append(element);
@@ -31,6 +40,8 @@ export function createCaptureMenu(doc: Document, run: (action: CaptureAction) =>
   doc.addEventListener("mousedown", onDown, true);
   return {
     show(rect) {
+      // Read on each opening, so a shortcut changed in Settings shows at once.
+      for (const [command, key] of keys) { key.textContent = shortcut(command); key.hidden = !key.textContent; }
       element.hidden = false;
       element.style.left = `${Math.max(4, rect.left)}px`;
       element.style.top = `${rect.top < 60 ? rect.bottom + 8 : rect.top - 46}px`;

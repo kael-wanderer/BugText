@@ -36,6 +36,8 @@ import { ActionsChanged, actionsIO, loadActions, saveActions, type ActionsFile }
 import { fixTarget, fixMermaidAction, stripCodeFence, DIAGRAM_CHANGED } from "./ai/fix-mermaid";
 import { actionEngine, runnableActions } from "./ai/actions";
 import { describeAction } from "./ai/describe-action";
+import { createSavedSearchStore } from "./search-saved";
+import { shownScope, type ShownScope } from "./ai/action-scope";
 import { appConfigDir, homeDir, join } from "@tauri-apps/api/path";
 import { createLinksPanel } from "./links/panel";
 import { createMentionsSection } from "./links/mentions-section";
@@ -62,6 +64,7 @@ import { createOutlineView } from "./outline-view";
 import { createLifecycleBars } from "./lifecycle/bars";
 import { createReviewBars } from "./review/bars";
 import { createReviewController } from "./review/controller";
+import { createReviewSession, placeIn } from "./review/session";
 import { REVIEW_EVENT, type ReviewSnapshot } from "./review/types";
 import { isLightTheme } from "./theme-catalog";
 import type { CliInfo } from "./ai/engines";
@@ -295,12 +298,17 @@ const outlineView = createOutlineView(document.getElementById("outline-panel")!,
   ui = { ...ui, outlineTab: tab }; persistUiState();
   void linksPanel.show(tab === "links");
   if (tab === "filter" || loadFilterPanel.started()) void loadFilterPanel().then((panel) => panel.show(tab === "filter"));
+}, {
+  menu: (line, x, y) => showContextMenu(x, y, [{ label: "Go to Heading", action: () => activeView().jumpToLine(line) }, { label: "Rename Heading…", action: () => void renameHeading(line) }]),
+  rename: line => void renameHeading(line),
+});
+/** Indexed notes with the unsaved text of open tabs. */
+const liveNotes = () => linkIndex.notes().map(note => {
+  const found = findTabByPath(getState().windows, note.path);
+  return found ? parseNote(note.path, editorForTab(found.tab.id).getText(found.tab.id)) : note;
 });
 const mentionsSection = createMentionsSection({
-  notes: () => linkIndex.notes().map(note => {
-    const found = findTabByPath(getState().windows, note.path);
-    return found ? parseNote(note.path, editorForTab(found.tab.id).getText(found.tab.id)) : note;
-  }),
+  notes: liveNotes,
   folder: () => getState().folder,
   open: (path, line) => openPathAt(path, view => view.jumpToLine(line)),
   link: async (edits, batch) => {
@@ -327,7 +335,65 @@ const linksPanel = createLinksPanel(outlineView.linksHost, linkIndex, () => {
   const tab = activeMeta();
   const context = tab && linkContext(tab.id);
   if (context) void followLink(target, context);
-}, { card: hoverCard, enabled: () => appSettings.current.links.hoverPreview }, mentionsSection, () => { focusMode.exit(); settingsScreen.close(); activeView().showGraph("local"); });
+}, { card: hoverCard, enabled: () => appSettings.current.links.hoverPreview }, mentionsSection, () => { focusMode.exit(); settingsScreen.close(); activeView().showGraph("local"); }, async (host, back) => {
+  const { createLinkCheck } = await import("./links/check-view");
+  return createLinkCheck(host, {
+    index: linkIndex, notes: liveNotes, back,
+    text: async path => { const found = findTabByPath(getState().windows, path); return found ? editorForTab(found.tab.id).getText(found.tab.id) : invoke<string>("read_file", { path }); },
+    onDisk: path => invoke("file_stat", { path }).then(() => "exists" as const, error => /\(os error (2|20)\)/.test(String(error)) ? "missing" as const : "unknown" as const),
+    open: (path, line) => openPathAt(path, view => view.jumpToLine(line)),
+  });
+});
+function showLinksPanel(): void {
+  settingsScreen.close();
+  if (document.body.classList.contains("search-active")) setSearchActive(false);
+  if (document.body.classList.contains("review-active")) setReviewActive(false);
+  ui = { ...ui, sidebarView: "outline", outlineTab: "links" };
+  showExplorerColumn(); applySidebarView(); outlineView.selectTab("links"); updateOutline(true);
+}
+/** Renames the heading on `line`, or the one the cursor is under, with a preview of the links to it. */
+async function renameHeading(line?: number): Promise<void> {
+  const tab = activeMeta(), folder = getState().folder;
+  if (!tab || isVirtualTab(tab) || !isMarkdownFile(tab.path ?? tab.name)) { showToast("Open a Markdown note first."); return; }
+  const text = (): string | null => paneForTab(getState().windows, tab.id) ? editorForTab(tab.id).getText(tab.id) : null;
+  const source = text() ?? "";
+  const at = line ?? markdownOutline(source).filter(h => h.line <= activeView().navigationLine()).pop()?.line;
+  if (at === undefined) { showToast("Put the cursor in a section with a heading first."); return; }
+  const [{ showHeadingRename }, { editableHeading }] = await Promise.all([import("./links/heading-rename-sheet"), import("./links/heading-rename")]);
+  if (text() !== source) return;
+  if (!editableHeading(source, at)) { showToast("Only headings written with # can be renamed here. Change this one in the editor."); return; }
+  const path = tab.path ?? `${folder ?? ""}/untitled.md`;
+  const inFolder = folder && tab.path?.startsWith(`${folder}/`) ? folder : null;
+  const followIndex = (file: string, id: string): void => linkIndex.onFileChanged(file, editorForTab(id).getText(id), false);
+  const writer = noteLinkWriter(folder ?? "", "Before updating links to a heading"), findOpen = writer.findOpen;
+  writer.findOpen = file => {
+    const open = findOpen(file);
+    return open && { ...open, apply: changes => { open.apply(changes); const found = findTabByPath(getState().windows, file); if (found) followIndex(file, found.tab.id); } };
+  };
+  showHeadingRename({
+    host: document.getElementById("app")!, path, name: tab.name, line: at, folder: inFolder, text, writer,
+    scan: async () => {
+      if (!inFolder) return { notes: [], skipped: 0, capped: false };
+      await linkIndex.ensure(inFolder); await linkIndex.refresh();
+      if (getState().folder !== inFolder) throw new Error("Folder changed");
+      return { notes: liveNotes(), skipped: linkIndex.skipped.length, capped: linkIndex.capped };
+    },
+    change: (expected, changes) => {
+      if (text() !== expected) return false;
+      editorForTab(tab.id).applyChanges(tab.id, changes, { isolate: true });
+      if (tab.path) followIndex(tab.path, tab.id);
+      updateOutline(true);
+      return true;
+    },
+    open: file => openPathAt(file, view => view.jumpToLine(1)),
+    checkLinks: checkFolderLinks,
+  });
+}
+function checkFolderLinks(): void {
+  if (!getState().folder) { showToast("Open a folder to check its links."); return; }
+  focusMode.exit(); showLinksPanel();
+  void linksPanel.showCheck();
+}
 // The Filter panel loads the first time its tab opens, which keeps it out of the startup bundle.
 let savedViews: SavedViewStore | undefined;
 // The saved-view store is small and already loaded by bookmarks, so only the panel is deferred.
@@ -968,6 +1034,8 @@ function allCommandItems(): PaletteItem[] {
     command("editor", "View: Editor", () => setMode(activeWindowId(), "editor")),
     command("read", "View: Read", () => setMode(activeWindowId(), "preview")),
     command("perf.diagnostics", "Workspace: Show Performance Diagnostics", () => { settingsScreen.close(); openDiagnostics(); }),
+    command("links.rename_heading", "Rename Heading…", () => void renameHeading()),
+    command("links.check_folder", "Links: Check Folder Links", checkFolderLinks),
     command("view.graph", "Graph: Open Local Graph", () => { focusMode.exit(); settingsScreen.close(); activeView().showGraph("local"); }),
     command("view.folder_graph", "Graph: Open Folder Graph", () => { focusMode.exit(); settingsScreen.close(); activeView().showGraph("folder"); }),
     command("softwrap", "Cycle Soft Wrap", cycleSoftWrap),
@@ -1289,6 +1357,7 @@ const handlers = {
       learn: () => { void learnSpelling(hit.word).then(ok => { if (ok) spellRefreshAll(); }); },
     }) : [];
     const table = editor.tableContext();
+    const scope = shownScope(quickActionDeps("").getDoc());
     showContextMenu(x, y, [
       ...spelling,
       {
@@ -1296,7 +1365,7 @@ const handlers = {
         children: availableActions().flatMap((action, index, all) => [
           ...(index > 0 && !action.feature && all[index - 1].feature ? ["separator" as const] : []), {
           label: action.name,
-          action: () => runQuickActionById(action.id),
+          action: () => runQuickActionById(action.id, scope),
         }]),
       },
       ...(table ? ["separator" as const, { label: "Table", children: tableMenuItems(table, runTableCommand) }] : []),
@@ -1788,7 +1857,7 @@ function recipeHost(): import("./recipes/host").RecipeHost {
     views: create => (savedViews ??= create()),
     chatPanel: () => { setAIVisible(true); return aiPanel; }, chatBusy: () => aiPanel?.preparedBlocked() ?? null,
     refreshExplorer: () => refreshExpandedDirs().then(refreshFileList),
-    files: () => fileList, openActions: () => settingsScreen.open("ai", "actions"), runAction: runQuickActionById,
+    files: () => fileList, openActions: () => settingsScreen.open("ai", "actions"), runAction: id => runQuickActionById(id),
   };
 }
 /** File ▸ Import (spec 5.5). Everything under src/import loads on first use. */
@@ -1893,6 +1962,7 @@ function activateTab(windowId: string, tabId: string, recordNavigation = true, o
     const editor = views.get(windowId)!.editor;
     navigation.visit({ path: target.path, line: editor.getText(tabId).slice(0, editor.cursorOffset(tabId)).split("\n").length });
   }
+  reviewSession.activated(tabId, target?.path ?? null);
   setState({ activeWindowId: windowId });
   patchWindow(windowId, { activeTabId: tabId });
   const v = views.get(windowId)!;
@@ -2021,6 +2091,7 @@ async function closeTab(windowId: string, tabId: string): Promise<boolean> {
   });
 
   if (next) {
+    reviewSession.neighbour(next);
     activateTab(windowId, next);
   } else {
     views.get(windowId)!.renderPreview("");
@@ -3505,11 +3576,14 @@ function fixMermaid(windowId: string, tabId: string, line: number, code: string,
   });
 }
 
-function runQuickActionById(id: string): void {
+/** `shown` is what the place it was started from displayed; without one, the note and selection of this moment. */
+function runQuickActionById(id: string, shown?: ShownScope): void {
   const action = availableActions().find((a) => a.id === id);
   if (!action) return;
+  const deps = quickActionDeps(action.name);
+  const scope = shown ?? shownScope(deps.getDoc());
   setAIVisible(true);
-  void aiPanel!.runAction(action, quickActionDeps(action.name));
+  void aiPanel!.runAction(action, { ...deps, shown: scope });
 }
 
 async function openInSub(path: string): Promise<void> {
@@ -3733,6 +3807,7 @@ function openSearchHit(path: string, line: number, page?: number, match?: string
 }
 
 const searchPanel = createSearchPanel(document.getElementById("search-panel")!, {
+  savedSearches: createSavedSearchStore(),
   getFolder: () => getState().folder,
   getFiles: () => fileList,
   index: linkIndex,
@@ -3801,6 +3876,9 @@ async function loadReviewPanel(): Promise<NonNullable<typeof reviewPanel>> {
   const { createReviewPanel } = await import("./review/panel");
   reviewPanel ??= createReviewPanel(reviewHost, {
     open: relative => void openReviewed(relative),
+    origin: () => reviewSession.status(),
+    returnToWork: () => void returnToWork(),
+    showFiles: () => { reviewSession.end(); setReviewActive(false); showExplorerColumn(); },
     mark: (action, paths) => review.mark(action, paths),
     confirm: text => confirm(text, { title: "Review", kind: "warning" }),
     reset: () => review.reset(),
@@ -3809,12 +3887,59 @@ async function loadReviewPanel(): Promise<NonNullable<typeof reviewPanel>> {
   });
   return reviewPanel;
 }
-async function openReviewed(relative: string): Promise<void> {
+/** Opens a queued note in Reading view; false when another document is in front afterwards. */
+async function openReviewed(relative: string): Promise<boolean> {
   const folder = getState().folder;
-  if (!folder) return;
-  await doOpenPath(joinPath(folder, relative));
-  const wid = getState().activeWindowId;
-  if (activeWindow().mode !== "preview") setMode(wid, "preview");
+  if (!folder) return false;
+  const path = joinPath(folder, relative);
+  await reviewSession.jump(path, () => doOpenPath(path));
+  if (getState().folder !== folder || activeMeta()?.path !== path) return false;
+  if (activeWindow().mode !== "preview") setMode(getState().activeWindowId, "preview");
+  return true;
+}
+// The panel and sidebar as they were when Review was last opened.
+let beforeReview: { panel: SidebarPanel; sidebar: boolean } = { panel: "none", sidebar: true };
+const paneOf = (tabId: string) => getState().windows.find(w => w.tabs.some(tab => tab.id === tabId));
+const reviewSession = createReviewSession<SidebarPanel>({
+  folder: () => getState().folder,
+  isOpen: tabId => !!paneOf(tabId),
+  changed: () => { reviewPanel?.render(reviewLast.snapshot, reviewLast.error); reviewBars.refreshIfNeeded(); },
+  capture: () => {
+    const pane = activeWindow();
+    const tab = pane.tabs.find(t => t.id === pane.activeTabId);
+    if (!tab) return null;
+    const view = views.get(pane.id)!;
+    view.captureReadingPosition();
+    const text = isPdfFile(tab.path ?? tab.name) ? null : view.editor.getText(tab.id);
+    const selection = view.editor.getSelection();
+    return {
+      tabId: tab.id, mode: pane.mode, ...(sidebarPanel === "review" ? beforeReview : { panel: sidebarPanel, sidebar: getState().explorerVisible }),
+      place: text === null ? null : { text, from: selection.from, to: selection.to, topLine: readingPositions.get(tab.id)?.topLine ?? 1 },
+    };
+  },
+  restore: async origin => {
+    settingsScreen.close();
+    // A panel the owner chose since then stays.
+    if (sidebarPanel === "review") {
+      setSidebarPanel(origin.panel);
+      if (!origin.sidebar) { setState({ explorerVisible: false }); document.body.classList.add("explorer-hidden"); applySidebarView(); requestWindowMeasure(); }
+    }
+    const pane = paneOf(origin.tabId)!;
+    const { editor } = views.get(pane.id)!;
+    const place = origin.place && placeIn(origin.place, editor.getText(origin.tabId), editor.cursorOffset(origin.tabId));
+    if (place) readingPositions.remember(origin.tabId, { cursor: place.to, topLine: place.topLine });
+    patchWindow(pane.id, { mode: origin.mode });
+    activateTab(pane.id, origin.tabId);
+    await views.get(pane.id)!.restoreReadingPosition();
+    if (!place || place.from === place.to || activeMeta()?.id !== origin.tabId || origin.mode === "preview") return;
+    editor.selectRange(place.from, place.to);
+    editor.scrollLineToTop(place.topLine, false);
+  },
+});
+async function returnToWork(): Promise<void> {
+  const status = reviewSession.status();
+  if (status === "none") { showToast("No review to return from."); return; }
+  if (!(await reviewSession.back())) showToast("The original tab is closed. Your review notes are still open.");
 }
 function setReviewActive(on: boolean): void {
   if (on) setSidebarPanel("review");
@@ -3829,6 +3954,7 @@ function setSidebarPanel(next: SidebarPanel): void {
   if (next === "git" && !sourceControl.offered()) next = sidebarPanel === "git" ? "none" : sidebarPanel;
   const previous = sidebarPanel;
   sidebarPanel = next;
+  if (next === "review" && previous !== "review") beforeReview = { panel: previous, sidebar: getState().explorerVisible };
   const show = (panel: Exclude<SidebarPanel, "none">, button: HTMLElement, host?: HTMLElement): void => {
     const on = next === panel;
     document.body.classList.toggle(`${panel}-active`, on);
@@ -3885,6 +4011,10 @@ const reviewBars = createReviewBars({
     setAIVisible(true);
     void aiPanel!.runAction(action, { ...deps, getDoc });
   },
+  open: openReviewed,
+  origin: () => reviewSession.status(),
+  returnToWork: () => void returnToWork(),
+  showFiles: () => { reviewSession.end(); if (sidebarPanel !== "none") setSidebarPanel("none"); showExplorerColumn(); },
 });
 
 function showExplorerColumn(): void {
@@ -4262,7 +4392,7 @@ watchSelections(document, () => {
 }, (rect) => {
   if (captureMenu) { captureMenu.show(rect); return; }
   void import("./capture/menu").then(({ createCaptureMenu }) => {
-    captureMenu ??= createCaptureMenu(document, runCapture);
+    captureMenu ??= createCaptureMenu(document, runCapture, id => keyHint(id, appSettings.current.keymap));
     captureMenu.show(rect);
   });
 }, () => captureMenu?.hide());
@@ -4459,19 +4589,15 @@ listenScoped<string>("menu", (event) => {
       ui = { ...ui, sidebarView: "outline", outlineTab: "filter" };
       showExplorerColumn(); applySidebarView(); outlineView.selectTab("filter"); updateOutline(true);
       return;
-    case "view.links_panel":
-      settingsScreen.close();
-      if (document.body.classList.contains("search-active")) setSearchActive(false);
-      if (document.body.classList.contains("review-active")) setReviewActive(false);
-      ui = { ...ui, sidebarView: "outline", outlineTab: "links" };
-      showExplorerColumn(); applySidebarView(); outlineView.selectTab("links"); updateOutline(true);
-      return;
+    case "view.links_panel": return showLinksPanel();
     case "view.source_control":
       sourceControl.toggle(); return;
     case "review.show":
       settingsScreen.close(); setReviewActive(true); return;
     case "view.project_overview": return showOverview();
     case "review.mark_reviewed": return void reviewBars.mark(getState().activeWindowId, "reviewed");
+    case "review.next_note": return void reviewBars.next(getState().activeWindowId);
+    case "review.return": return void returnToWork();
     case "review.next_change": return void reviewBars.step(getState().activeWindowId, 1);
     case "review.previous_change": return void reviewBars.step(getState().activeWindowId, -1);
     case "view.outline":

@@ -2,7 +2,7 @@
 import { glyphs } from "./glyphs";
 import type { OutlineHeading } from "./outline";
 
-export function createOutlineView(host: HTMLElement, jump: (line: number) => void, escape: () => void, onTab: (tab: "outline" | "links" | "filter") => void = () => {}) {
+export function createOutlineView(host: HTMLElement, jump: (line: number) => void, escape: () => void, onTab: (tab: "outline" | "links" | "filter") => void = () => {}, headingActions?: { menu(line: number, x: number, y: number): void; rename(line: number): void }) {
   const header = document.createElement("div");
   header.className = "explorer-title outline-header";
   const title = document.createElement("span");
@@ -97,6 +97,7 @@ export function createOutlineView(host: HTMLElement, jump: (line: number) => voi
       text.textContent = heading.text;
       row.append(caret, text);
       row.addEventListener("click", () => jump(heading.line));
+      if (headingActions) row.addEventListener("contextmenu", event => { event.preventDefault(); headingActions.menu(heading.line, event.clientX, event.clientY); });
       tree.append(row);
     });
   }
@@ -121,6 +122,7 @@ export function createOutlineView(host: HTMLElement, jump: (line: number) => voi
     else if (event.key === "ArrowLeft" && children[index] && !folds().has(headings[index].line)) toggle(index);
     else if (event.key === "ArrowRight" && children[index] && folds().has(headings[index].line)) toggle(index);
     else if (event.key === "Enter") jump(headings[index].line);
+    else if (event.key === "F2" && headingActions) headingActions.rename(headings[index].line);
     else return;
     event.preventDefault();
   });

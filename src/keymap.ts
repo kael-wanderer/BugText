@@ -72,6 +72,8 @@ export const KEYMAP_COMMANDS: KeymapCommand[] = [
   { id: "review.show", label: "Show Review Queue", category: "View", default: "", scope: "menu" },
   { id: "view.project_overview", label: "Project Overview", category: "View", default: "", scope: "menu" },
   { id: "review.mark_reviewed", label: "Mark as Reviewed", category: "View", default: "", scope: "menu" },
+  { id: "review.next_note", label: "Review & Next", category: "View", default: "", scope: "menu" },
+  { id: "review.return", label: "Return to Work", category: "View", default: "", scope: "menu" },
   { id: "review.next_change", label: "Next Change", category: "View", default: "", scope: "menu" },
   { id: "review.previous_change", label: "Previous Change", category: "View", default: "", scope: "menu" },
   { id: "view.status_bar", label: "Show Status Bar", category: "View", default: "", scope: "menu" },

@@ -9,15 +9,25 @@ export function targetLabel(target: string, resolved: { kind: string; path?: str
   if (resolved.kind === "note" && resolved.path && root && resolved.path.startsWith(root)) return resolved.path.slice(root.length) + (resolved.anchor ? `#${resolved.anchor}` : "");
   try { return decodeURIComponent(target); } catch { return target; }
 }
-export function createLinksPanel(host: HTMLElement, index: LinkIndex, current: () => { path: string; text: string } | null, open: (path: string, line: number) => void, jump: (line: number) => void, follow?: (target: string) => void, hover?: { card: ReturnType<typeof createHoverCard>; enabled(): boolean }, mentions?: ReturnType<typeof createMentionsSection>, graph?: () => void) {
+export function createLinksPanel(host: HTMLElement, index: LinkIndex, current: () => { path: string; text: string } | null, open: (path: string, line: number) => void, jump: (line: number) => void, follow?: (target: string) => void, hover?: { card: ReturnType<typeof createHoverCard>; enabled(): boolean }, mentions?: ReturnType<typeof createMentionsSection>, graph?: () => void, check?: (host: HTMLElement, back: () => void) => Promise<{ close(): void }>) {
   let active = false;
+  /** The folder report takes the panel's place until its Back button; null while the note's links show. */
+  let report: { close(): void } | "opening" | null = null;
+  async function showCheck(): Promise<void> {
+    if (!check || report) return;
+    hover?.card.hideWithin(host); mentions?.cancel();
+    report = "opening"; host.replaceChildren(node("p", "Checking links…", "outline-empty"));
+    try { report = await check(host, () => { report = null; render(); }); host.querySelector("button")?.focus(); }
+    catch { report = null; render(); }
+  }
   function render() {
-    if (!active) return;
+    if (!active || report) return;
     hover?.card.hideWithin(host);
     mentions?.cancel();
     host.replaceChildren();
     if (!index.folder) { host.append(node("p", "No folder open — links between notes need a folder.", "outline-empty")); return; }
     if (!index.ready) { host.append(node("p", "Indexing notes…", "outline-empty")); return; }
+    if (check) { const all = node("button", "Check folder links", "link-panel-graph"); all.type = "button"; all.onclick = () => void showCheck(); host.append(all); }
     const note = current();
     if (!note) { host.append(node("p", "Links are available for Markdown notes.", "outline-empty")); return; }
     if (graph) {
@@ -59,5 +69,5 @@ export function createLinksPanel(host: HTMLElement, index: LinkIndex, current: (
     if (index.skipped.length) host.append(node("p", `Skipped ${index.skipped.length} note${index.skipped.length === 1 ? "" : "s"} (unreadable or over 2 MB).`, "link-panel-note"));
     if (index.capped) host.append(node("p", "Indexed the first 5,000 files. Some notes are not included.", "link-panel-note"));
   }
-  return { render, async show(on: boolean) { active = on; if (!on) mentions?.cancel(); host.hidden = !on; if (on) { render(); try { await index.ensure(); render(); } catch { host.replaceChildren(node("p", "Could not index notes.", "outline-empty")); } } } };
+  return { render, showCheck, async show(on: boolean) { active = on; if (!on) mentions?.cancel(); host.hidden = !on; if (on) { render(); try { await index.ensure(); render(); } catch { if (report) return; host.replaceChildren(node("p", "Could not index notes.", "outline-empty")); } } } };
 }

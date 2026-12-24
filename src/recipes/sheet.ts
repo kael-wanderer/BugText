@@ -58,6 +58,7 @@ export function recipeUI(host: HTMLElement, notify?: (text: string) => void): Ru
           const li = node("li"); li.className = "recipe-left-out"; li.append(node("span", item.path), node("span", REASONS[item.reason])); list.append(li);
         }
         sheet.body.append(list);
+        if (plan.leftOut.length || plan.trimmed) sheet.body.append(node("p", `${n} included · ${plan.leftOut.length} left out · ${count(plan.trimmed)} characters cut`));
         if (plan.trimmed > 0) sheet.body.append(node("p", `Context limit: ${count(plan.trimmed)} characters cut.`));
         sheet.body.append(node("p", `Engine ${plan.engine}`), node("p", outputLine(plan.output)));
         const run = action("Run", () => { answer(true); sheet.close(); });

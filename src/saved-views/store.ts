@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { validSavedView, type SavedView } from "./model";
 export type StoreData<T> = { version: 1; revision: number; items: T[] };
-export function createWorkflowStore<T>(kind: "saved-views" | "bookmarks" | "note-types", valid: (item: unknown) => item is T) {
+export function createWorkflowStore<T>(kind: "saved-views" | "bookmarks" | "note-types" | "text-searches", valid: (item: unknown) => item is T) {
   let data: StoreData<T> = { version: 1, revision: 0, items: [] };
   let error: string | null = null, loaded = false, generation = 0;
   const listeners = new Set<() => void>(); const notify = () => listeners.forEach(fn => fn());

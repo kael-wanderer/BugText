@@ -28,6 +28,7 @@ describe("run sheet", () => {
     expect(text).toContain("18,000");
     expect(text).toContain("sync-proposal-march.md");
     expect(text).toContain("left out: superseded");
+    expect(text).toContain("2 included · 1 left out · 0 characters cut");
     expect(text).toContain("Engine omlx · Qwen3.8-27B");
     expect(text).toContain("Output Reviews/2026-W46.md · exists, will show a diff");
     expect(document.activeElement?.textContent).toBe("Run");

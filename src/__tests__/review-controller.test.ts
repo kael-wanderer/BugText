@@ -63,9 +63,22 @@ describe("review controller", () => {
     const a = setup();
     await a.controller.scan();
     a.invoke.mockImplementationOnce(async () => ({ snapshot: snap("/r", [item("a.md")]), stale: ["a.md"] }));
-    const stale = await a.controller.mark("reviewed", ["a.md"]);
-    expect(stale).toEqual(["a.md"]);
+    const outcome = await a.controller.mark("reviewed", ["a.md"]);
+    expect(outcome).toMatchObject({ done: true, stale: ["a.md"], items: [{ path: "a.md" }] });
     expect(a.invoke).toHaveBeenLastCalledWith("review_mark", { folder: "/r", action: "reviewed", items: [{ path: "a.md", digest: "d-a.md" }] });
+  });
+
+  it("tells a mark that did nothing from one that worked", async () => {
+    const a = setup();
+    await a.controller.scan();
+    a.invoke.mockImplementationOnce(async () => ({ snapshot: snap("/r", []), stale: [] }));
+    expect(await a.controller.mark("reviewed", ["a.md"], { "a.md": "older" })).toEqual({ done: true, stale: [], items: [] });
+    expect(a.invoke).toHaveBeenLastCalledWith("review_mark", { folder: "/r", action: "reviewed", items: [{ path: "a.md", digest: "older" }] });
+    a.invoke.mockImplementationOnce(async () => { a.setFolder("/other"); return { snapshot: snap("/r", []), stale: [] }; });
+    expect(await a.controller.mark("reviewed", ["a.md"])).toEqual({ done: false });
+    a.setFolder("/r");
+    a.invoke.mockImplementationOnce(async () => { throw new Error("no"); });
+    expect(await a.controller.mark("reviewed", ["a.md"])).toEqual({ done: false });
   });
 
   it("reports a generic error and an empty cache when a command fails", async () => {
