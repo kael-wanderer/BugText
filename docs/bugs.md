@@ -86,6 +86,7 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-078 | 2026-12-22 | Files panel | Minor | Review during save-path checks, step 2 | Creating, renaming, duplicating or copying to a name held by a link that leads nowhere did not see the name as taken, so the write could create a file outside the folder | fixed (build 302) |
 | BUG-079 | 2026-12-22 | MCP | Minor | Rust test `closed_without_reply_says_not_running`, about 1 run in 50 | A request sent just as BugText closed failed with "couldn't complete the request" instead of "isn't running", and was not tried again | fixed (build 303) |
 | BUG-080 | 2026-12-22 | Export / PDF | Minor | Any note with `- [ ]`, exported as PDF on macOS | An open task printed as a boxed "?" and a done one as a colour emoji | fixed (build 304) |
+| BUG-081 | 2026-12-24 | Save / chosen paths | Major | VM check of the Source Control split | A file or folder opened from Finder while BugText was not running was not put on the chosen-paths list, so the first save or Git action there asked for permission | fixed (build 305) |
 
 > Delete the example row once real bugs are logged.
 
@@ -789,3 +790,10 @@ Copy this template for each new bug:
 - **Cause:** tasks were written as ☐ / ☑. Typst finds no font with ☐ on macOS and falls back to LastResort; ☑ came from the emoji font.
 - **Fix:** for PDF, `staticTaskMarks` in `preview-tasks.ts` draws the box as a small inline SVG picture that scales with the text. Word and image exports keep the characters. Tests: `preview-tasks.test.ts`, `document-export-file.test.ts`.
 - **Status:** fixed (build 304).
+
+### BUG-081 — A path that starts BugText is not counted as chosen
+
+- **Found:** 2026-12-24, committing in a folder opened with `open -a` on a closed app, in a VM. In builds 301 to 304; the question appears since 302.
+- **Cause:** macOS hands the path over before `setup` runs `path_grants::init`, and `chosen` did nothing without a list.
+- **Fix:** the list is one state, `List` in `path_grants.rs` (`Waiting | Ready`): choices made while waiting are added when it loads. Until then every write is still refused. Tests: `a_path_that_starts_the_app_is_on_the_list_once_it_loads`, `a_path_that_starts_the_app_joins_the_saved_list`.
+- **Status:** fixed (build 305).

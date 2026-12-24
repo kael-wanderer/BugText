@@ -125,6 +125,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Opening a file or folder from Finder while BugText is not running counts as choosing it, so the first save or Git action there no longer asks for permission. (BUG-081)
 - PDF export: an open task prints as an empty checkbox instead of a boxed "?", and a done one as a matching ticked box instead of an emoji. (BUG-080)
 - After a PDF, Word or image export, a short message names the file that was saved.
 - MCP: an agent whose request arrives just as BugText closes is told that BugText isn't running, instead of "BugText couldn't complete the request." (BUG-079)

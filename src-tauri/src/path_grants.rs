@@ -259,27 +259,50 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
+/// The list, or before `init` the choices waiting for it: when a file or folder starts
+/// BugText, macOS hands its path over before the app is set up.
+enum List { Waiting(Vec<PathBuf>), Ready(Grants) }
+impl List {
+    fn ready(&mut self) -> Option<&mut Grants> {
+        match self { List::Ready(grants) => Some(grants), List::Waiting(_) => None }
+    }
+}
+
 /// The list and the one question that may be open. Until `init` every path is refused.
-struct Gate { grants: Mutex<Option<Grants>>, question: Mutex<()>, refusals: AtomicU64 }
+struct Gate { grants: Mutex<List>, question: Mutex<()>, refusals: AtomicU64 }
 impl Gate {
-    const fn new() -> Self { Self { grants: Mutex::new(None), question: Mutex::new(()), refusals: AtomicU64::new(0) } }
+    const fn new() -> Self { Self { grants: Mutex::new(List::Waiting(Vec::new())), question: Mutex::new(()), refusals: AtomicU64::new(0) } }
 }
 static GATE: Gate = Gate::new();
 static WRITING: Mutex<()> = Mutex::new(());
 
 fn with(run: impl FnOnce(&mut Grants, u64)) {
     if let Ok(mut grants) = GATE.grants.lock() {
-        if let Some(grants) = grants.as_mut() { run(grants, now_ms()); }
+        if let Some(grants) = grants.ready() { run(grants, now_ms()); }
     }
 }
 
-pub fn init(config: &Path) {
+fn init_in(gate: &Gate, config: &Path, now: u64) {
     let _ = fs::create_dir_all(config);
-    if let Ok(mut grants) = GATE.grants.lock() { *grants = Some(Grants::open(config)); }
+    let Ok(mut list) = gate.grants.lock() else { return };
+    let mut grants = Grants::open(config);
+    if let List::Waiting(paths) = &*list { if !paths.is_empty() { grants.add_all(paths, now); } }
+    *list = List::Ready(grants);
 }
 
+fn chosen_in(gate: &Gate, paths: &[PathBuf], now: u64) {
+    if paths.is_empty() { return; }
+    let Ok(mut list) = gate.grants.lock() else { return };
+    match &mut *list {
+        List::Ready(grants) => grants.add_all(paths, now),
+        List::Waiting(waiting) => waiting.extend_from_slice(paths),
+    }
+}
+
+pub fn init(config: &Path) { init_in(&GATE, config, now_ms()); }
+
 /// The owner chose these: a panel, Finder or a drop. Never call it with paths the window sent.
-pub fn chosen(paths: &[PathBuf]) { if !paths.is_empty() { with(|g, now| g.add_all(paths, now)); } }
+pub fn chosen(paths: &[PathBuf]) { chosen_in(&GATE, paths, now_ms()); }
 pub fn chosen_until_quit(path: &Path) { with(|g, _| g.add_until_quit(path)); }
 pub fn moved(from: &Path, to: &Path) { with(|g, _| g.moved(from, to)); }
 pub fn copied(from: &Path, to: &Path) { with(|g, now| g.copied(from, to, now)); }
@@ -288,7 +311,7 @@ enum Found { Listed(PathBuf), Missing(PathBuf), Refused(&'static str) }
 
 fn look(gate: &Gate, action: Action, path: &Path) -> Found {
     let Ok(mut grants) = gate.grants.lock() else { return Found::Refused(NOT_ALLOWED) };
-    let Some(grants) = grants.as_mut() else { return Found::Refused(NOT_ALLOWED) };
+    let Some(grants) = grants.ready() else { return Found::Refused(NOT_ALLOWED) };
     let on = action.on();
     let Some(target) = resolve(path, on) else { return Found::Refused(NOT_ALLOWED) };
     // A link still left in the path leads nowhere yet; writing would follow it once it does.
@@ -318,7 +341,7 @@ fn authorize_in(gate: &Gate, action: Action, path: &str, ask: impl Fn(&Question)
     // One refusal answers everything that was waiting behind it, so a burst asks once.
     if gate.refusals.load(Ordering::SeqCst) != refusals { return Err(NOT_ALLOWED.into()); }
     if let Ok(mut grants) = gate.grants.lock() {
-        if let Some(grants) = grants.as_mut() { grants.log(&format!("{action:?}"), &target, now_ms()); }
+        if let Some(grants) = grants.ready() { grants.log(&format!("{action:?}"), &target, now_ms()); }
     }
     let folder = fs::symlink_metadata(&target).is_ok_and(|meta| meta.is_dir());
     let question = Question {
@@ -336,7 +359,7 @@ fn authorize_in(gate: &Gate, action: Action, path: &str, ask: impl Fn(&Question)
         _ => return Err(NOT_ALLOWED.into()),
     }
     if let Ok(mut grants) = gate.grants.lock() {
-        if let Some(grants) = grants.as_mut() { grants.allow(action, target.clone(), now_ms()); }
+        if let Some(grants) = grants.ready() { grants.allow(action, target.clone(), now_ms()); }
     }
     Ok(target)
 }
@@ -346,7 +369,7 @@ fn authorize_agent_in(gate: &Gate, tool: &str, path: &str) -> Result<PathBuf, St
         Found::Listed(target) => Ok(target),
         Found::Missing(target) => {
             if let Ok(mut grants) = gate.grants.lock() {
-                if let Some(grants) = grants.as_mut() { grants.log(tool, &target, now_ms()); }
+                if let Some(grants) = grants.ready() { grants.log(tool, &target, now_ms()); }
             }
             Err(crate::mcp_error::OUTSIDE.into())
         }
@@ -547,10 +570,28 @@ mod tests {
     }
 
     // Step 2: a miss asks, once.
-    fn shared(g: Grants) -> Gate { let gate = Gate::new(); *gate.grants.lock().unwrap() = Some(g); gate }
+    fn shared(g: Grants) -> Gate { let gate = Gate::new(); *gate.grants.lock().unwrap() = List::Ready(g); gate }
     fn text(path: PathBuf) -> String { path.to_string_lossy().into_owned() }
     fn never(_: &Question) -> bool { panic!("asked") }
 
+    #[test] fn a_path_that_starts_the_app_is_on_the_list_once_it_loads() {
+        let e = Env::new(); let g = Gate::new();
+        chosen_in(&g, &[e.p("notes")], 1);
+        assert!(authorize_in(&g, Action::Save, &text(e.p("notes/a.md")), never).is_err(), "refused until the list loads");
+        init_in(&g, &e.config, 2);
+        assert!(authorize_in(&g, Action::Save, &text(e.p("notes/a.md")), never).is_ok());
+        assert!(authorize_in(&g, Action::Save, &text(e.p("other/b.md")), |_| false).is_err(), "nothing else");
+        assert!(ok(&mut e.grants(), e.p("notes/a.md")), "after a restart too");
+    }
+    #[test] fn a_path_that_starts_the_app_joins_the_saved_list() {
+        let e = Env::new(); e.grants().add(&e.p("other/b.md"), 1);
+        let g = Gate::new();
+        chosen_in(&g, &[e.p("notes")], 2);
+        init_in(&g, &e.config, 2);
+        assert!(authorize_in(&g, Action::Save, &text(e.p("other/b.md")), never).is_ok());
+        assert!(authorize_in(&g, Action::Save, &text(e.p("notes/a.md")), never).is_ok());
+        assert!(g.grants.lock().unwrap().ready().unwrap().seed(&[], 3), "the first-launch fill still runs");
+    }
     #[test] fn a_path_on_the_list_is_cleared_without_a_question() {
         let e = Env::new(); let mut g = e.grants();
         g.add(&e.p("notes"), 1);
@@ -581,9 +622,9 @@ mod tests {
     #[test] fn allowing_a_folder_as_a_file_does_not_open_what_is_inside() {
         let e = Env::new(); let g = shared(e.grants());
         assert!(authorize_in(&g, Action::Save, &text(e.p("other")), |_| true).is_ok());
-        assert!(!ok(g.grants.lock().unwrap().as_mut().unwrap(), e.p("other/b.md")));
+        assert!(!ok(g.grants.lock().unwrap().ready().unwrap(), e.p("other/b.md")));
         assert!(authorize_in(&g, Action::Trash, &text(e.p("notes")), |q| { assert_eq!(q.title, "Move this folder to the Trash?"); true }).is_ok());
-        assert!(!ok(g.grants.lock().unwrap().as_mut().unwrap(), e.p("notes/a.md")));
+        assert!(!ok(g.grants.lock().unwrap().ready().unwrap(), e.p("notes/a.md")));
     }
     #[test] fn allowing_a_folder_covers_that_action_until_quit() {
         let e = Env::new(); let g = shared(e.grants());
@@ -593,7 +634,7 @@ mod tests {
         for other in [Action::Git, Action::Trash, Action::Save] {
             assert_eq!(authorize_in(&g, other, &folder, |_| false), Err(NOT_ALLOWED.to_string()), "{other:?}");
         }
-        assert!(!ok(g.grants.lock().unwrap().as_mut().unwrap(), e.p("other/b.md")));
+        assert!(!ok(g.grants.lock().unwrap().ready().unwrap(), e.p("other/b.md")));
         assert!(authorize_in(&shared(e.grants()), Action::AddTo, &folder, |_| false).is_err(), "not kept");
     }
     #[test] fn an_allowed_export_lasts_until_quit() {
@@ -629,7 +670,7 @@ mod tests {
             true
         };
         assert_eq!(authorize_in(&g, Action::Save, &text(e.p("notes/sub/b.md")), swap), Err(NOT_ALLOWED.to_string()));
-        assert!(!ok(g.grants.lock().unwrap().as_mut().unwrap(), e.p("other/b.md")));
+        assert!(!ok(g.grants.lock().unwrap().ready().unwrap(), e.p("other/b.md")));
     }
     #[test] fn a_folder_swapped_for_a_link_after_the_check_does_not_redirect_the_write() {
         let e = Env::new(); let mut g = e.grants();
