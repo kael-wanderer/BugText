@@ -88,7 +88,7 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-080 | 2026-12-22 | Export / PDF | Minor | Any note with `- [ ]`, exported as PDF on macOS | An open task printed as a boxed "?" and a done one as a colour emoji | fixed (build 304) |
 | BUG-081 | 2026-12-24 | Save / chosen paths | Major | VM check of the Source Control split | A file or folder opened from Finder while BugText was not running was not put on the chosen-paths list, so the first save or Git action there asked for permission | fixed (build 305) |
 | BUG-082 | 2026-12-24 | Updates / build | Major | Building 305; About in build 304 | Build 304 showed and compared build number 295, so the update check would have offered 304 to itself for good | fixed (build 305) |
-| BUG-083 | 2026-12-24 | AI / Settings | Minor | VM check of the one-actions-list work | Dragging an action in Settings ▸ AI ▸ Actions never changed the order | fixed (after build 305) |
+| BUG-083 | 2026-12-24 | AI / Settings | Minor | VM check of the one-actions-list work | Dragging an action in Settings ▸ AI ▸ Actions never changed the order | fixed (build 306) |
 
 > Delete the example row once real bugs are logged.
 
@@ -812,4 +812,4 @@ Copy this template for each new bug:
 - **Found:** 2026-12-24, dragging a row in Settings ▸ AI ▸ Actions in a VM. As old as the page; its tests sent the drop event by hand, so they passed.
 - **Cause:** the rows used HTML5 drag and drop. On macOS Tauri takes the drop of a native drag session, so the page never gets it (the Explorer already avoids this).
 - **Fix:** `settings-screen/row-drag.ts` drags rows with pointer events. The tests now go through the same events. Checked in a VM, up and down.
-- **Status:** fixed (after build 305).
+- **Status:** fixed (build 306).
