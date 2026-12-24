@@ -201,7 +201,8 @@ MCP agents (owner decision 2026-12-12, now documented).
 - ✅ MCP schema and errors: stable error codes, "edits or text" in the schema and descriptions (no top-level `oneOf`, which some clients refuse), timeout says read again first (2026-12-18).
 - ✅ UX: Search field named and final count announced; annotation export line count and focus return; "Open review queue"; guide starts with "Write one note" (2026-12-18).
 - ✅ MCP paging for `list_files` and line-range reads; menu id parity test and `npm run check:bundle`; finished prompts moved to `docs/archive/plans/` (2026-12-18).
-- Not now: merge actions and recipes; MCP backlink and property tools.
+- ✅ MCP backlink and property tools: `get_backlinks`, `read_properties`, `update_properties` (2026-12-24).
+- 🔜 Merge actions and recipes into one list: spec and mockup in `docs/specs/one-actions-list.html`, waiting for approval (2026-12-24).
 
 ### Tier 2 features
 

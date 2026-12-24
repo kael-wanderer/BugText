@@ -27,6 +27,9 @@ The agent can then:
 | `read_note` | Read a note in an open folder or an open tab, including unsaved typing |
 | `update_note` | Change a note in an open folder or an open tab |
 | `create_note` | Create a new note in an open folder |
+| `get_backlinks` | List the links other notes have to a note |
+| `read_properties` | Read a note's properties without its text |
+| `update_properties` | Change or remove properties and leave the rest of the note as it is |
 
 ## For agent authors
 
@@ -35,6 +38,10 @@ The agent can then:
 - `read_note` returns the whole note and its `total_lines`. For a long note, pass `from_line` (counting from 1) and `line_count`: the reply holds those lines, `next_from_line` (empty at the end) and the `revision` of the whole note.
 - `update_note` takes either `edits` (exact text found once, replaced in order) or `text` with the `revision` from `read_note`. `edits` can carry a `revision` too, and are then refused if the note changed since it was read. If you type in the note while an agent's edit is being applied, the edit is refused and your typing stays.
 - `create_note` creates a note only if nothing is at that path yet, and returns its `revision`.
+- `get_backlinks` returns the path, line, link text and the line around each link, up to `limit` (50 unless you say otherwise, at most 200). `total` counts them all. It reads saved text, from the widest open folder that holds the note, and leaves out notes that match **Never send to AI**. `incomplete: true` means some notes in the folder could not be indexed.
+- `read_properties` returns the `properties` as an object and the `revision` of the whole note. When the properties are not valid YAML, `properties` is empty (`null`) and `problem` names the line.
+- `update_properties` takes `set` (names and values: text, a number, true, false, `null` or a list of texts), `remove` (names), or both, for up to 100 properties. It makes every change or none, and keeps comments, order and the note's text. Pass the `revision` to refuse the change if the note changed since.
+- The three tools for links and properties work on `.md` and `.markdown` notes only.
 
 Every refusal carries a `code` next to the message, so an agent can act on it:
 
@@ -42,11 +49,11 @@ Every refusal carries a `code` next to the message, so an agent can act on it:
 |---|---|
 | `outside_folder` | The path is outside the accessible folders and tabs, or is hidden. The response keeps file existence private. |
 | `not_found` | No note at that path inside an open folder |
-| `extension` | Not a `.md`, `.markdown` or `.txt` note |
+| `extension` | Not a `.md`, `.markdown` or `.txt` note, or a `.txt` file given to a tool for links or properties |
 | `too_large` | The note, or the result of the edit, is over 1,000,000 bytes |
 | `invalid_args` | A missing or malformed parameter, or a cursor BugText did not make |
 | `out_of_range` | `from_line` is past the end of the note |
-| `edit_failed` | An `old` text was not found, or was found more than once |
+| `edit_failed` | An `old` text was not found, or was found more than once; or a property could not be changed on its own |
 | `stale_revision` | The note changed since the agent read it |
 | `conflict` | The note changed while the edit was being applied, or another app changed the file while the note has unsaved text in BugText; nothing was written |
 | `exists` | `create_note` found something at that path already |
@@ -55,7 +62,7 @@ Every refusal carries a `code` next to the message, so an agent can act on it:
 | `not_running`, `disabled` | BugText is not running, or agents are turned off in Settings |
 | `failed`, `invalid_reply` | Anything else went wrong; the message says what |
 
-After `timeout` or `unknown_outcome`, a change may or may not have been made. Read the note again before retrying; BugText never sends `update_note` or `create_note` a second time on its own.
+After `timeout` or `unknown_outcome`, a change may or may not have been made. Read the note again before retrying; BugText never sends `update_note`, `update_properties` or `create_note` a second time on its own.
 
 ## What it will not do
 

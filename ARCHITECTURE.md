@@ -111,7 +111,13 @@ snapshots are saved. A closed note is written only if the disk still holds that 
 (`mcp_write_note`), and `create_note` creates only if nothing is at the path, by
 hard-linking a full temporary file into place (`mcp_create_note`,
 `files::create_atomic_at`; on disks without hard links an exclusive create claims the
-name first). Every refusal carries a stable code next to its message (`mcp_error.rs`,
+name first). `update_properties` (`mcp/properties.ts`) goes through the same `changeNote` in
+`handler.ts` as `update_note`, so revision, recovery copy, conflict checks and Undo are
+one route. `get_backlinks` (`mcp/backlinks.ts`) is answered by the window with the widest
+folder holding the note (`backlink_window`), not the one that has it open, from the link
+index, without notes excluded from AI. A new note tool declares its access in `note_access`
+and, if it only reads, in `replay_safe`.
+Every refusal carries a stable code next to its message (`mcp_error.rs`,
 `src/mcp/errors.ts`); `not_found` is given only where a create would be allowed, so a
 refusal never tells whether a path outside the folders exists. The socket is available
 only while `settings.json` has `mcp.enabled: true`; Settings ▸ AI ▸ MCP server also

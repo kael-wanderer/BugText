@@ -1,8 +1,11 @@
 import { hashText } from "../hash";
-import { applyEdits, checkRevision, type TextChange } from "./edits";
+import { loadProperties } from "../properties/loader";
+import type { Backlinks } from "./backlinks";
+import { applyEdits, checkRevision, singleDiff, type TextChange } from "./edits";
 import { createSnapshotThrottle } from "./snapshot-throttle";
 import { failure, MESSAGES, type McpFailure } from "./errors";
 import { sliceLines } from "./line-range";
+import { propertyChanges, withProperties } from "./properties";
 
 const MAX_BYTES = 1_000_000;
 const outside = () => failure("outside_folder", MESSAGES.outside);
@@ -35,6 +38,8 @@ export type HandlerDeps = {
   refreshExplorer(): void;
   /** `folder` limits results to notes inside it, before the top `k` are taken. */
   searchIndex(q: string, k: number, folder?: string): Promise<{ path: string; snippet: string; score: number }[]>;
+  /** Links to the note at `relative` inside this window's folder. */
+  backlinks(relative: string): Promise<Backlinks>;
   activeSelection(): {
     path: string | null;
     kind: "text" | "other";
@@ -52,6 +57,10 @@ function byteLength(text: string): number {
 
 function isTextPath(path: string): boolean {
   return /\.(md|markdown|txt)$/i.test(path);
+}
+
+function isMarkdownPath(path: string): boolean {
+  return /\.(md|markdown)$/i.test(path);
 }
 
 function success(result: unknown): McpResult { return { ok: true, result }; }
@@ -112,12 +121,57 @@ export function createMcpHandler(deps: HandlerDeps): {
     });
   }
 
+  async function readProperties(path: string, tabPath: string): Promise<McpResult> {
+    if (!isMarkdownPath(path)) return failure("extension", MESSAGES.markdownOnly);
+    const yaml = await loadProperties();
+    const tab = deps.findOpenTab(tabPath);
+    const text = tab ? deps.getText(tab.id) : await deps.readDisk(path);
+    if (byteLength(text) > MAX_BYTES) return tooLarge();
+    const base = { revision: hashText(text), open: !!tab, dirty: tab?.dirty ?? false };
+    const read = yaml.readProperties(text);
+    if (read && !read.ok) return success({ properties: null, problem: `${read.error} (line ${read.line}).`, ...base });
+    return success({ properties: read?.props ?? {}, ...base });
+  }
+
+  async function backlinks(path: string, args: any): Promise<McpResult> {
+    if (!isMarkdownPath(path) || typeof args?.relative !== "string") return failure("extension", MESSAGES.markdownOnly);
+    const limit = optionalInteger(args.limit) === undefined ? 50 : args.limit;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) return failure("invalid_args", "limit must be a whole number from 1 to 200.");
+    const { links, incomplete } = await deps.backlinks(args.relative);
+    return success({ path, backlinks: links.slice(0, limit), total: links.length, truncated: links.length > limit, incomplete });
+  }
+
+  async function updateProperties(req: McpRequest): Promise<McpResult> {
+    if (!isMarkdownPath(req.args.path)) return failure("extension", MESSAGES.markdownOnly);
+    const yaml = await loadProperties();
+    const wanted = propertyChanges(req.args, yaml.validKey);
+    if ("ok" in wanted) return wanted;
+    return changeNote(req, before => {
+      const next = withProperties(before, wanted, yaml);
+      return next.ok ? { ok: true, text: next.text, changes: singleDiff(before, next.text) } : next;
+    });
+  }
+
   async function updateNote(req: McpRequest): Promise<McpResult> {
-    const { path } = req.args ?? {};
-    const hasEdits = Array.isArray(req.args?.edits);
-    const hasText = typeof req.args?.text === "string";
-    if (hasEdits === hasText) return failure("invalid_args", MESSAGES.eitherEditsOrText);
-    if (typeof path !== "string" || !isTextPath(path)) return extension();
+    const { edits, text } = req.args;
+    const hasEdits = Array.isArray(edits);
+    if (hasEdits === (typeof text === "string")) return failure("invalid_args", MESSAGES.eitherEditsOrText);
+    // The whole-text form always needs a revision; the edits form checks one when given.
+    if (hasEdits) return changeNote(req, before => {
+      const applied = applyEdits(before, edits);
+      return applied.ok ? applied : failure("edit_failed", applied.error);
+    });
+    return changeNote(req, before => ({ ok: true, text, changes: [{ from: 0, to: before.length, insert: text }] }), true);
+  }
+
+  /** The one way an agent changes a note: revision, recovery copy, conflict checks, then the tab or the file. */
+  async function changeNote(
+    req: McpRequest,
+    change: (before: string) => { ok: true; text: string; changes: TextChange[] } | McpFailure,
+    needsRevision = false,
+  ): Promise<McpResult> {
+    const { path } = req.args;
+    if (!isTextPath(path)) return extension();
     const tabPath = typeof req.args?.tabPath === "string" ? req.args.tabPath : path;
     let tab = deps.findOpenTab(tabPath);
     // The native side sent this here because the tab was open here. It has moved or closed
@@ -137,22 +191,14 @@ export function createMcpHandler(deps: HandlerDeps): {
     const before = tab ? deps.getText(tab.id) : await deps.readDisk(path);
     if (byteLength(before) > MAX_BYTES) return tooLarge();
 
-    // The whole-text form always needs a revision; the edits form checks one when given.
-    if (hasText || req.args?.revision !== undefined) {
+    if (needsRevision || req.args.revision !== undefined) {
       const revisionError = checkRevision(before, req.args.revision);
       if (revisionError) return failure("stale_revision", revisionError);
     }
-    let next: string;
-    let changes: TextChange[];
-    if (hasEdits) {
-      const applied = applyEdits(before, req.args.edits);
-      if (!applied.ok) return failure("edit_failed", applied.error);
-      next = applied.text;
-      changes = applied.changes;
-    } else {
-      next = req.args.text;
-      changes = [{ from: 0, to: before.length, insert: next }];
-    }
+    const changed = change(before);
+    if (!changed.ok) return changed;
+    const { text: next, changes } = changed;
+    if (next === before && !tab?.dirty) return success({ revision: hashText(next), saved: true, snapshot: false });
     if (byteLength(next) > MAX_BYTES) return tooLarge();
 
     let snapshot = false;
@@ -206,6 +252,21 @@ export function createMcpHandler(deps: HandlerDeps): {
           const path = req.args?.path;
           if (typeof path !== "string") return outside();
           return await enqueue(path, () => updateNote(req));
+        }
+        case "read_properties": {
+          const path = req.args?.path;
+          if (typeof path !== "string") return outside();
+          return await readProperties(path, typeof req.args.tabPath === "string" ? req.args.tabPath : path);
+        }
+        case "update_properties": {
+          const path = req.args?.path;
+          if (typeof path !== "string") return outside();
+          return await enqueue(path, () => updateProperties(req));
+        }
+        case "get_backlinks": {
+          const path = req.args?.path;
+          if (typeof path !== "string") return outside();
+          return await backlinks(path, req.args);
         }
         case "create_note": {
           const { path, text } = req.args ?? {};

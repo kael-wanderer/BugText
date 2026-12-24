@@ -19,7 +19,7 @@ static REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Tools that only read, so sending one twice cannot change a note.
 pub fn replay_safe(tool: &str) -> bool {
-    matches!(tool, "list_files" | "search" | "get_selection" | "read_note")
+    matches!(tool, "list_files" | "search" | "get_selection" | "read_note" | "get_backlinks" | "read_properties")
 }
 
 fn peer_gone(error: &io::Error) -> bool {
@@ -453,8 +453,8 @@ mod tests {
 
     #[test]
     fn only_read_only_tools_may_be_replayed() {
-        for tool in ["list_files", "search", "get_selection", "read_note"] { assert!(replay_safe(tool), "{tool}"); }
-        for tool in ["update_note", "create_note", "anything_new"] { assert!(!replay_safe(tool), "{tool}"); }
+        for tool in ["list_files", "search", "get_selection", "read_note", "get_backlinks", "read_properties"] { assert!(replay_safe(tool), "{tool}"); }
+        for tool in ["update_note", "create_note", "update_properties", "anything_new"] { assert!(!replay_safe(tool), "{tool}"); }
     }
 
     #[test]

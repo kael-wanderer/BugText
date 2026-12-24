@@ -19,6 +19,7 @@ export type McpFailure = { ok: false; error: string; code: McpErrorCode };
 export const MESSAGES = {
   outside: "That path is outside the folders open in BugText.",
   extension: "Only .md, .markdown and .txt notes are supported.",
+  markdownOnly: "Only .md and .markdown notes have properties and links.",
   tooLarge: "The note is larger than 1 MB.",
   snapshotFailed: "Could not save a recovery copy, so the note was not changed. Try again.",
   conflict: "The note changed while the edit was being applied, so it was not changed. Read it again.",

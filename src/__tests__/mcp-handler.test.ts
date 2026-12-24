@@ -32,6 +32,7 @@ function fixture(options: {
     diskChanged: vi.fn(async () => options.diskChanged ?? false),
     reloadTab: vi.fn(async () => {}),
     refreshExplorer: vi.fn(),
+    backlinks: vi.fn(async () => ({ links: [], incomplete: false })),
     searchIndex: vi.fn(async () => [
       { path, snippet: "hit", score: 4 },
       { path: "/notes/b.md", snippet: "other", score: 2 },

@@ -197,6 +197,26 @@ fn route(path: &Path, windows: &[(String, WindowReport)], focused: Option<&str>,
     (in_open_folder || loose_in_simple).then_some((label, Some(tab_path)))
 }
 
+/// What a tool that names a note does to it; `None` for tools that name none.
+fn note_access(tool: &str) -> Option<Access> {
+    match tool {
+        "read_note" | "read_properties" | "get_backlinks" => Some(Access::Read),
+        "update_note" | "update_properties" => Some(Access::Write),
+        "create_note" => Some(Access::Create),
+        _ => None,
+    }
+}
+
+/// The window to ask for links to a note, and the note's path inside that window's folder. The
+/// widest folder holds the most notes that may link to it, whichever window has the note open.
+fn backlink_window(path: &Path, windows: &[(String, WindowReport)]) -> Option<(String, String)> {
+    windows.iter().filter_map(|(label, report)| {
+        let root = report.folder.as_ref().and_then(|folder| canonical(folder))?;
+        let relative = path.strip_prefix(&root).ok()?.to_str()?.to_string();
+        Some((root.components().count(), label.clone(), relative))
+    }).min_by_key(|(depth, _, _)| *depth).map(|(_, label, relative)| (label, relative))
+}
+
 fn reported_tab_path(path: &Path, report: &WindowReport) -> Option<String> {
     let canonical_path = canonical_even_if_missing(path)?;
     report.open_tabs.iter().find_map(|tab| {
@@ -213,6 +233,10 @@ fn activity_text(tool: &str, args: &Value, result: &Value) -> String {
         "update_note" if result.get("snapshot").and_then(Value::as_bool) == Some(true) => format!("Updated {path} · snapshot saved"),
         "update_note" => format!("Updated {path}"),
         "create_note" => format!("Created {path}"),
+        "update_properties" if result.get("snapshot").and_then(Value::as_bool) == Some(true) => format!("Updated properties of {path} · snapshot saved"),
+        "update_properties" => format!("Updated properties of {path}"),
+        "read_properties" => format!("Read properties of {path}"),
+        "get_backlinks" => format!("Listed links to {path}"),
         "search" => "Searched · results returned".to_string(),
         "get_selection" => "Read current selection".to_string(),
         _ => "Listed files".to_string(),
@@ -438,7 +462,8 @@ fn dispatch(app: &tauri::AppHandle, state: &McpState, request: SocketRequest) ->
             None => Ok(empty_selection()),
         },
         "search" => dispatch_search(app, state, &windows, &request),
-        "read_note" | "update_note" | "create_note" => {
+        tool => {
+            let Some(access) = note_access(tool) else { return WireResponse::error(id, &ToolError::new("invalid_args", "Unknown tool.")); };
             let Some(path) = request.args.get("path").and_then(Value::as_str) else { return WireResponse::error(id, &ToolError::new("invalid_args", "A path is required.")); };
             if !Path::new(path).is_absolute() { return WireResponse::error(id, &ToolError::from_message(OUTSIDE)); }
             let roots = Roots {
@@ -446,13 +471,20 @@ fn dispatch(app: &tauri::AppHandle, state: &McpState, request: SocketRequest) ->
                 open_files: windows.iter().flat_map(|(_, report)| report.open_tabs.iter().map(|tab| PathBuf::from(&tab.path))).collect(),
                 config_dir: config_dir(),
             };
-            let access = match request.tool.as_str() { "read_note" => Access::Read, "update_note" => Access::Write, _ => Access::Create };
             let cleared = checked_note_path(path, &roots, access).and_then(|canonical| {
                 // Refused here, before the window changes an open tab it could not save.
-                if access == Access::Write { crate::path_grants::authorize_agent("update_note", &canonical.to_string_lossy())?; }
+                if access == Access::Write { crate::path_grants::authorize_agent(tool, &canonical.to_string_lossy())?; }
                 Ok(canonical)
             });
             cleared.map_err(ToolError::from).and_then(|canonical| {
+                if tool == "get_backlinks" {
+                    let (label, relative) = backlink_window(&canonical, &windows)
+                        .ok_or_else(|| ToolError::new("outside_folder", "Links are known only for notes in a folder open in BugText."))?;
+                    let mut args = request.args.clone();
+                    args["path"] = Value::String(canonical.to_string_lossy().into_owned());
+                    args["relative"] = Value::String(relative);
+                    return forward(app, state, &label, &request.client, tool, args);
+                }
                 let holder = crate::window_router::document_holder(app, &canonical);
                 let (owner, tab_path) = route(&canonical, &windows, focused.as_deref(), holder).ok_or_else(|| ToolError::from_message(OUTSIDE))?;
                 let mut args = request.args.clone();
@@ -461,7 +493,6 @@ fn dispatch(app: &tauri::AppHandle, state: &McpState, request: SocketRequest) ->
                 forward(app, state, &owner, &request.client, &request.tool, args)
             })
         }
-        _ => Err(ToolError::new("invalid_args", "Unknown tool.")),
     };
     match result {
         Ok(value) => {
@@ -526,7 +557,7 @@ fn emit_activity(app: &tauri::AppHandle, client: &str, tool: &str, args: &Value,
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{accept_blocking, accept_error_is_transient, accept_peer, Connected, activity_text, checked_note_path, empty_selection, owner, reported_tab_path, route, scoped_selection, scoped_window_report, Access, McpCore, Roots, TabReport, WindowReport};
+    use super::{backlink_window, note_access, accept_blocking, accept_error_is_transient, accept_peer, Connected, activity_text, checked_note_path, empty_selection, owner, reported_tab_path, route, scoped_selection, scoped_window_report, Access, McpCore, Roots, TabReport, WindowReport};
     use serde_json::json;
     use std::fs;
     use std::path::PathBuf;
@@ -704,6 +735,31 @@ mod tests {
         let args = json!({"path":"/notes/a.md"});
         assert_eq!(activity_text("update_note", &args, &json!({"snapshot":true})), "Updated a.md · snapshot saved");
         assert_eq!(activity_text("update_note", &args, &json!({"snapshot":false})), "Updated a.md");
+        assert_eq!(activity_text("update_properties", &args, &json!({"snapshot":true})), "Updated properties of a.md · snapshot saved");
+        assert_eq!(activity_text("read_properties", &args, &json!({})), "Read properties of a.md");
+        assert_eq!(activity_text("get_backlinks", &args, &json!({})), "Listed links to a.md");
+    }
+
+    #[test]
+    fn every_note_tool_declares_its_access() {
+        for tool in ["read_note", "read_properties", "get_backlinks"] { assert_eq!(note_access(tool), Some(Access::Read), "{tool}"); }
+        for tool in ["update_note", "update_properties"] { assert_eq!(note_access(tool), Some(Access::Write), "{tool}"); }
+        assert_eq!(note_access("create_note"), Some(Access::Create));
+        for tool in ["search", "anything_new"] { assert_eq!(note_access(tool), None, "{tool}"); }
+    }
+
+    #[test]
+    fn backlinks_come_from_the_widest_open_folder() {
+        let dir = TempDir::new("backlinks-root");
+        let root = dir.0.join("root");
+        let deep = root.join("deep");
+        fs::create_dir_all(&deep).unwrap();
+        let path = deep.join("a.md");
+        fs::write(&path, "note").unwrap();
+        let path = path.canonicalize().unwrap();
+        let windows = vec![("deep".into(), report(Some(deep), vec![])), ("wide".into(), report(Some(root), vec![])), ("simple".into(), report(None, vec![]))];
+        assert_eq!(backlink_window(&path, &windows), Some(("wide".into(), "deep/a.md".into())));
+        assert_eq!(backlink_window(&path, &windows[2..]), None);
     }
 
     #[test]

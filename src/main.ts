@@ -161,6 +161,8 @@ import { appendMcpActivity, type McpPageDeps } from "./settings-screen/page-ai-m
 import { loadModelsCache } from "./ai/models-cache";
 import { createWorkspaceIndex } from "./ai/workspace-index";
 import { createMcpHandler, type McpRequest } from "./mcp/handler";
+import { isContextExcluded } from "./ai/context-exclude";
+import { noteBacklinks } from "./mcp/backlinks";
 import { paneForTab } from "./mcp/pane-for-tab";
 import { refreshAgentNotices, showAgentNotice } from "./mcp/notice";
 import { getVersion } from "@tauri-apps/api/app";
@@ -742,6 +744,11 @@ const mcpHandler = createMcpHandler({
       snippet: chunk.text.slice(0, 240),
       score,
     }));
+  },
+  async backlinks(relative) {
+    const folder = getState().folder;
+    if (!folder) throw new Error("The open folder changed. Try again.");
+    return noteBacklinks(linkIndex, folder, relative, (path) => isContextExcluded(path, folder, aiSettings.current.context.exclude));
   },
   activeSelection() {
     const windowState = getWindow(getState().activeWindowId);

@@ -25,6 +25,7 @@ function fixture(options: { open?: boolean; text?: string; disk?: string } = {})
     reloadTab: vi.fn(async () => {}),
     refreshExplorer: vi.fn(),
     searchIndex: vi.fn(async () => []),
+    backlinks: vi.fn(async () => ({ links: [], incomplete: false })),
     activeSelection: vi.fn(() => null),
     notice: vi.fn(),
   };

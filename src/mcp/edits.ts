@@ -28,7 +28,8 @@ function currentRange(change: TextChange, changes: TextChange[]): [number, numbe
   return [from, from + change.insert.length];
 }
 
-function singleDiff(original: string, text: string): TextChange[] {
+/** The one change that turns `original` into `text`. */
+export function singleDiff(original: string, text: string): TextChange[] {
   let from = 0;
   const maxPrefix = Math.min(original.length, text.length);
   while (from < maxPrefix && original[from] === text[from]) from += 1;

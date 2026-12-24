@@ -74,7 +74,8 @@ panel, a PDF reader, and document export.
   get folder access.
 - **MCP server** — off by default. When enabled in **Settings ▸ AI ▸ MCP server**,
   terminal agents such as Claude Code and Codex can list, read, search, create and
-  edit notes in BugText's open folders and open tabs, and read the current selection;
+  edit notes in BugText's open folders and open tabs, list the links to a note, change its
+  properties, and read the current selection;
   every edit is snapshotted first, and refused if the snapshot cannot be saved.
 - **Settings** — a full-window screen (`⌘,` or **BugText → Settings…**) with General,
   Editing, Export, Git, Themes, Shortcuts and AI pages and a search box, plus raw `settings.json` /

@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BugText · Spec · One list of AI actions</title>
+<style>
+:root{--bg:#fbfbf9;--fg:#20241f;--muted:#5f665e;--line:#d9dcd4;--card:#fff;--accent:#2b6a4d;--soft:#eaf2ec;--warn:#8a4b12;--code:#f0f1ec}
+@media (prefers-color-scheme:dark){:root{--bg:#191b1a;--fg:#e6e8e3;--muted:#a2a99f;--line:#373b37;--card:#222523;--accent:#7cc79f;--soft:#233029;--warn:#e2a66b;--code:#2b2f2c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:44px 22px 90px}
+h1{font-size:32px;line-height:1.2;margin:0 0 8px;letter-spacing:-.01em}
+h2{font-size:22px;margin:46px 0 10px}
+h3{font-size:17px;margin:26px 0 6px}
+p,ul,ol{margin:0 0 14px}li{margin:4px 0}
+.meta{color:var(--muted);font-size:14px;margin-bottom:26px}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font:13.5px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.lead{background:var(--soft);border-radius:10px;padding:16px 20px}
+.lead p:last-child{margin:0}
+.scroll{overflow-x:auto;margin:0 0 16px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
+td:first-child{min-width:84px}th{color:var(--muted);font-weight:600;font-size:13.5px}
+figure{margin:18px 0 22px}
+figcaption{color:var(--muted);font-size:14px;margin-top:8px}
+
+.app{--a:#94bdff;--b:#101727;--e:#192238;--t:#e5edfc;--m:#a0afc9;--l:#2c3548;background:var(--b);color:var(--t);border:1px solid var(--l);border-radius:12px;padding:22px 24px;font-size:14px;line-height:1.45}
+.app h3{margin:0 0 4px;font-size:19px;color:#f4f7fe}
+.app .n{color:var(--m);font-size:13px;margin:0}
+.app .cap{margin:22px 0 2px;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--m)}
+.app .r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center;padding:13px 0;border-bottom:1px solid var(--l)}
+.app .r b{font-weight:500;color:#f4f7fe}
+.app button,.app select,.app input,.app textarea{font:inherit;font-size:13px;color:var(--t);background:var(--e);border:1px solid var(--l);border-radius:7px;padding:6px 12px;max-width:100%}
+.app button{cursor:pointer}.app button:hover{border-color:var(--a)}
+.app :focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.app button.p{background:var(--a);color:#101727;border-color:var(--a);font-weight:600}
+.app .g{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.app .ask{display:inline-block;margin-left:8px;padding:1px 8px;border:1px solid #7d6a3e;border-radius:99px;color:#f0cf8f;font-size:11.5px;white-space:nowrap}
+.app .form{border:1px solid var(--a);border-radius:9px;padding:4px 16px 16px;margin-top:16px}
+.app .form .r{grid-template-columns:150px minmax(0,1fr)}
+.app textarea,.app input{width:100%}
+.app [hidden]{display:none!important}
+.app .k{padding:9px 12px;border-radius:7px;display:flex;justify-content:space-between;gap:12px}.app .k.on{background:#243150}
+.app ul{list-style:none;padding:0;margin:8px 0}.app li{display:flex;justify-content:space-between;color:var(--m);margin:2px 0}
+.sheet{max-width:460px;margin:auto;background:var(--e)!important}
+@media(max-width:640px){.app{padding:16px}.app .r,.app .form .r{grid-template-columns:minmax(0,1fr);gap:8px}}
+</style>
+<main>
+<h1>One list of AI actions</h1>
+<p class="meta">Spec with mockup · waiting for approval · 24 December 2026 · based on build 305</p>
+
+<div class="lead">
+<p><strong>Proposal:</strong> saved actions and recipes become one thing, called <strong>action</strong>, in one list and one editor. How an action runs does not change: one that reads several notes or writes a note still shows what it will send and where the result goes, and waits for <strong>Run</strong>.</p>
+</div>
+
+<h2>Why</h2>
+<p>Both save an instruction, an engine and a result, but you make them in two places, find them under two names in ⌘K, and start them from two groups of starter buttons. The guide also uses “Recipes” for its how-to pages. The November review suggested one list; the December review warned that merging must not blur what gets sent. This design does the first and keeps the second.</p>
+
+<h2>Mockup</h2>
+<h3>Settings ▸ AI ▸ Actions</h3>
+<p>Try <strong>Edit</strong>, <strong>New action</strong>, <strong>Start from</strong> and the <strong>Reads</strong> menu.</p>
+<div class="app" id="settings">
+  <h3>Actions</h3>
+  <p class="n">Prompts you use often. Each line says what an action reads and where the result goes.</p>
+  <p class="cap">Built-in</p>
+  <div class="r"><div><b>Proofread</b><p class="n">Selection, else whole note → review as a diff</p></div><label class="g"><input type="checkbox" checked style="width:auto" aria-label="Proofread"> On</label></div>
+  <p class="cap">My actions</p>
+  <div id="list"></div>
+  <div class="g" style="margin-top:14px"><button id="new">＋ New action</button>
+    <select id="starter" aria-label="Start from"><option value="">Start from…</option><optgroup label="This note"><option>Translate to English</option><option>Formal tone</option><option>Extract action items</option><option>File this note</option><option>Meeting notes → decisions, questions, tasks</option></optgroup><optgroup label="Several notes"><option>Weekly review</option><option>Compare reports against my criteria</option></optgroup></select></div>
+  <div class="form" id="form" hidden>
+    <div class="r"><span>Name</span><input id="name" aria-label="Name"></div>
+    <div class="r"><span>Instruction</span><textarea id="text" rows="3" aria-label="Instruction"></textarea></div>
+    <div class="r"><span>Reads</span><div class="g"><select id="reads" aria-label="Reads"><option value="sel">Selection, else whole note</option><option value="note">Whole note</option><option value="many">Chosen notes and tasks…</option></select>
+      <span class="g" id="inputs"><select aria-label="Input kind"><option>Changed in the last N days</option><option>Current note</option><option>Selected files</option><option>Notes in a folder</option><option>Saved view</option><option>Completed tasks in the last N days</option></select><input type="number" value="7" aria-label="Days" style="width:70px"><button>＋ Add input</button></span></div></div>
+    <div class="r"><span>Result</span><div class="g"><select id="result" aria-label="Result"></select><input id="path" aria-label="Output path" value="Reviews/{{year}}-W{{week}}.md" style="width:240px"></div></div>
+    <div class="r"><span>Engine</span><select aria-label="Engine" style="justify-self:start"><option>Same as Chat</option><option>Claude Code</option></select></div>
+    <div class="r" id="panel"><span>Show in AI panel</span><label class="g"><input type="checkbox" style="width:auto" aria-label="Show in AI panel"> On</label></div>
+    <p class="n" id="rule" role="status" style="margin:12px 0"></p>
+    <div class="g"><button id="cancel">Cancel</button><button class="p" id="save">Save</button></div>
+  </div>
+</div>
+
+<h3>⌘K</h3>
+<div class="app" style="max-width:560px">
+  <div class="k on"><span>AI: Weekly review <span class="ask">Asks first</span></span><span class="n">Changed in 7 days + tasks</span></div>
+  <div class="k"><span>AI: Translate to English</span><span class="n">Selection</span></div>
+  <div class="k"><span>AI: Actions…</span><span class="n">All, with what changed since the last run</span></div>
+</div>
+
+<h3>Running an action that asks first (as today, new title)</h3>
+<div class="app sheet"><h3>Run “Weekly review”</h3>
+  <p class="n">Inputs · 3 notes · 8,412 characters</p>
+  <ul><li><span>projects/launch.md</span><span>5,120</span></li><li><span>meetings/2026-12-22.md</span><span>2,904</span></li><li><span>Completed tasks</span><span>388</span></li><li><s>private/salary.md</s><span>left out: excluded from AI context</span></li></ul>
+  <p class="n">Engine Claude Code<br>Output Reviews/2026-W52.md · new note</p>
+  <div class="g" style="margin-top:14px;justify-content:flex-end"><button>Cancel</button><button class="p">Run</button></div></div>
+
+<h2>What changes</h2>
+<div class="scroll"><table>
+<tr><th>Place</th><th>Today</th><th>Proposed</th></tr>
+<tr><td>Settings ▸ AI ▸ Actions</td><td>My actions and Recipes, two forms, seven starter buttons</td><td>One list, one form, one <strong>Start from…</strong> menu. Dragging reorders every action.</td></tr>
+<tr><td>⌘K</td><td><code>AI: name</code> and <code>Recipe: name</code></td><td><code>AI: name</code> for all, with <strong>Asks first</strong> where a sheet comes up</td></tr>
+<tr><td>AI: Recipes…</td><td>Recipes with their status</td><td><strong>AI: Actions…</strong> lists all your actions. Status (“3 sources changed since last run”) stays for those that read several notes. A shortcut you set for it keeps working.</td></tr>
+<tr><td>AI panel, right-click menu</td><td>Actions on the selection or note</td><td>The same ones. Actions that ask first stay out: they do not work on a selection.</td></tr>
+<tr><td>Wording</td><td>Recipe</td><td>Action, in the app, Help and guide</td></tr>
+</table></div>
+
+<h2>What stays</h2>
+<ul>
+<li><strong>When an action asks.</strong> Every recipe you have now shows the run sheet, as today, and every other action runs at once, as today. In the form, choosing <strong>Chosen notes and tasks…</strong> or a result of <strong>Note</strong> or <strong>Properties</strong> makes an action ask first, and the form says so before you save.</li>
+<li><strong>What is sent.</strong> Notes under <strong>Never send to AI</strong> are left out. Existing notes change only after you accept the diff.</li>
+<li><strong>The file.</strong> <code>ai-actions.json</code> stays at version 2 and the <code>recipe</code> field stays, so nothing is converted and an older BugText still reads it.</li>
+</ul>
+
+<h2>Changing what an action reads</h2>
+<p>Switching an action from <strong>Selection</strong> to <strong>Chosen notes and tasks…</strong> adds the inputs, and moves <strong>Edit (review)</strong> to <strong>Chat</strong>, since there is no single text to edit. Switching back drops the inputs and output path when you save. Until then the form keeps them, so a wrong click costs nothing.</p>
+
+<h2>Approaches</h2>
+<div class="scroll"><table>
+<tr><th>Approach</th><th>For</th><th>Against</th></tr>
+<tr><td><strong>A. One list and form, two ways to run</strong> (recommended)</td><td>One name to learn. No file change. The run sheet and its tests stay as they are.</td><td>The form shows different rows depending on what it reads.</td></tr>
+<tr><td>B. One Settings list, keep the word recipe</td><td>Smallest change</td><td>Two names stay in ⌘K, Help and guide, which is most of the confusion.</td></tr>
+<tr><td>C. One file format and one runner too</td><td>Less code in the end</td><td>Converts your file, an older BugText could not read it, and it rewrites the code that guards what is sent.</td></tr>
+</table></div>
+
+<h2>Checks</h2>
+<ul>
+<li>Every recipe in an existing <code>ai-actions.json</code> still opens the run sheet, and nothing is sent before <strong>Run</strong>.</li>
+<li>Saving, reordering, duplicating, deleting and undoing keep every other action unchanged, including fields BugText does not know.</li>
+<li>Switching <strong>Reads</strong> back and forth and saving gives the action the form showed.</li>
+<li>Startup stays under 800 kB; the editor and runner still load on first use.</li>
+<li>In a VM: make one action of each kind, run both, cancel both, restart, run again.</li>
+</ul>
+<p>Guide page <code>ai/actions-and-recipes</code> keeps its address and gets a new title.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const items=[{name:"Translate to English",reads:"sel",result:"edit",line:"Selection, else whole note → review as a diff"},{name:"Weekly review",reads:"many",result:"file",line:"Changed in 7 days + completed tasks → Reviews/{{year}}-W{{week}}.md"},{name:"File this note",reads:"note",result:"props",line:"Whole note → its properties, as a diff"}];
+const asks=(reads,result)=>reads==="many"||result==="file"||result==="props";
+const results={edit:"Edit (review)",chat:"Answer in Chat",file:"Note…",props:"Properties of the current note"};
+let editing=null;
+function draw(){$("list").replaceChildren(...items.map(item=>{
+  const row=document.createElement("div");row.className="r";
+  const label=document.createElement("div"),b=document.createElement("b"),n=document.createElement("p");
+  b.textContent=item.name;n.className="n";n.textContent=item.line;label.append(b);
+  if(asks(item.reads,item.result)){const s=document.createElement("span");s.className="ask";s.textContent="Asks first";label.append(s);}
+  label.append(n);
+  const g=document.createElement("div");g.className="g";
+  for(const t of["Edit","Duplicate","Delete"]){const x=document.createElement("button");x.textContent=t;if(t==="Edit")x.onclick=()=>open(item);g.append(x);}
+  row.append(label,g);return row;}));}
+function fields(want){
+  const reads=$("reads").value,now=want||$("result").value;
+  const allowed=reads==="many"?["chat","file"]:["edit","chat","file","props"];
+  $("result").replaceChildren(...allowed.map(v=>new Option(results[v],v)));
+  $("result").value=allowed.includes(now)?now:"chat";
+  $("inputs").hidden=reads!=="many";$("path").hidden=$("result").value!=="file";
+  const ask=asks(reads,$("result").value);$("panel").hidden=ask;
+  $("rule").textContent=ask?"Asks first: before each run you see which notes are sent and where the result goes.":"Runs at once on the note in front of you. A change is shown as a diff before it is made.";
+}
+function open(item){editing=item;$("form").hidden=false;$("name").value=item.name;$("text").value=item.name?"(the saved instruction)":"";$("reads").value=item.reads;fields(item.result);$("name").focus();}
+$("new").onclick=()=>open({name:"",reads:"sel",result:"edit"});
+$("starter").onchange=e=>{const name=e.target.value;e.target.value="";if(!name)return;const many=/Weekly|Compare/.test(name);open({name,reads:many?"many":/File|Meeting/.test(name)?"note":"sel",result:many||/Meeting/.test(name)?"file":/File/.test(name)?"props":/Extract/.test(name)?"chat":"edit"});};
+$("reads").onchange=()=>fields();$("result").onchange=()=>fields();
+$("cancel").onclick=()=>{$("form").hidden=true;};
+$("save").onclick=()=>{const reads=$("reads").value,result=$("result").value;
+  const next={name:$("name").value||"Untitled",reads,result,line:`${$("reads").selectedOptions[0].text.replace("…","")} → ${result==="file"?$("path").value:results[result]}`};
+  const at=items.indexOf(editing);at<0?items.push(next):items[at]=next;$("form").hidden=true;draw();};
+draw();fields("edit");
+</script>
+</html>

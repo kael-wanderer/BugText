@@ -7,6 +7,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 ## [Unreleased]
 
 ### Added
+- MCP: three tools for agents. `get_backlinks` lists the links other notes have to a note, with the line each is on. `read_properties` returns a note's properties and revision without its text. `update_properties` changes or removes named properties and leaves comments, order and text as they are, with the same recovery copy, conflict checks and Undo as `update_note`.
 - Simple windows for loose documents, with Continue, contextual document actions and tabbed PDF, Markdown, text and HTML. Opening a folder uses a separate Workspace window with the existing Workbench. General controls where new files open and which window types return on launch.
 - Move an open tab between Simple and Workspace, or use Open Beside to bring it into a Workspace's Sub pane. Tab moves preserve unsaved text and reading positions through the existing recovery and document engines.
 - Explicit file and folder launches bypass automatic session restoration. Window layouts are tracked independently, and quit waits for open windows to acknowledge their recovery writes.

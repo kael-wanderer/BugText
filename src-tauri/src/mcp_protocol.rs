@@ -16,6 +16,9 @@ pub const TOOLS: &[(&str, &str)] = &[
     ("read_note", "Returns a note's live text from BugText, including unsaved typing, and its revision. Reaches notes in open folders and loose notes open in Simple. Give an absolute path to a .md, .markdown or .txt note of at most 1,000,000 bytes (UTF-8). For a long note pass from_line (1-based) and line_count: the reply holds those lines, total_lines, next_from_line (null at the end) and the whole note's revision."),
     ("update_note", "Updates a note in an open folder or a loose note open in Simple, using its live text when open. Give an absolute path to a .md, .markdown or .txt note; the result must stay at most 1,000,000 bytes (UTF-8). Either edits, or text with revision: edits replace exact text found once (add revision to refuse if the note changed since you read it); text replaces the whole note and needs the revision read_note returned. Refused, with nothing changed, if the note changes while the edit is applied or BugText cannot save a recovery copy first. Errors carry a code; after timeout or unknown_outcome, read the note again before retrying."),
     ("create_note", "Creates a new text note inside an open folder in BugText and returns its revision. Give an absolute path ending in .md, .markdown or .txt; text at most 1,000,000 bytes (UTF-8). Refused with code exists if anything is already at that path."),
+    ("get_backlinks", "Lists the links other notes have to a note, from the widest open folder that holds it: path, line, link text and the line they are on (cut at 240 characters), sorted by path. Uses saved text. Give an absolute path to a .md or .markdown note. total counts them all; truncated true means there are more than limit; incomplete true means some notes in the folder could not be indexed."),
+    ("read_properties", "Returns a note's properties (YAML front matter) as an object, with the note's revision, without its text. Uses live text from an open tab. An empty object means it has none; properties null comes with problem, which names the line that is not valid YAML. Give an absolute path to a .md or .markdown note."),
+    ("update_properties", "Changes properties (YAML front matter) of a note and leaves its other properties, comments and text as they are. set maps names to text, numbers, true, false, null or lists of texts; remove lists names, and a name the note does not have is ignored. All changes are made or none. Add the revision from read_properties or read_note to refuse if the note changed since. Same access, recovery copy and refusals as update_note."),
 ];
 
 impl Session {
@@ -91,6 +94,8 @@ pub fn client_label(raw: Option<&str>) -> String {
 
 const PATH: &str = "Absolute path to a .md, .markdown or .txt note.";
 
+const MARKDOWN_PATH: &str = "Absolute path to a .md or .markdown note.";
+
 pub fn schema(name: &str) -> Value {
     match name {
         "list_files" => json!({"type":"object","properties":{
@@ -113,6 +118,17 @@ pub fn schema(name: &str) -> Value {
             "revision":{"type":"string","description":"The revision read_note returned. Required with text; optional with edits, where it refuses the edit if the note changed."}
         },"required":["path"],"dependentRequired":{"text":["revision"]}}),
         "create_note" => json!({"type":"object","properties":{"path":{"type":"string","description":PATH},"text":{"type":"string"}},"required":["path","text"]}),
+        "get_backlinks" => json!({"type":"object","properties":{
+            "path":{"type":"string","description":MARKDOWN_PATH},
+            "limit":{"type":"integer","minimum":1,"maximum":200,"description":"Most links to return. 50 when left out."}
+        },"required":["path"]}),
+        "read_properties" => json!({"type":"object","properties":{"path":{"type":"string","description":MARKDOWN_PATH}},"required":["path"]}),
+        "update_properties" => json!({"type":"object","properties":{
+            "path":{"type":"string","description":MARKDOWN_PATH},
+            "set":{"type":"object","description":"Property names and their new values: text, number, true, false, null or a list of texts. At most 100 names in set and remove together."},
+            "remove":{"type":"array","items":{"type":"string"},"description":"Names of properties to remove."},
+            "revision":{"type":"string","description":"The revision read_properties or read_note returned. Refuses the change if the note changed since."}
+        },"required":["path"]}),
         _ => json!({"type":"object","properties":{}}),
     }
 }
@@ -156,14 +172,14 @@ mod tests {
     }
 
     #[test]
-    fn tools_list_has_six() {
+    fn tools_list_names_every_tool() {
         let mut session = Session::new();
         let mut fwd = FakeForward { result: Ok(json!({})), clients: vec![] };
         let response = session.handle(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#, &mut fwd).unwrap();
         let value: Value = serde_json::from_str(&response).unwrap();
         let tools = value["result"]["tools"].as_array().unwrap();
         let names: Vec<_> = tools.iter().map(|tool| tool["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["list_files", "search", "get_selection", "read_note", "update_note", "create_note"]);
+        assert_eq!(names, ["list_files", "search", "get_selection", "read_note", "update_note", "create_note", "get_backlinks", "read_properties", "update_properties"]);
         assert!(tools.iter().all(|tool| tool["inputSchema"]["type"] == "object"));
     }
 
@@ -227,6 +243,10 @@ mod tests {
             assert!(schema(tool)["properties"]["path"]["description"].as_str().unwrap().contains("Absolute"), "{tool}");
         }
         assert!(TOOLS.iter().find(|(name, _)| *name == "update_note").unwrap().1.contains("Either edits, or text with revision"));
+        for tool in ["get_backlinks", "read_properties", "update_properties"] {
+            assert!(schema(tool)["properties"]["path"]["description"].as_str().unwrap().contains(".md or .markdown"), "{tool}");
+            assert_eq!(schema(tool)["required"], json!(["path"]), "{tool}");
+        }
     }
 
     #[test]
