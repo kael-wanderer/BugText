@@ -53,7 +53,7 @@ export function resolveInputs(recipe: Recipe, ctx: InputContext): { sources: Sou
   for (const input of recipe.inputs) {
     switch (input.kind) {
       case "current-note":
-        if (!ctx.current) return { sources: [], leftOut: [], error: "Open a note to run this recipe." };
+        if (!ctx.current) return { sources: [], leftOut: [], error: "Open a note to run this action." };
         add(ctx.current, true);
         break;
       case "files":
@@ -67,7 +67,7 @@ export function resolveInputs(recipe: Recipe, ctx: InputContext): { sources: Sou
       }
       case "view": {
         const view = ctx.views.find(v => v.id === input.viewId && v.folder.replace(/\/$/, "") === root);
-        if (!view) return { sources: [], leftOut: [], error: "The saved view for this recipe no longer exists." };
+        if (!view) return { sources: [], leftOut: [], error: "The saved view for this action no longer exists." };
         for (const note of evaluateSavedView(ctx.notes, view, ctx.now)) add(note.path, false);
         break;
       }

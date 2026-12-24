@@ -60,5 +60,5 @@ Chats are named and kept per folder. The switcher at the top of the panel starts
 
 ## Next steps
 
-- [Quick actions and recipes](actions-and-recipes.md)
+- [Quick actions and your own actions](actions-and-recipes.md)
 - [Set up AI](set-up-ai.md)

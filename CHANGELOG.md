@@ -98,6 +98,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
   and Later; discarded drafts can be brought back for seven days or undone from a toast.
 
 ### Changed
+- AI actions and recipes are one list, called actions. Settings ▸ AI ▸ Actions has one list you can reorder, one form and one **Start from…** menu; **Reads** and **Result** decide how an action runs. An action that reads chosen notes, or writes a note or properties, is marked **Asks first** and shows what will be sent before every run, as recipes did. In ⌘K every action is `AI: <name>`, and **AI: Actions…** (was AI: Recipes…) lists them all; a shortcut set for it keeps working. `ai-actions.json` is unchanged.
 - BugText asks before it changes a file outside the files and folders you opened or saved to (`docs/specs/save-path-checks.html`), for example a note you reached through a link. The question is a macOS dialog that shows where the change really lands. Allow remembers that one file; Don't Save (or Esc) writes nothing and keeps your text and its recovery draft; Return does nothing, so typing cannot allow it. Agents are refused instead of asking, and BugText's own settings folder cannot be written from a document. Changes outside the list are also noted in `path-grants-log.jsonl` in the settings folder on this Mac (time, action and path; never contents).
 - An HTML page has its own companion notes file, `page.html.notes.md`, apart from the notes of `page.md` beside it. A page whose notes are already in `page.notes.md` keeps using that file; nothing is moved or renamed.
 - Settings: the pages are a row at the top with Back, the title and a search across every page; pages are centred up to 1150 px. AI's own pages are listed on the left of the AI page. General shows App, File Explorer, Editor and Sub Editor fonts in one table of font and size. Settings opens from the title row instead of the activity bar.
@@ -126,6 +127,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Settings ▸ AI ▸ Actions: dragging an action to reorder it works in the app. The drop never reached the page, so the order did not change. (BUG-083)
 - Opening a file or folder from Finder while BugText is not running counts as choosing it, so the first save or Git action there no longer asks for permission. (BUG-081)
 - About, Settings and the update check use the build's real number again; build 304 took itself for 295, so it would have kept offering an update to itself. (BUG-082)
 - PDF export: an open task prints as an empty checkbox instead of a boxed "?", and a done one as a matching ticked box instead of an emoji. (BUG-080)

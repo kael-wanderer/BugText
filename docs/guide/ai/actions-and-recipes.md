@@ -1,9 +1,9 @@
 ---
-title: Quick actions and recipes
-summary: Proofread or rewrite in one step, save your own actions, and turn repeated jobs into recipes.
+title: Quick actions and your own actions
+summary: Proofread or rewrite in one step, and save the prompts and repeated jobs you use often as your own actions.
 ---
 
-Some AI jobs come up every day. Quick actions do the common ones in one step, your own actions save the prompts you keep retyping, and recipes save whole jobs — which notes to read, what to ask, and where the answer goes.
+Some AI jobs come up every day. Quick actions do the common ones in one step, and your own actions save the prompts you keep retyping, or whole jobs: which notes to read, what to ask, and where the answer goes.
 
 ## When to use it
 
@@ -24,28 +24,34 @@ Each one can have its own engine, or be switched off, in Settings ▸ AI ▸ **U
 
 ### Your own actions
 
-In Settings ▸ AI ▸ **Actions**, save a prompt as an action. Choose whether it edits the text (shown as a difference first) or answers in the chat, what it reads, and which engine runs it. Your actions appear in <kbd>⌘</kbd> <kbd>K</kbd>, the AI menu and the panel bar beside the built-in ones. An action sends only its input, never the rest of the folder.
+In Settings ▸ AI ▸ **Actions**, click **New action**, or choose a ready-made one under **Start from…** and adapt it. An action has:
 
-### Recipes
-
-A recipe is a saved job with three parts:
-
-- **Inputs**: the current note, chosen notes, notes in a folder (with a pattern such as `meetings/*.md`), a saved view, notes changed in the last N days, or tasks completed in the last N days. Up to 200 notes.
 - **Instruction**: what to ask.
-- **Output**: a note at a path pattern such as `reviews/{{week}}.md` (also `{{date}}` and `{{title}}`), the chat, or the current note's properties.
+- **Reads**: the selection (else the whole note), the whole note, or **Chosen notes and tasks…**.
+- **Result**: an edit shown as a difference first, an answer in the chat, a note, or the current note's properties.
+- **Engine**: the same as Chat, or its own.
 
-To run one:
+Run an action from <kbd>⌘</kbd> <kbd>K</kbd>: type `AI:` and its name. **AI: Actions…** lists them all. Actions on the selection or the whole note are also in the editor's AI menu and, if you want, the panel bar.
 
-1. Choose **AI: Recipes…** in <kbd>⌘</kbd> <kbd>K</kbd>. Each recipe shows how many of its sources changed since the last run.
-2. Click **Run**. A sheet shows exactly which notes will be sent and where the result will go, before anything is sent.
-3. When it finishes, a result for a note that already exists is shown as a difference. Click **Accept** to write it.
+### Actions that ask first
 
-BugText comes with starters to copy and adapt: **Meeting notes → decisions, questions, tasks**, **Compare reports against my criteria**, **Weekly review** and **File this note**. Make and edit recipes with **New Recipe…** or in Settings ▸ AI ▸ **Actions**.
+An action that reads chosen notes, or puts its result in a note or in properties, is marked **Asks first**.
+
+- **Inputs** can be the current note, selected files, notes in a folder (with a pattern such as `meetings/*.md`), a saved view, notes changed in the last N days, or tasks completed in the last N days. Up to 200 notes.
+- **Output path** can hold a pattern, such as `reviews/{{week}}.md` (also `{{date}}` and `{{title}}`).
+
+When you run one:
+
+1. A sheet shows exactly which notes will be sent and where the result will go. Nothing is sent until you click **Run**.
+2. If the result goes to a note that already exists, you see the difference. Click **Accept** to write it.
+
+**AI: Actions…** also shows how many of its sources changed since the last run.
 
 ## What it will not do
 
-- Nothing is sent until you have seen what will be sent, and no note is changed until you accept the difference.
-- Notes matching **Never send to AI** are never included, even when a recipe's inputs match them.
+- An action on the selection or the note sends only that text, never the rest of the folder.
+- An action that asks first sends nothing until you have seen what will be sent, and changes no existing note until you accept the difference.
+- Notes matching **Never send to AI** are never included, even when an action's inputs match them.
 
 ## Next steps
 

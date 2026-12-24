@@ -58,7 +58,7 @@ Every command with its shortcut, by category. Click one to record a new key, res
 ### AI
 
 - **Use for**: the engine, model and effort for Chat and each quick action.
-- **Actions**: your saved actions and recipes.
+- **Actions**: your saved actions.
 - **Context**: folder search excerpts, maximum context, superseded notes, and **Never send to AI** patterns.
 - **Local CLI**: the coding CLIs BugText found.
 - **API providers**: your API connections.

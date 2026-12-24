@@ -7,7 +7,7 @@ BugText does not come with its own AI. You connect what you already have: a codi
 
 ## When to use it
 
-- Before you use Chat, quick actions or recipes for the first time.
+- Before you use Chat, quick actions or your own actions for the first time.
 - When you want a cheaper or faster model for small jobs and a stronger one for big ones.
 - When you want everything to stay on your Mac with a local model.
 
@@ -50,5 +50,5 @@ Addresses must use `https`, except a server on this Mac (`localhost`), so a loca
 ## Next steps
 
 - [Chat with your notes](chat.md)
-- [Quick actions and recipes](actions-and-recipes.md)
+- [Quick actions and your own actions](actions-and-recipes.md)
 - [Privacy](../reference/privacy.md)

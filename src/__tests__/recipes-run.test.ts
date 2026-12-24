@@ -100,14 +100,14 @@ describe("runRecipe", () => {
   it("reports an input error", async () => {
     const { d, ui } = setup();
     await runRecipe(action({ inputs: [{ kind: "current-note" }], output: { kind: "chat" } }), d, ui);
-    expect(ui.fail).toHaveBeenCalledWith("Open a note to run this recipe.");
+    expect(ui.fail).toHaveBeenCalledWith("Open a note to run this action.");
     expect(ui.confirm).not.toHaveBeenCalled();
   });
 
   it("refuses to send nothing", async () => {
     const { d, ui } = setup({ modifiedMs: () => null }, {});
     await runRecipe(action({ inputs: [{ kind: "changed", days: 7 }], output: { kind: "chat" } }), d, ui);
-    expect(ui.fail).toHaveBeenCalledWith("Nothing to send: the recipe's inputs found no notes.");
+    expect(ui.fail).toHaveBeenCalledWith("Nothing to send: the action's inputs found no notes.");
   });
 
   it("sends Chat output to the panel once", async () => {
@@ -151,7 +151,7 @@ describe("runRecipe", () => {
   it("does not use the open note for a title without a current-note input", async () => {
     const { d, ui } = setup({ current: "/r/a.md" });
     await runRecipe(action({ inputs: [{ kind: "changed", days: 7 }], output: { kind: "note", path: "{{title}}.md" } }), d, ui);
-    expect(ui.fail).toHaveBeenCalledWith("This recipe's output path uses the current note. Add Current note to its inputs.");
+    expect(ui.fail).toHaveBeenCalledWith("This action's output path uses the current note. Add Current note to its inputs.");
   });
 
   it("uses the current note for a title", async () => {
@@ -172,7 +172,7 @@ describe("runRecipe", () => {
   it("refuses to write after a folder change", async () => {
     const { d, ui, runs } = setup({ folderNow: () => "/other" });
     await runRecipe(action(weekly), d, ui);
-    expect(ui.fail).toHaveBeenCalledWith("The folder changed. Run the recipe again.");
+    expect(ui.fail).toHaveBeenCalledWith("The folder changed. Run the action again.");
     expect(runs()).toEqual({});
   });
 

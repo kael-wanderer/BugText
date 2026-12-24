@@ -3,7 +3,7 @@ import { currentOutput, wholeChange, writeOutput, type Current, type OutputDeps 
 import type { TextChange } from "../tasks";
 
 const PATH = "/r/Reviews/2026-W46.md";
-const CHANGED = "The output note changed. Run the recipe again.";
+const CHANGED = "The output note changed. Run the action again.";
 
 function deps(over: Partial<OutputDeps> = {}) {
   const calls: string[] = [];
@@ -91,7 +91,7 @@ describe("writeOutput", () => {
     for (const base of [{ kind: "new" }, { kind: "open", text: "old" }, { kind: "closed", text: "old" }] as Current[]) {
       const { findOpen, apply } = open("old");
       const { d } = deps({ folderNow: () => "/other", findOpen });
-      await expect(writeOutput(PATH, "new", base, d)).rejects.toThrow("The folder changed. Run the recipe again.");
+      await expect(writeOutput(PATH, "new", base, d)).rejects.toThrow("The folder changed. Run the action again.");
       expect(apply).not.toHaveBeenCalled(); expect(d.write).not.toHaveBeenCalled(); expect(d.create).not.toHaveBeenCalled();
     }
   });

@@ -16,6 +16,20 @@ describe("command palette", () => {
     document.body.innerHTML = "";
   });
 
+  it("shows a command's badge and description as text beside its label", () => {
+    createPalette(() => [
+      { id: "a", label: "AI: Weekly review", kind: "command", run: vi.fn(), badge: "Asks first", detail: "Changed in <b>7</b> days" },
+      { id: "b", label: "AI: Plain", kind: "command", run: vi.fn() },
+    ]).open();
+    type(document.querySelector<HTMLInputElement>(".palette-input")!, "AI:");
+    const [weekly, plain] = document.querySelectorAll<HTMLElement>(".palette-row-command");
+    expect(labels()).toEqual(expect.arrayContaining(["AI: Weekly review", "AI: Plain"]));
+    const row = weekly.textContent!.includes("Weekly") ? [weekly, plain] : [plain, weekly];
+    expect(row[0].querySelector(".palette-badge")!.textContent).toBe("Asks first");
+    expect(row[0].querySelector(".palette-about")!.textContent).toBe("Changed in <b>7</b> days");
+    expect(row[1].querySelector(".palette-badge, .palette-about")).toBeNull();
+  });
+
   it("shows matching file, outline and command rows after typing", () => {
     const items: PaletteItem[] = [
       { id: "file", label: "alpha.md", kind: "file", run: vi.fn() },

@@ -63,7 +63,7 @@ export async function runRecipe(action: SavedAction & { recipe: Recipe }, deps: 
     relative = path.relative;
     target = `${root}/${relative}`;
   } else if (recipe.output.kind === "properties") {
-    if (!deps.current) return ui.fail("Open a note to run this recipe.");
+    if (!deps.current) return ui.fail("Open a note to run this action.");
     target = deps.current;
     relative = relativeContextPath(deps.current, deps.folder);
   } else {
@@ -74,7 +74,7 @@ export async function runRecipe(action: SavedAction & { recipe: Recipe }, deps: 
   // 2. What is sent.
   const resolved = resolveInputs(recipe, { ...deps, recipeName: action.name, output: recipe.output.kind === "note" ? target : null });
   if (resolved.error) return ui.fail(resolved.error);
-  if (!resolved.sources.length) return ui.fail("Nothing to send: the recipe's inputs found no notes.");
+  if (!resolved.sources.length) return ui.fail("Nothing to send: the action's inputs found no notes.");
 
   // 3. Who answers.
   const settings = deps.settings();

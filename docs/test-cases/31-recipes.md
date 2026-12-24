@@ -1,4 +1,8 @@
-# Recipes
+# Actions that ask first (recipes)
+
+Since 2026-12-24 recipes are part of the one list of actions: "Settings ▸ AI ▸ Actions ▸ Recipes ▸ ＋ <starter>" is
+now **Start from…**, "New recipe" is **New action** with Reads or Result changed, `AI: Recipes…` is `AI: Actions…`, and
+`Recipe: <name>` is `AI: <name>`. The runs below are from before that change; the merge itself is RCP-13.
 
 Saved recipes: inputs, an instruction and an output; the run sheet, re-run diff, Chat
 output, properties output, "sources changed since last run", and the four starters
@@ -88,3 +92,9 @@ first.
 - Steps: In a folder with more than 200 Markdown notes, run a recipe with glob `**/*.md`, output Chat. Lower Settings ▸ AI ▸ Context ▸ maximum characters to 20,000 and run again.
 - Expected: The sheet lists 200 sources and the rest as `over 200 notes`. With the lower limit the sheet adds `Context limit: <n> characters cut.` and the reply's Context sent lists only the notes kept.
 - Status: [x] Pass  Notes: 2026-11-15. 200 listed, n201–n210 `over 200 notes`; at 20,000: `Context limit: 72,198 characters cut.`, Context sent listed 44 notes, last trimmed.
+
+### RCP-13 — One list of actions
+
+- Steps: With an `ai-actions.json` holding two plain actions and two recipes, open Settings ▸ AI ▸ Actions. Edit a plain action: Reads ▸ Chosen notes and tasks…, Save. Edit it back to Selection, Save. Drag a recipe above a plain action. Run one of each kind from ⌘K and from AI: Actions…; cancel the run sheet once. Restart and run again.
+- Expected: One list in file order; recipes carry **Asks first**. The form's rule line says whether it runs at once or asks. Every other action in the file is unchanged after each save. Actions that ask first always show the run sheet, and Cancel sends nothing.
+- Status: [x] Pass  Notes: 2026-12-24, debug build in a VM with a logging fake AI server. Nothing sent while the sheet was open or after Cancel; one request after Run; the excluded note never sent. Found and fixed: dragging never reordered (BUG-083), and New action… from the sheet opened the form out of view.

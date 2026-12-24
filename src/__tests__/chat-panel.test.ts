@@ -485,7 +485,7 @@ it("says a prepared run must wait while a reply is streaming", async () => {
   const panel = createAIPanel(root, deps);
   expect(panel.preparedBlocked()).toBeNull();
   send(); await vi.waitFor(() => expect(streamChat).toHaveBeenCalled());
-  expect(panel.preparedBlocked()).toBe("Chat is still answering. Wait for it to finish, then run the recipe.");
+  expect(panel.preparedBlocked()).toBe("Chat is still answering. Wait for it to finish, then run the action.");
   finish();
   await vi.waitFor(() => expect(panel.preparedBlocked()).toBeNull());
 });

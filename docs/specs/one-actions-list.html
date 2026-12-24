@@ -47,7 +47,7 @@ figcaption{color:var(--muted);font-size:14px;margin-top:8px}
 </style>
 <main>
 <h1>One list of AI actions</h1>
-<p class="meta">Spec with mockup · waiting for approval · 24 December 2026 · based on build 305</p>
+<p class="meta">Spec with mockup · approved and built 24 December 2026 · 24 December 2026 · based on build 305</p>
 
 <div class="lead">
 <p><strong>Proposal:</strong> saved actions and recipes become one thing, called <strong>action</strong>, in one list and one editor. How an action runs does not change: one that reads several notes or writes a note still shows what it will send and where the result goes, and waits for <strong>Run</strong>.</p>
@@ -132,6 +132,13 @@ figcaption{color:var(--muted);font-size:14px;margin-top:8px}
 <li>In a VM: make one action of each kind, run both, cancel both, restart, run again.</li>
 </ul>
 <p>Guide page <code>ai/actions-and-recipes</code> keeps its address and gets a new title.</p>
+<h2>Settled while building</h2>
+<ul>
+<li>Choosing <b>Note…</b> or <b>Properties</b> while Reads is Selection moves Reads to Whole note: these actions never worked on a selection, and the form must not suggest it.</li>
+<li>Chosen notes can still go to <b>Properties</b> when Current note is one of the inputs, because such recipes could be saved before.</li>
+<li>A recipe that only sends the current note to Chat opens as Chosen notes, so it keeps asking first.</li>
+<li>AI: Actions… opens without a folder too. Actions that ask first then say that they need an open folder.</li>
+</ul>
 </main>
 <script>
 const $=id=>document.getElementById(id);

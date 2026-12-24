@@ -60,7 +60,7 @@
       "pages": [
         { "slug": "ai/set-up-ai", "title": "Set up AI", "summary": "Connect a coding CLI or an API provider, and choose which engine each AI feature uses." },
         { "slug": "ai/chat", "title": "Chat with your notes", "summary": "Ask about the open note or the whole folder, attach files, and apply answers as reviewed edits." },
-        { "slug": "ai/actions-and-recipes", "title": "Quick actions and recipes", "summary": "Proofread or rewrite in one step, save your own actions, and turn repeated jobs into recipes." },
+        { "slug": "ai/actions-and-recipes", "title": "Quick actions and your own actions", "summary": "Proofread or rewrite in one step, and save the prompts and repeated jobs you use often as your own actions." },
         { "slug": "ai/mcp-server", "title": "Connect an AI agent", "summary": "Let Claude Code or Codex read and edit your notes through BugText's MCP server." }
       ]
     },

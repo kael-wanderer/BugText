@@ -226,7 +226,7 @@ export const SETTING_ENTRIES: SettingEntry[] = [
   })),
 
   {
-    id: "my-actions", page: "ai", label: "My actions", sub: "actions", keywords: "saved prompts built-in instruction edit answer panel",
+    id: "my-actions", page: "ai", label: "My actions", sub: "actions", keywords: "saved prompts recipes built-in instruction edit answer panel output inputs",
   },
   {
     id: "use-chat",

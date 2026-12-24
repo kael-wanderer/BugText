@@ -44,7 +44,7 @@ describe("outputPath", () => {
   });
 
   it("refuses title without a current note", () => {
-    expect(outputPath("{{title}}.md", { now, current: null })).toEqual({ error: "This recipe's output path uses the current note. Add Current note to its inputs." });
+    expect(outputPath("{{title}}.md", { now, current: null })).toEqual({ error: "This action's output path uses the current note. Add Current note to its inputs." });
   });
 });
 

@@ -39,7 +39,7 @@ describe("resolveInputs", () => {
   });
 
   it("needs an open note for the current note", () => {
-    expect(resolveInputs(recipe({ kind: "current-note" }), ctx()).error).toBe("Open a note to run this recipe.");
+    expect(resolveInputs(recipe({ kind: "current-note" }), ctx()).error).toBe("Open a note to run this action.");
   });
 
   it("matches a glob under a folder in path order", () => {
@@ -59,7 +59,7 @@ describe("resolveInputs", () => {
   it("resolves a saved view and refuses an unknown or foreign one", () => {
     const view: SavedView = { id: "v1", name: "Research", folder: "/r", filter: { mode: "all", folder: null, tags: [{ key: "research", exclude: false }], rows: [] }, sort: "path", descending: false };
     expect(paths(resolveInputs(recipe({ kind: "view", viewId: "v1" }), ctx({ views: [view] })))).toEqual(["/r/research/x.md"]);
-    const gone = "The saved view for this recipe no longer exists.";
+    const gone = "The saved view for this action no longer exists.";
     expect(resolveInputs(recipe({ kind: "view", viewId: "nope" }), ctx({ views: [view] })).error).toBe(gone);
     expect(resolveInputs(recipe({ kind: "view", viewId: "v1" }), ctx({ views: [{ ...view, folder: "/other" }] })).error).toBe(gone);
   });

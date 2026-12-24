@@ -789,8 +789,8 @@ export function createAIPanel(
         getWorkingDir: deps.getWorkingDir, makeAbort: () => new AbortController(),
       });
     },
-    preparedBlocked: () => activeRequest ? "Chat is still answering. Wait for it to finish, then run the recipe." :
-      remotelyLocked ? "This chat is in use in another window. Wait for it to finish, then run the recipe." : null,
+    preparedBlocked: () => activeRequest ? "Chat is still answering. Wait for it to finish, then run the action." :
+      remotelyLocked ? "This chat is in use in another window. Wait for it to finish, then run the action." : null,
     destroy: () => { activeRequest?.abort(); switcher.destroy(); },
     newChat: () => { void historyReady.then(() => switcher.newChat()); },
     render,

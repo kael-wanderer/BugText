@@ -1,4 +1,4 @@
-/** Connects a recipe run to the app: indexes, tabs, disk, Chat. Loaded on first run. */
+/** Connects the Actions sheet and runs that ask first to the app: indexes, tabs, disk, Chat. Loaded on first run. */
 import { invoke } from "@tauri-apps/api/core";
 import type { SavedAction } from "../ai/actions-store";
 import type { AISettings } from "../ai/aisettings";
@@ -14,14 +14,15 @@ import { manualSnapshot } from "../recovery";
 import { createSavedViewStore, type SavedViewStore } from "../saved-views/store";
 import type { TextChange } from "../tasks";
 import { findTabByPath } from "../windowops";
-import type { RecipeEditorDeps } from "../settings-screen/recipe-form";
+import type { ActionEditorDeps } from "../settings-screen/action-inputs";
+import { freshAction } from "../settings-screen/action-draft";
 import { resolveInputs } from "./inputs";
-import { openRecipes, statusText } from "./list";
+import { openActionsSheet, statusText } from "./list";
 import { outputPath } from "./path";
 import { NEEDS_FILES, runOnce, runRecipe, type RunDeps } from "./run";
 import { changedSources, digests, parseRuns, runKey } from "./runs";
 import { recipeUI } from "./sheet";
-import type { StarterRecipe } from "./starters";
+import type { StarterAction } from "./starters";
 
 type Editor = { getText(id: string): string; applyChanges(id: string, changes: TextChange[], options?: { isolate?: boolean }): void };
 export type RecipeHost = {
@@ -40,19 +41,19 @@ export type RecipeHost = {
   refreshExplorer: () => Promise<void>;
   files: () => string[]; // the open folder's files, relative to it
   openActions: () => void; // Settings ▸ AI ▸ Actions
+  runAction: (id: string) => void; // one that runs at once
 };
 
 let pendingEdit: SavedAction | null = null;
 
-/** Opens Settings ▸ AI ▸ Actions with this recipe (or a new one) in the editor. */
-export function editRecipe(host: RecipeHost, recipe: SavedAction | StarterRecipe | null): void {
-  pendingEdit = recipe ? { ...structuredClone(recipe), id: "id" in recipe && typeof recipe.id === "string" ? recipe.id : crypto.randomUUID() } :
-    { id: crypto.randomUUID(), name: "", instruction: "", result: "answer", input: "note", engine: null, panel: false, recipe: { inputs: [{ kind: "current-note" }], output: { kind: "note", path: "" } } };
+/** Opens Settings ▸ AI ▸ Actions with this action (or a new one) in the editor. */
+export function editAction(host: RecipeHost, action?: SavedAction | StarterAction): void {
+  pendingEdit = { ...freshAction(), ...structuredClone(action) };
   host.openActions();
 }
 
-/** What the recipe editor in Settings needs from the open folder. */
-export function recipeEditorDeps(host: RecipeHost, redraw: () => void): RecipeEditorDeps {
+/** What the action editor in Settings needs from the open folder. */
+export function actionEditorDeps(host: RecipeHost, redraw: () => void): ActionEditorDeps {
   const store = host.views(createSavedViewStore);
   if (!store.loaded) void store.reload().then(redraw, () => {});
   return {
@@ -64,17 +65,17 @@ export function recipeEditorDeps(host: RecipeHost, redraw: () => void): RecipeEd
   };
 }
 
-/** The Recipes sheet (AI: Recipes…). */
-export function openRecipesList(host: RecipeHost): void {
+/** The Actions sheet (AI: Actions…). */
+export function openActionsList(host: RecipeHost): void {
   const folder = host.state().folder;
-  if (!folder) { host.toast("Open a folder to use recipes."); return; }
   let context: Promise<{ deps: RunDeps; runs: ReturnType<typeof parseRuns> }> | null = null;
-  const load = () => context ??= Promise.all([recipeDeps(folder, host), invoke<string>("recipe_runs_read")]).then(([deps, text]) => ({ deps, runs: parseRuns(text) }));
-  openRecipes(document.getElementById("app") ?? document.body, {
-    recipes: () => host.actions().filter((a): a is SavedAction & { recipe: NonNullable<SavedAction["recipe"]> } => !!a.recipe),
+  const load = (folder: string) => context ??= Promise.all([recipeDeps(folder, host), invoke<string>("recipe_runs_read")]).then(([deps, text]) => ({ deps, runs: parseRuns(text) }));
+  openActionsSheet(document.getElementById("app") ?? document.body, {
+    actions: host.actions,
     status: async action => {
       if (!action.recipe) return "";
-      const { deps, runs } = await load();
+      if (!folder) return "Needs an open folder";
+      const { deps, runs } = await load(folder);
       const recipe = action.recipe;
       const last = runs[runKey(action.id, folder)];
       if (recipe.inputs.some(i => i.kind === "current-note")) return statusText(recipe, last, 0);
@@ -83,8 +84,8 @@ export function openRecipesList(host: RecipeHost): void {
       const resolved = resolveInputs(recipe, { ...deps, recipeName: action.name, output });
       return statusText(recipe, last, changedSources(last, digests(resolved.sources, folder)));
     },
-    run: action => void runRecipeById(action.id, host),
-    newRecipe: starter => editRecipe(host, starter ?? null),
+    run: action => { if (action.recipe) void runRecipeById(action.id, host); else host.runAction(action.id); },
+    newAction: starter => editAction(host, starter),
   });
 }
 
@@ -92,19 +93,19 @@ export async function runRecipeById(id: string, host: RecipeHost): Promise<void>
   const action = host.actions().find(a => a.id === id);
   if (!action?.recipe) return;
   const folder = host.state().folder;
-  if (!folder) { host.toast("Open a folder to run a recipe."); return; }
+  if (!folder) { host.toast(`Open a folder to run ${action.name}.`); return; }
   const run = async () => {
     const deps = await recipeDeps(folder, host);
     if (host.state().folder !== folder) return;
     const ui = recipeUI(document.getElementById("app") ?? document.body, host.toast);
-    // A recipe with an empty file list opens its editor so the files can be chosen.
+    // An action with an empty file list opens its editor so the files can be chosen.
     const fail = ui.fail;
-    ui.fail = text => { if (text === NEEDS_FILES) { host.toast(text); editRecipe(host, action); } else fail(text); };
+    ui.fail = text => { if (text === NEEDS_FILES) { host.toast(text); editAction(host, action); } else fail(text); };
     await runRecipe({ ...action, recipe: action.recipe! }, deps, ui);
   };
   try {
     if (!await runOnce(action.id, run)) host.toast(`${action.name} is already running.`);
-  } catch { host.toast("Could not run the recipe."); }
+  } catch { host.toast(`Could not run ${action.name}.`); }
 }
 
 export async function recipeDeps(folder: string, host: RecipeHost): Promise<RunDeps> {
@@ -137,7 +138,7 @@ export async function recipeDeps(folder: string, host: RecipeHost): Promise<RunD
     findOpen: openTab,
     read: path => invoke<string>("read_file", { path }),
     changed: (path, text, saved) => { host.linkIndex.onFileChanged(path, text, saved); host.workspaceIndex.onFileChanged(path, text); },
-    snapshot: (path, text) => manualSnapshot(path, text, "Before recipe run", true),
+    snapshot: (path, text) => manualSnapshot(path, text, "Before action run", true),
     write: async (path, contents, expected) => { await invoke("write_file_atomic", { path, contents, folder, expected }); },
     create: async args => {
       const path = await invoke<string>("create_from_template", args);
@@ -146,7 +147,7 @@ export async function recipeDeps(folder: string, host: RecipeHost): Promise<RunD
     },
     settings: host.settings, clis: host.clis, props,
     stream: (row, messages, onChunk, signal) => streamChat(row, host.settings(), messages, onChunk, { folder: null, write: false, signal }),
-    chatBlocked: () => host.settings().enabled.chat ? host.chatBusy() : "Turn on Chat in Settings ▸ AI to send a recipe to Chat.",
+    chatBlocked: () => host.settings().enabled.chat ? host.chatBusy() : "Turn on Chat in Settings ▸ AI to run an action that answers in Chat.",
     chat: async args => {
       const panel = host.chatPanel();
       return panel ? panel.runPrepared(args) : false;

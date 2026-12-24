@@ -61,7 +61,7 @@ describe("run sheet", () => {
       { path: "l.md", reason: "limit" }, { path: "g.md", reason: "generated" },
     ] }));
     const text = host.textContent!;
-    for (const reason of ["left out: superseded", "left out: excluded from AI context", "not found", "over 200 notes", "left out: written by this recipe"])
+    for (const reason of ["left out: superseded", "left out: excluded from AI context", "not found", "over 200 notes", "left out: written by this action"])
       expect(text).toContain(reason);
   });
 

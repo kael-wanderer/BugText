@@ -3,7 +3,7 @@
 export type PathContext = { now: Date; current: string | null /* relative path of the current note */ };
 
 const OUTSIDE = "The output path must be a Markdown note inside this folder.";
-const NEEDS_CURRENT = "This recipe's output path uses the current note. Add Current note to its inputs.";
+const NEEDS_CURRENT = "This action's output path uses the current note. Add Current note to its inputs.";
 
 /** ISO 8601 week number and the year that week belongs to. */
 export function isoWeek(date: Date): { year: number; week: number } {

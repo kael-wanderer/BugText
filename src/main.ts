@@ -35,6 +35,7 @@ import { restoreLayout } from "./workspaces/restore";
 import { actionsIO, loadActions, saveActions, type ActionsFile } from "./ai/actions-store";
 import { fixTarget, fixMermaidAction, stripCodeFence, DIAGRAM_CHANGED } from "./ai/fix-mermaid";
 import { actionEngine, runnableActions } from "./ai/actions";
+import { describeAction } from "./ai/describe-action";
 import { appConfigDir, homeDir, join } from "@tauri-apps/api/path";
 import { createLinksPanel } from "./links/panel";
 import { createMentionsSection } from "./links/mentions-section";
@@ -938,7 +939,7 @@ function allCommandItems(): PaletteItem[] {
     command("view.present_here", "Present from Current Slide", () => void present(true)),
     command("view.live_preview", "Toggle Live Preview", toggleLivePreview),
     command("ai.new_chat", "AI: New chat", newAIChat),
-    command("ai.recipes", "AI: Recipes…", openRecipes),
+    command("ai.recipes", "AI: Actions…", openActionsList),
     command("newFromTemplate", "New from Template…", () => templateActions.newFromTemplate()),
     command("quickNote", "Quick Note…", () => templateActions.quickNote()),
     command("open", "Open File…", () => void doOpen()),
@@ -991,9 +992,10 @@ function allCommandItems(): PaletteItem[] {
         runQuickActionById(action.id),
       ),
     ),
-    ...currentActions.actions.filter(action => action.recipe).map(action =>
-      command(`recipe:${action.id}`, `Recipe: ${action.name}`, () => withRecipes((r, host) => r.runRecipeById(action.id, host))),
-    ),
+    ...currentActions.actions.filter(action => action.recipe).map(action => ({
+      ...command(`recipe:${action.id}`, `AI: ${action.name}`, () => withRecipes((r, host) => r.runRecipeById(action.id, host))),
+      badge: "Asks first", detail: describeAction(action),
+    })),
     ...recent.files.map((path) =>
       command(`recent-file:${path}`, `Open Recent File: ${basename(path)}`, () =>
         void routePaths([path]).catch(showOpenError),
@@ -1775,7 +1777,7 @@ function taskWriter(): import("./task-inbox/write").TaskWriteDeps {
     stamp: () => (appSettings.current.tasks.stampCompletion ? localToday() : null),
   };
 }
-/** Runs a saved recipe (spec 5.1–5.4). Everything under src/recipes loads on first use. */
+/** The Actions sheet and actions that ask first (`recipe` in the file; spec 5.1–5.4). Everything under src/recipes loads on first use. */
 function recipeHost(): import("./recipes/host").RecipeHost {
   return {
     actions: () => currentActions.actions, state: getState,
@@ -1784,7 +1786,7 @@ function recipeHost(): import("./recipes/host").RecipeHost {
     views: create => (savedViews ??= create()),
     chatPanel: () => { setAIVisible(true); return aiPanel; }, chatBusy: () => aiPanel?.preparedBlocked() ?? null,
     refreshExplorer: () => refreshExpandedDirs().then(refreshFileList),
-    files: () => fileList, openActions: () => settingsScreen.open("ai", "actions"),
+    files: () => fileList, openActions: () => settingsScreen.open("ai", "actions"), runAction: runQuickActionById,
   };
 }
 /** File ▸ Import (spec 5.5). Everything under src/import loads on first use. */
@@ -1795,9 +1797,9 @@ function startImport(kind: "web" | "word" | "csv"): void {
     sheetHost: () => document.getElementById("app")!,
   }), () => showToast("Could not load import."));
 }
-function openRecipes(): void { withRecipes((recipes, host) => recipes.openRecipesList(host)); }
+function openActionsList(): void { withRecipes((recipes, host) => recipes.openActionsList(host)); }
 function withRecipes(run: (recipes: typeof import("./recipes/host"), host: import("./recipes/host").RecipeHost) => unknown): void {
-  void import("./recipes/host").then(recipes => run(recipes, recipeHost()), () => showToast("Could not load recipes."));
+  void import("./recipes/host").then(recipes => run(recipes, recipeHost()), () => showToast("Could not load actions."));
 }
 function withOrganize(run: (actions: OrganizeActions) => void): void {
   if (organizeActions) { run(organizeActions); return; }
@@ -4566,7 +4568,7 @@ const appKeyActions: Record<string, () => void> = {
   "history.show": showActiveHistory,
   "history.snapshot": snapshotActiveDocument,
   "ai.new_chat": newAIChat,
-  "ai.recipes": () => openRecipes(),
+  "ai.recipes": () => openActionsList(),
   "ai.quick.proofread": () => runQuickActionById("ai.quick.proofread"),
   "ai.quick.rewrite": () => runQuickActionById("ai.quick.rewrite"),
   "ai.quick.summarize": () => runQuickActionById("ai.quick.summarize"),

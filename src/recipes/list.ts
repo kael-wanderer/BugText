@@ -1,30 +1,10 @@
-/** The Recipes sheet: each recipe with what it does, its status and Run (spec 5.4). */
-import type { Recipe, RecipeInput, SavedAction } from "../ai/actions-store";
-import { action, node, organizeSheet } from "../notes/sheet";
+/** The Actions sheet: every saved action with what it does and Run; those that ask first show their status (spec 5.4). */
+import type { Recipe, SavedAction } from "../ai/actions-store";
+import { describeAction } from "../ai/describe-action";
+import { action as button, node, organizeSheet } from "../notes/sheet";
 import type { RunRecord } from "./runs";
-import { STARTER_RECIPES, type StarterRecipe } from "./starters";
-
-function inputLabel(input: RecipeInput): string {
-  switch (input.kind) {
-    case "current-note": return "Current note";
-    case "files": return "Selected files";
-    case "glob": return `Notes matching ${input.folder ? `${input.folder.replace(/\/$/, "")}/` : ""}${input.glob}`;
-    case "view": return "Saved view";
-    case "changed": return `Changed in ${input.days} days`;
-    case "completed-tasks": return `Completed tasks in ${input.days} days`;
-  }
-}
-
-/** "Changed in 7 days + completed tasks → Reviews/{{year}}-W{{week}}.md" */
-export function describeRecipe(recipe: Recipe): string {
-  const inputs = recipe.inputs.map((input, i) => {
-    // Completed tasks over the same days as a "changed" input before it need no second range.
-    const label = input.kind === "completed-tasks" && recipe.inputs.some(o => o.kind === "changed" && o.days === input.days) ? "Completed tasks" : inputLabel(input);
-    return i === 0 ? label : label[0].toLowerCase() + label.slice(1);
-  }).join(" + ");
-  const output = recipe.output.kind === "chat" ? "Chat" : recipe.output.kind === "properties" ? "properties as a diff" : recipe.output.path;
-  return `${inputs} → ${output}`;
-}
+import { starterMenu } from "./starter-menu";
+import type { StarterAction } from "./starters";
 
 export function statusText(recipe: Recipe, last: RunRecord | undefined, changed: number): string {
   if (!last) return "Never run";
@@ -36,29 +16,33 @@ export function statusText(recipe: Recipe, last: RunRecord | undefined, changed:
   return `${changed} ${changed === 1 ? "source" : "sources"} changed since last run`;
 }
 
-export function openRecipes(host: HTMLElement, deps: {
-  recipes: () => (SavedAction & { recipe: Recipe })[];
+export function openActionsSheet(host: HTMLElement, deps: {
+  actions: () => SavedAction[];
   status: (a: SavedAction) => Promise<string>;
   run: (a: SavedAction) => void;
-  newRecipe: (starter?: StarterRecipe) => void;
+  newAction: (starter?: StarterAction) => void;
 }): void {
-  const sheet = organizeSheet(host, "Recipes");
+  const sheet = organizeSheet(host, "Actions");
   sheet.body.classList.add("recipe-sheet");
   const list = node("ul"); list.className = "recipe-list";
-  const recipes = deps.recipes();
-  for (const recipe of recipes) {
+  const actions = deps.actions();
+  for (const saved of actions) {
     const li = node("li");
     const text = node("div");
-    const status = node("span"); status.className = "recipe-status";
-    text.append(node("strong", recipe.name), node("div", describeRecipe(recipe.recipe)), status);
-    li.append(text, action("Run", () => { sheet.close(); deps.run(recipe); }));
+    const title = node("div"); title.append(node("strong", saved.name));
+    text.append(title, node("div", describeAction(saved)));
+    if (saved.recipe) {
+      const asks = node("span", "Asks first"); asks.className = "st-ask"; title.append(asks);
+      const status = node("span"); status.className = "recipe-status"; text.append(status);
+      void deps.status(saved).then(value => { status.textContent = value; }, () => {});
+    }
+    li.append(text, button("Run", () => { sheet.close(); deps.run(saved); }));
     list.append(li);
-    void deps.status(recipe).then(value => { status.textContent = value; }, () => {});
   }
-  if (recipes.length) sheet.body.append(list);
-  else sheet.body.append(node("p", "No recipes yet."));
-  for (const starter of STARTER_RECIPES) sheet.body.append(action(`＋ ${starter.name}`, () => { sheet.close(); deps.newRecipe(starter); }));
-  const create = action("New Recipe…", () => { sheet.close(); deps.newRecipe(); });
-  const row = node("div"); row.className = "organize-actions"; row.append(create); sheet.body.append(row);
+  if (actions.length) sheet.body.append(list);
+  else sheet.body.append(node("p", "No actions yet. Save a prompt you use often."));
+  const create = button("New action…", () => { sheet.close(); deps.newAction(); });
+  const row = node("div"); row.className = "organize-actions";
+  row.append(starterMenu(starter => { sheet.close(); deps.newAction(starter); }), create); sheet.body.append(row);
   (list.querySelector("button") ?? create).focus();
 }

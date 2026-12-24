@@ -10,6 +10,9 @@ export type PaletteItem = {
   openAt?: (line: number) => void;
   /** Commands only: the current key binding, shown at the end of the row. */
   hint?: string;
+  /** Commands only: a short mark and a description after the label. */
+  badge?: string;
+  detail?: string;
 };
 
 /** One content match from the quick text lookup. */
@@ -335,7 +338,10 @@ export function createPalette(
       else if (row.kind === "text") textRow(node, row.text!);
       else if (row.kind === "find") label.textContent = `Find in Folder “${query()}”`;
       else {
+        const { badge, detail } = row.item!;
         label.textContent = row.item!.label;
+        if (badge) node.append(Object.assign(document.createElement("span"), { className: "palette-badge", textContent: badge }));
+        if (detail) node.append(Object.assign(document.createElement("span"), { className: "palette-about", textContent: detail }));
         if (row.item!.hint) {
           const hint = document.createElement("kbd");
           hint.className = "palette-shortcut";

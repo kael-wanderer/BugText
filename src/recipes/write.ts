@@ -10,13 +10,13 @@ export type OutputDeps = {
   findOpen: (path: string) => { text: string; apply: (changes: TextChange[]) => boolean } | null; // false: the tab refused
   read: (path: string) => Promise<string>; // rejects when the note is missing
   changed: (path: string, text: string, saved: boolean) => void; // link and workspace indexes
-  snapshot: (path: string, text: string) => Promise<unknown>; // label "Before recipe run"
+  snapshot: (path: string, text: string) => Promise<unknown>; // label "Before action run"
   write: (path: string, contents: string, expected: string) => Promise<void>;
   create: (args: { folder: string; relativeDir: string; stem: string; contents: string }) => Promise<string>;
 };
 export type Current = { kind: "new" } | { kind: "open"; text: string } | { kind: "closed"; text: string };
 
-const CHANGED = "The output note changed. Run the recipe again.";
+const CHANGED = "The output note changed. Run the action again.";
 
 /** The output note as it is now: the open tab's text, else the disk; a note that cannot be read is new. */
 export async function currentOutput(path: string, deps: OutputDeps): Promise<Current> {
@@ -28,7 +28,7 @@ export async function currentOutput(path: string, deps: OutputDeps): Promise<Cur
 
 /** Writes `next` when the note is still as `base` saw it; otherwise throws and writes nothing. */
 export async function writeOutput(path: string, next: string, base: Current, deps: OutputDeps): Promise<{ path: string }> {
-  if (deps.folderNow() !== deps.folder) throw new Error("The folder changed. Run the recipe again.");
+  if (deps.folderNow() !== deps.folder) throw new Error("The folder changed. Run the action again.");
   const tab = deps.findOpen(path);
   if (base.kind === "open") {
     if (!tab || tab.text !== base.text) throw new Error(CHANGED);

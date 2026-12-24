@@ -205,13 +205,16 @@ review snapshot on each change (key documents, `type: decision` notes, `#questio
 `#blocker` tasks, next actions, changes since review), `view.ts` renders text-only rows,
 and Copy as Markdown links relative to the folder.
 
+Saved actions are one list in the app (`docs/specs/one-actions-list.html`) with two ways to
+run: at once on the selection or note (`quick-actions.ts`), or asking first. "Recipe" is only
+the name in code and in the file for the second kind.
 Recipes (`src/recipes/`, all lazy; spec 5.1–5.4): a recipe is a saved action in
 `ai-actions.json` (now version 2; version 1 files parse and are written back as 2) with a
 `recipe` field: one to six inputs, an output (`note` with a path pattern, `chat`, or
 `properties`) and an optional template. `validRecipe` (`ai/actions-store.ts`) refuses at
 Save what would fail after the AI was paid for. Recipes are not quick actions
-(`runnableActions` leaves them out); they run from AI: Recipes… (`list.ts`) and the
-`Recipe: <name>` palette entries. `main.ts` only passes a `RecipeHost` to `host.ts`, which
+(`runnableActions` leaves them out); they run from AI: Actions… (`list.ts`, which
+lists every saved action) and their `AI: <name>` palette entries, marked Asks first. `main.ts` only passes a `RecipeHost` to `host.ts`, which
 refreshes the link index first (scan stamps give `modifiedMs`) and builds the run's deps.
 `run.ts` resolves the output path (`path.ts`: placeholders in one pass, ISO week-year with
 `{{week}}`, inside-the-folder and `.md` checks), the inputs (`inputs.ts`: current note,
@@ -226,15 +229,17 @@ aborts), turns the reply into note text (`output.ts`: `generated_by`, `generated
 text, so a source cannot make preview fetch a URL carrying other sources' text; or the
 reply's YAML as the note's whole front matter), and shows a diff when the
 note exists. `write.ts` writes by the app's routes: open tab through its editor (one undo
-step), closed note after a "Before recipe run" snapshot with `write_file_atomic` and the
+step), closed note after a "Before action run" snapshot with `write_file_atomic` and the
 expected text, new note through `create_from_template`; it refuses when the folder or the
 note changed after the diff. Chat output goes through `AIPanel.runPrepared` (the
 `runAction` answer path with prepared messages; the conversation keeps a one-line summary,
 not the sources). Run digests (`runs.ts`, `hashText` per source) live in
 `<app config dir>/recipe-runs.json` (`recipe_runs_read` / `recipe_runs_write`, 2 MB cap; the oldest records go first)
-and give "N sources changed since last run". The editor is `settings-screen/recipe-form.ts`;
-the Actions page saves the full list by id, so the My actions and Recipes sections are
-only filtered views.
+and give "N sources changed since last run". The editor is
+`settings-screen/action-draft.ts` (what Reads and Result mean, and what is saved: a `recipe`
+only when the action asks first) with `action-inputs.ts` for the input rows. A recipe that
+sends only the current note to Chat opens as "Chosen notes", so saving it cannot make it stop
+asking.
 
 Import (`src/import/`, all lazy, plus `src-tauri/src/import_web.rs` and
 `import_files.rs`; spec 5.5): File ▸ Import ▸ Web Page…, Word Document…, CSV… run

@@ -30,7 +30,7 @@ What each area of the guide covers:
 - **Notes and folders**: windows and workspaces, search, links, properties and tasks, importing, history and Git.
 - **Read and review**: saving excerpts while reading, and reviewing notes that changed behind your back.
 - **PDFs**: reading, highlighting, editing and reorganising PDFs.
-- **AI**: setting up engines, chatting with your notes, one-step actions, recipes, and connecting agents.
+- **AI**: setting up engines, chatting with your notes, one-step actions, your own actions, and connecting agents.
 
 > [!TIP]
 > If you only try one thing, open a folder of notes and press <kbd>⌘</kbd> <kbd>K</kbd>. Typing part of any file name or command finds it.

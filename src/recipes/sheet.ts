@@ -10,7 +10,7 @@ const REASONS: Record<LeftOut["reason"], string> = {
   excluded: "left out: excluded from AI context",
   missing: "not found",
   limit: "over 200 notes",
-  generated: "left out: written by this recipe",
+  generated: "left out: written by this action",
 };
 const count = (n: number) => n.toLocaleString("en-US");
 const basename = (path: string) => path.split("/").pop() ?? path;
@@ -67,7 +67,7 @@ export function recipeUI(host: HTMLElement, notify?: (text: string) => void): Ru
     },
 
     progress(text, cancel) {
-      const sheet = open("Running recipe", cancel);
+      const sheet = open("Running action", cancel);
       sheet.body.append(node("p", text));
       const stop = action("Stop", () => sheet.close());
       sheet.body.append(buttons(stop));
@@ -99,13 +99,13 @@ export function recipeUI(host: HTMLElement, notify?: (text: string) => void): Ru
 
     done(text) {
       if (notify) { current?.detach(); notify(text); return; }
-      const sheet = open("Recipe finished", () => {});
+      const sheet = open("Action finished", () => {});
       sheet.body.append(node("p", text));
       const ok = action("OK", () => sheet.close()); sheet.body.append(buttons(ok)); ok.focus();
     },
 
     fail(text) {
-      const sheet = open("Recipe not run", () => {});
+      const sheet = open("Action not run", () => {});
       const message = node("p", text); message.setAttribute("role", "alert");
       sheet.body.append(message);
       const ok = action("OK", () => sheet.close()); sheet.body.append(buttons(ok)); ok.focus();
