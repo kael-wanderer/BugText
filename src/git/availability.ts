@@ -1,7 +1,7 @@
 import type { GitRepoInfo } from "./model";
 
 // Whether Source Control is offered for the open folder. One value, changed in
-// main.ts by setGitAvailability only.
+// source-control.ts by setAvailability only.
 export type GitAvailability =
   | { kind: "off" } // no folder, or Source Control turned off in Settings
   | { kind: "checking"; folder: string }

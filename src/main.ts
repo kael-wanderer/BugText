@@ -8,13 +8,8 @@ import { suggestSpelling, ignoreSpelling, learnSpelling } from "./spell/api";
 import { spellMenuItems, replaceMisspelling } from "./spell/menu";
 import { spellCache } from "./spell/cache";
 import "./git/git.css";
-import { gitRepo, gitStatus, gitDiff, gitAction, gitCancel } from "./git/api";
-import { createGitPanel, type GitPanelControl } from "./git/panel";
-import { gitRoots, runGitAction } from "./git/flow";
-import { gitPaletteItems } from "./git/palette";
-import type { GitRepoInfo } from "./git/model";
+import { createSourceControl } from "./git/source-control";
 import { createFileListLoader } from "./file-list";
-import { gitCheckFailed, gitCheckFinished, gitCheckStarted, type GitAvailability } from "./git/availability";
 import type { GuardDeps } from "./ai/agent-run-guard";
 import { createFocusMode } from "./focus/controller";
 import { isFocusEligible, escapeExitsFocus, focusExitScroll } from "./focus/rules";
@@ -833,7 +828,7 @@ async function reloadSettingsFromDisk(file: SettingsFile): Promise<void> {
       const gitVisibilityChanged = next.git.showSourceControl !== currentSettings.git.showSourceControl;
       currentSettings = inheritSimpleRestore(raw.contents, next);
       void invoke("window_open_preference", { active: next.fileOpenTarget === "active" }).catch(() => {});
-      if (gitVisibilityChanged) void refreshGitAvailability();
+      if (gitVisibilityChanged) void sourceControl.refreshAvailability();
       if (hoverChanged) { hoverCard.setEnabled(currentSettings.links.hoverPreview); refreshPreviewLinks(); renderAll(); }
       refreshFirstRunHint();
       applySettings(currentSettings);
@@ -949,7 +944,7 @@ function saveSettingsFromPanel(settings: Settings): void {
   const gitVisibilityChanged = settings.git.showSourceControl !== currentSettings.git.showSourceControl;
   currentSettings = settings;
   void invoke("window_open_preference", { active: settings.fileOpenTarget === "active" }).catch(() => {});
-  if (gitVisibilityChanged) void refreshGitAvailability();
+  if (gitVisibilityChanged) void sourceControl.refreshAvailability();
   if (hoverChanged) { hoverCard.setEnabled(currentSettings.links.hoverPreview); refreshPreviewLinks(); renderAll(); }
   applySettings(currentSettings);
   syncReviewTracking();
@@ -993,7 +988,7 @@ function allCommandItems(): PaletteItem[] {
 
   const recent = loadRecent();
   return [
-    ...gitPaletteItems(gitAvailable, openGitControl),
+    ...sourceControl.paletteItems(),
     command("show_table_view", "Show Table View", () => { void showTableView(); }),
     command("view.project_overview", "Project Overview", () => showOverview()),
     command("new", "New File", newDoc),
@@ -2481,7 +2476,7 @@ function openPdf(windowId: string, path: string): void {
 }
 
 function afterDiskWrite(path: string): void {
-  if (getState().folder && path.startsWith(getState().folder!.replace(/[\\/]$/, "") + "/")) void gitPanel.refresh();
+  sourceControl.fileWritten(path);
   void invoke<string>("read_file", { path }).then((text) => {
     workspaceIndex.onFileChanged(path, text);
     linkIndex.onFileChanged(path, text);
@@ -2531,7 +2526,7 @@ function newDoc(): void {
 }
 
 async function finishBoundSave(binding: SaveBinding, target: string): Promise<void> {
-  if (getState().folder && target.startsWith(getState().folder!.replace(/[\\/]$/, "") + "/")) void gitPanel.refresh();
+  sourceControl.fileWritten(target);
   const windowState = getState().windows.find((item) => item.tabs.some((tab) => tab.id === binding.tabId));
   const tab = windowState?.tabs.find((item) => item.id === binding.tabId);
   const view = windowState && views.get(windowState.id);
@@ -2628,7 +2623,7 @@ async function doSave(saveAs = false): Promise<boolean> {
       const previous = currentSettings;
       currentSettings = inheritSimpleRestore(text, tryParseSettings(text) ?? previous);
       void invoke("window_open_preference", { active: currentSettings.fileOpenTarget === "active" }).catch(() => {});
-      if (currentSettings.git.showSourceControl !== previous.git.showSourceControl) void refreshGitAvailability();
+      if (currentSettings.git.showSourceControl !== previous.git.showSourceControl) void sourceControl.refreshAvailability();
       if (currentSettings.links.hoverPreview !== previous.links.hoverPreview) { hoverCard.setEnabled(currentSettings.links.hoverPreview); refreshPreviewLinks(); renderAll(); }
       applySettings(currentSettings);
       syncReviewTracking();
@@ -3886,74 +3881,23 @@ const searchPanel = createSearchPanel(document.getElementById("search-panel")!, 
   },
 });
 
-// Derived from gitAvailability by setGitAvailability; read-only elsewhere.
-let gitAvailability: GitAvailability = { kind: "off" };
-let gitAvailable = false;
-let gitInfo: GitRepoInfo | null = null;
-let gitAvailabilityGeneration = 0;
 const gitButton = document.getElementById("ab-git")!;
 const gitHost = document.getElementById("git-panel")!;
-const gitPanel = createGitPanel(gitHost, {
-  repo: gitRepo,
-  status: async folder => {
-    const status = await gitStatus(folder);
-    if (folder === getState().folder) gitButton.classList.toggle("has-changes", status.total > 0);
-    return status;
-  },
-  diff: gitDiff,
-  action: async req => {
-    return runGitAction(req, gitRoots(req.folder, gitInfo), {
-      ...gitGuard,
-      invoke: gitAction,
-      save: async path => {
-        const found = findTabByPath(getState().windows, path);
-        if (!found) return false;
-        const oldWindow = getState().activeWindowId;
-        const oldTab = getState().windows.find(w => w.id === oldWindow)?.activeTabId;
-        activateTab(found.windowId, found.tab.id, false);
-        try { return await doSave(); }
-        finally { if (oldTab && getState().windows.some(w => w.id === oldWindow && w.tabs.some(t => t.id === oldTab))) activateTab(oldWindow, oldTab, false); }
-      },
-      confirmSave: count => gitPanel.confirmSave(count),
-      refresh: async () => {},
-    });
-  },
-  cancel: gitCancel,
-  openFile: (folder, path) => { void doOpenPath(`${folder.replace(/[\\/]$/, "")}/${path}`); },
+const sourceControl = createSourceControl({
+  button: gitButton,
+  host: gitHost,
+  guard: gitGuard,
+  enabled: () => currentSettings.git.showSourceControl,
+  isActive: () => sidebarPanel === "git",
+  setActive: setGitActive,
+  closeSettings: () => settingsScreen.close(),
+  activateTab: (windowId, tabId) => activateTab(windowId, tabId, false),
+  save: () => doSave(),
+  openPath: doOpenPath,
 });
-function toggleGit(): void {
-  if (settingsScreen.isOpen()) settingsScreen.close();
-  setGitActive(!document.body.classList.contains("git-active"));
-}
-function setGitAvailability(next: GitAvailability): void {
-  gitAvailability = next;
-  gitAvailable = next.kind === "repo";
-  gitInfo = next.kind === "repo" ? next.info : null;
-  gitButton.hidden = !gitAvailable;
-  // The panel never stays open without its button.
-  if (!gitAvailable) setGitActive(false);
-}
-async function refreshGitAvailability(): Promise<void> {
-  const folder = getState().folder, generation = ++gitAvailabilityGeneration;
-  if (!folder || !currentSettings.git.showSourceControl) { setGitAvailability({ kind: "off" }); return; }
-  setGitAvailability(gitCheckStarted(gitAvailability, folder));
-  const current = (): boolean => generation === gitAvailabilityGeneration && folder === getState().folder;
-  try {
-    const info = await gitRepo(folder);
-    if (!current()) return;
-    setGitAvailability(gitCheckFinished(folder, info));
-    if (gitAvailable) { gitPanel.setFolder(folder); void gitPanel.refresh(); }
-  } catch {
-    if (current()) setGitAvailability(gitCheckFailed(gitAvailability, folder));
-  }
-}
 function setGitActive(on: boolean): void {
   if (on) setSidebarPanel("git");
   else if (sidebarPanel === "git") setSidebarPanel("none");
-}
-function openGitControl(control: GitPanelControl): void {
-  if (!gitAvailable) return;
-  settingsScreen.close(); setGitActive(true); gitPanel.focus(control);
 }
 function setSearchActive(on: boolean): void {
   if (on) setSidebarPanel("search");
@@ -3994,7 +3938,7 @@ type SidebarPanel = "none" | "git" | "search" | "review";
 let sidebarPanel: SidebarPanel = "none";
 function setSidebarPanel(next: SidebarPanel): void {
   // Source Control opens only for a repository with the setting on.
-  if (next === "git" && !(gitAvailable && currentSettings.git.showSourceControl)) next = sidebarPanel === "git" ? "none" : sidebarPanel;
+  if (next === "git" && !sourceControl.offered()) next = sidebarPanel === "git" ? "none" : sidebarPanel;
   const previous = sidebarPanel;
   sidebarPanel = next;
   const show = (panel: Exclude<SidebarPanel, "none">, button: HTMLElement, host?: HTMLElement): void => {
@@ -4008,7 +3952,7 @@ function setSidebarPanel(next: SidebarPanel): void {
   show("review", document.getElementById("ab-review")!, reviewHost);
   if (previous === "search" && next !== "search") searchPanel.cancel();
   if (next !== "none") showExplorerColumn();
-  if (next === "git") void gitPanel.refresh();
+  if (next === "git") sourceControl.refreshPanel();
   if (next === "search") { searchPanel.focus(); searchPanel.refresh(); }
   if (next === "review") {
     void loadReviewPanel().then(panel => {
@@ -4084,7 +4028,7 @@ initActivityBar(
     setAIVisible(true);
   },
   documentExport.openMenu,
-  toggleGit,
+  sourceControl.toggle,
   toggleReview,
   () => {
     // Leaving settings through a panel button shows that panel, never hides it.
@@ -4094,7 +4038,7 @@ initActivityBar(
   },
 );
 
-void refreshGitAvailability();
+void sourceControl.refreshAvailability();
 
 function applySidebarView(): void {
   const outline = ui.sidebarView === "outline";
@@ -4473,7 +4417,7 @@ subscribe(() => {
   if (s.folder !== indexedFolder) {
     if (!indexedFolder && s.folder) markOnboarded();
     indexedFolder = s.folder;
-    gitPanel.setFolder(null); void refreshGitAvailability();
+    sourceControl.folderChanged();
     largeFolder = false;
     setExplorerNotice(null);
     bookmarkActions.refresh();
@@ -4506,9 +4450,7 @@ subscribe(() => {
 
 const refreshOnFocus = createFocusDeduper(() => {
   nativeFocused = true;
-  if (gitAvailable) void gitPanel.refresh();
-  // A failed repository check is retried when the window comes back.
-  else if (gitAvailability.kind === "error") void refreshGitAvailability();
+  sourceControl.windowFocused();
   if (windowKind === "workspace") void refreshRunner.request("full", "focus");
   void checkActiveForExternalChange(getState().activeWindowId);
 });
@@ -4638,7 +4580,7 @@ listenScoped<string>("menu", (event) => {
       showExplorerColumn(); applySidebarView(); outlineView.selectTab("links"); updateOutline(true);
       return;
     case "view.source_control":
-      toggleGit(); return;
+      sourceControl.toggle(); return;
     case "review.show":
       settingsScreen.close(); setReviewActive(true); return;
     case "view.project_overview": return showOverview();
@@ -4741,7 +4683,7 @@ const appKeyActions: Record<string, () => void> = {
   "go.back": () => travelHistory("back"),
   "go.forward": () => travelHistory("forward"),
   "palette.open": () => palette.open(),
-  "view.source_control": () => toggleGit(),
+  "view.source_control": () => sourceControl.toggle(),
   "search.find_in_files": () => toggleSearch(),
   "search.replace_in_folder": () => { setSearchActive(true); searchPanel.focusReplace(); },
   "file.daily_note": () => void openDailyNote(),
@@ -5109,7 +5051,7 @@ async function boot(): Promise<void> {
   if (presentsRecovery || plan.reload) await presentRecovery(plan.reload !== null);
   if (windowKind === "workspace") {
     await refreshPinnedMenu();
-    await refreshGitAvailability();
+    await sourceControl.refreshAvailability();
     await loadAIState();
   } else {
     // Simple windows skip project work, but Settings → AI and selection actions
