@@ -5,10 +5,13 @@ import { validDate } from "../lifecycle/model";
 export type DueGroup = "overdue" | "today" | "week" | "later" | "none";
 export const DUE_LABELS: Record<DueGroup, string> = { overdue: "Overdue", today: "Today", week: "This week", later: "Later", none: "No date" };
 
+export const DUE_MARK = /(?:(?<![\w-])due:|📅\s*)(\d{4}-\d{2}-\d{2})/gu;
+export const validDue = (match: RegExpMatchArray): string | null => validDate(match[1]);
+
 /** First real date written as due:… or 📅 …; null when there is none. */
 export function taskDue(text: string): string | null {
-  for (const match of text.matchAll(/(?:(?<![\w-])due:|📅\s*)(\d{4}-\d{2}-\d{2})/gu)) {
-    const date = validDate(match[1]);
+  for (const match of text.matchAll(DUE_MARK)) {
+    const date = validDue(match);
     if (date) return date;
   }
   return null;

@@ -59,7 +59,7 @@ describe("ai-actions.json version 2", () => {
 
   it("saveActions writes version 2", async () => {
     const write = vi.fn();
-    await saveActions({ read: async () => null, write, broadcast: () => {} }, { version: 2, actions: [] } as ActionsFile);
+    await saveActions({ read: async () => null, write, broadcast: () => {} }, { version: 2, actions: [] } as ActionsFile, { version: 2, actions: [] });
     expect(JSON.parse(write.mock.calls[0][0]).version).toBe(2);
   });
 

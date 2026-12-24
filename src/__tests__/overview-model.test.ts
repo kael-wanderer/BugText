@@ -57,6 +57,11 @@ describe("buildOverview", () => {
     const many = buildOverview(input({ notes: [parseNote("/r/p/m.md", Array.from({ length: 14 }, (_, i) => `- [ ] t${i}`).join("\n"))] }));
     expect(many.next).toHaveLength(10);
   });
+  it("counts from every open task, not from the ten shown", () => {
+    const lines = Array.from({ length: 14 }, (_, i) => `- [ ] t${i} due:2026-11-0${i % 9 + 1}`).join("\n");
+    const many = buildOverview(input({ notes: [parseNote("/r/p/m.md", `${lines}\n- [ ] stuck #blocker due:2026-11-01\n- [ ] today due:2026-11-12\n- [x] old due:2026-11-01`)], review: [item("p/a.md", "changed"), item("p/b.md", "later")] }));
+    expect(many.counts).toEqual({ blockers: 1, overdue: 15, review: 1, open: 16 });
+  });
   it("limits changes since review to the folder", () => {
     expect(o.changed.map(i => i.path)).toEqual(["p/plan.md", "p/new.md"]);
   });

@@ -3,6 +3,8 @@
 import "./overview.css";
 import { counts } from "../review/format";
 import { shortDate } from "../lifecycle/model";
+import { dueGroup } from "../task-inbox/dates";
+import { taskLabel } from "../task-inbox/label";
 import { overviewMarkdown, type OverviewTask, type ProjectOverview } from "./model";
 
 export type OverviewDeps = {
@@ -10,6 +12,8 @@ export type OverviewDeps = {
   toggle: (task: OverviewTask) => Promise<void>;
   copy: (markdown: string) => Promise<void>;
   openReview: () => void;
+  /** Reads the folder again, after a task changed under the list. */
+  refresh: () => Promise<void>;
   today: string;
 };
 
@@ -41,31 +45,48 @@ export function renderOverview(host: HTMLElement, overview: ProjectOverview, dep
   header.append(el("h1", overview.folder.split("/").pop() ?? overview.folder), copy);
   host.append(header, error);
 
-  const section = (title: string, count: number, rows: HTMLElement[]): HTMLElement => {
+  const showError = (text: string): void => {
+    const retry = el("button", "Refresh");
+    retry.type = "button";
+    retry.addEventListener("click", () => { error.replaceChildren(); void deps.refresh().catch(() => showError("Could not read the folder.")); });
+    error.replaceChildren(el("span", text), retry);
+  };
+  const section = (title: string, count: number | string, rows: HTMLElement[]): HTMLElement => {
     const box = el("section", undefined, "overview-section");
     const heading = el("h2", `${title} `);
+    heading.tabIndex = -1;
     heading.append(el("span", String(count), "overview-count"));
     box.append(heading, ...(rows.length ? rows : [el("p", "None.", "overview-empty")]));
     return box;
   };
+  const dueText = (due: string | null): string => {
+    if (!due) return "";
+    const group = dueGroup(due, deps.today), date = shortDate(due, deps.today);
+    return group === "overdue" ? `Overdue · ${date}` : group === "today" ? `Today · ${date}` : date;
+  };
   const taskRow = (task: OverviewTask): HTMLElement => {
+    const label = taskLabel(task.text);
     const row = el("div", undefined, "overview-row overview-task");
     const check = el("input");
     check.type = "checkbox";
     check.checked = task.checked;
-    check.setAttribute("aria-label", `Tick ${task.text}`);
+    check.setAttribute("aria-label", `Tick ${label}`);
     check.addEventListener("click", (event) => {
       event.preventDefault();
       if (busy) return;
-      busy = true; error.textContent = "";
+      busy = true; error.replaceChildren();
       boxes.forEach((b) => { b.disabled = true; });
       deps.toggle(task)
-        .catch((e: unknown) => { error.textContent = e instanceof Error ? e.message : "Could not change this task."; })
+        .catch((e: unknown) => { showError(e instanceof Error ? e.message : "Could not change this task."); })
         .finally(() => { busy = false; boxes.forEach((b) => { b.disabled = false; }); });
     });
     boxes.push(check);
     const where = relative(task.path) + (task.heading ? ` › ${task.heading}` : "");
-    row.append(check, link(task.text, task.path, task.line), el("small", where), el("span", task.due ? shortDate(task.due, deps.today) : "", "overview-date"));
+    const open = link(label, task.path, task.line);
+    if (label !== task.text) open.title = task.text;
+    const due = el("span", dueText(task.due), "overview-date");
+    if (task.due && task.due < deps.today) due.classList.add("is-overdue");
+    row.append(check, open, el("small", where), due);
     return row;
   };
 
@@ -91,11 +112,31 @@ export function renderOverview(host: HTMLElement, overview: ProjectOverview, dep
   const changed = section("Changed since review", overview.changed.length, changedRows);
   changed.append(review);
 
+  const questions = section("Open questions and blockers", overview.questions.length, overview.questions.map(taskRow));
+  const shown = overview.next.length, total = overview.counts.open;
+  const next = section("Next actions", shown < total ? `${shown} of ${total}` : shown, overview.next.map(taskRow));
+  const summary = el("nav", undefined, "overview-summary");
+  summary.setAttribute("aria-label", "Needs attention");
+  const { blockers, overdue, review: awaiting } = overview.counts;
+  for (const [count, label, target] of [
+    [blockers, blockers === 1 ? "blocker" : "blockers", questions], [overdue, "overdue", next], [awaiting, "awaiting review", changed],
+  ] as const) {
+    if (!count) continue;
+    const jump = el("button", `${count} ${label}`);
+    jump.type = "button";
+    jump.addEventListener("click", () => {
+      const heading = target.querySelector<HTMLElement>("h2")!;
+      heading.scrollIntoView({ block: "start" }); heading.focus({ preventScroll: true });
+    });
+    summary.append(jump);
+  }
+  if (summary.childElementCount) header.after(summary);
+
   host.append(
     section("Key documents", overview.keyDocs.length, keyRows),
     section("Decisions", overview.decisions.length, decisionRows),
-    section("Open questions and blockers", overview.questions.length, overview.questions.map(taskRow)),
-    section("Next actions", overview.next.length, overview.next.map(taskRow)),
+    questions,
+    next,
     changed,
   );
 }

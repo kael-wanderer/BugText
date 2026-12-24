@@ -31,9 +31,10 @@ function text(label: string, value: string, change: (value: string) => void, are
 
 /**
  * Draws the rows of an action that asks first: its inputs (when it reads chosen notes), the output
- * path and the template. `changed` runs after every edit so the caller can enable Save.
+ * path and the template. `changed` runs after every edit so the caller can enable Save; `redraw`
+ * draws the page that replaced this form.
  */
-export function inputRows(form: HTMLElement, draft: ActionDraft, deps: ActionEditorDeps | undefined, changed: () => void): void {
+export function inputRows(form: HTMLElement, draft: ActionDraft, deps: ActionEditorDeps | undefined, changed: () => void, redraw: () => void = () => {}): void {
   const box = document.createElement("div"); box.className = "st-action-inputs";
   form.append(box);
   const folder = deps?.folder() ?? null;
@@ -63,7 +64,8 @@ export function inputRows(form: HTMLElement, draft: ActionDraft, deps: ActionEdi
         void deps.pickNote(notes).then(picked => {
           if (!picked || !notes.includes(picked)) return;
           if (!input.paths.includes(picked) && input.paths.length < 50) input.paths.push(picked);
-          paint();
+          // The page may have been drawn again while the picker was open.
+          if (box.isConnected) paint(); else redraw();
         });
       });
       add.disabled = !folder || !deps;

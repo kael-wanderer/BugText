@@ -18,11 +18,13 @@ export function propertySummary(props: Record<string, unknown>): string {
   const count = Object.keys(props).length;
   return parts.join(" · ") || `${count} propert${count === 1 ? "y" : "ies"}`;
 }
-export function createPropertiesCard(host: HTMLElement, show: () => string | null, onShowSource: () => void, apply?: Apply, identity: () => string | null = () => null) {
+/** The front matter in the editor below the card. */
+export type SourceFold = { folded(): boolean; set(folded: boolean): void };
+
+export function createPropertiesCard(host: HTMLElement, show: () => string | null, fold: SourceFold, apply?: Apply, identity: () => string | null = () => null) {
   let expanded = false;
   const isExpanded = () => identity() ? expandedTabs.has(identity()!) : expanded;
   const setExpanded = (value: boolean) => { expanded = value; const id = identity(); if (id) { if (value) expandedTabs.add(id); else expandedTabs.delete(id); } };
-  let sourceShown = false;
   let addingProperties = false;
   function render(): void {
     const mod = propertiesModule();
@@ -34,22 +36,27 @@ export function createPropertiesCard(host: HTMLElement, show: () => string | nul
     host.replaceChildren();
     const source = show();
     const result = source === null ? null : readProperties(source);
+    // An error, or a header that lost its closing line, is never left out of sight.
+    if (source !== null && !result?.ok && fold.folded()) fold.set(false);
     host.hidden = source === null || (!result && !apply);
     if (host.hidden || source === null) return;
     if (!result && !addingProperties) {
       const add = document.createElement("button"); add.type = "button"; add.textContent = "+ add properties";
       add.addEventListener("click", () => { addingProperties = true; setExpanded(true); render(); }); host.append(add); return;
     }
-    if (sourceShown) {
-      const toggle = document.createElement("button"); toggle.type = "button"; toggle.textContent = "Show properties";
-      toggle.addEventListener("click", () => { sourceShown = false; render(); }); host.append(toggle); return;
-    }
     const header = document.createElement("div"); header.className = "properties-header";
     const title = document.createElement("span"); title.textContent = "Properties";
     const actions = document.createElement("div");
-    const sourceButton = document.createElement("button"); sourceButton.type = "button"; sourceButton.textContent = "Show source";
-    sourceButton.addEventListener("click", () => { sourceShown = true; render(); onShowSource(); });
-    if (result) actions.append(sourceButton);
+    if (result?.ok) {
+      const sourceButton = document.createElement("button"); sourceButton.type = "button"; sourceButton.className = "properties-source";
+      sourceButton.textContent = fold.folded() ? "Show source" : "Hide source";
+      sourceButton.addEventListener("click", () => {
+        const hide = !fold.folded();
+        fold.set(hide); render();
+        if (hide) host.querySelector<HTMLElement>(".properties-source")?.focus();
+      });
+      actions.append(sourceButton);
+    }
     header.append(title);
     const status = result?.ok ? lifecycleOf(result.props).status : null;
     if (status) header.append(lifecycleChip(document, status));
@@ -143,5 +150,5 @@ export function createPropertiesCard(host: HTMLElement, show: () => string | nul
     }
     host.append(message);
   }
-  return { render, reset() { sourceShown = false; addingProperties = false; render(); } };
+  return { render, reset() { addingProperties = false; render(); } };
 }

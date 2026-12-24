@@ -819,8 +819,16 @@ body:not([data-wrap="guide"]) .window .pane-preview .doc {
 @media (max-width: 1100px) {
   .window-toolbar .wt-label,
   .preview-zoom-group { display: none; }
+  .window-toolbar:has(> .preview-zoom-group:not([hidden])) .wt-more { display: inline-flex; }
   .window-toolbar .wt-btn { padding: 0 6px; }
 }
+
+/* More lists the controls a narrow pane hides; it shows only while there are some. */
+.window-toolbar .wt-more { display: none; white-space: nowrap; }
+.toolbar-more-menu .ctx-item small { margin-left: 18px; color: var(--muted); }
+.toolbar-more-menu [role="menuitemcheckbox"]::before { content: ""; width: 16px; }
+.toolbar-more-menu [aria-checked="true"]::before { content: "✓"; }
+.toolbar-more-menu [role="menuitemcheckbox"] > span { flex: 1; }
 
 .palette-filters[hidden] {
   display: none;
@@ -840,6 +848,7 @@ body:not([data-wrap="guide"]) .window .pane-preview .doc {
 @container group (max-width: 900px) {
   .window-toolbar .wt-label,
   .window-toolbar .preview-zoom-group { display: none; }
+  .window-toolbar:has(> .preview-zoom-group:not([hidden])) .wt-more { display: inline-flex; }
   .window-toolbar .wt-btn { padding: 0 6px; }
 }
 
@@ -847,6 +856,7 @@ body:not([data-wrap="guide"]) .window .pane-preview .doc {
   .window-toolbar .wt-second,
   .window-toolbar .wt-notes,
   .window-toolbar .wt-sync { display: none; }
+  .window-toolbar:has(> :is(.wt-second, .wt-notes, .wt-sync):not([hidden])) .wt-more { display: inline-flex; }
   .window-status .ws-theme { display: none; }
 }
 

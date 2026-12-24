@@ -97,9 +97,12 @@ export function parseActions(contents: string): ActionsFile | null {
   } catch { return null; }
 }
 
+/** The refusal of `write_ai_actions` (files.rs). */
+const CHANGED_ON_DISK = "Actions changed on disk";
 export type ActionsIO = {
   read: () => Promise<string | null>;
-  write: (contents: string) => Promise<void>;
+  /** Refused when the file no longer holds `expected` (null: no file yet). */
+  write: (contents: string, expected: string | null) => Promise<void>;
   broadcast: () => void;
 };
 export async function loadActions(io: ActionsIO): Promise<{ file: ActionsFile | null; error: boolean }> {
@@ -109,19 +112,28 @@ export async function loadActions(io: ActionsIO): Promise<{ file: ActionsFile | 
     return { file, error: file === null };
   } catch { return { file: null, error: true }; }
 }
-export async function saveActions(io: ActionsIO, file: ActionsFile): Promise<void> {
+/** Another window saved actions first; nothing was written. */
+export class ActionsChanged extends Error {
+  constructor() { super("Your actions changed in another window. Check them and try again."); }
+}
+const EMPTY: ActionsFile = { version: 2, actions: [] };
+/** `base` is the file the change was made from; a different file on disk is never overwritten. */
+export async function saveActions(io: ActionsIO, file: ActionsFile, base: ActionsFile): Promise<void> {
   const existing = await io.read();
-  if (existing !== null && !parseActions(existing)) throw new Error("ai-actions.json could not be read");
+  const current = existing === null ? EMPTY : parseActions(existing);
+  if (!current) throw new Error("ai-actions.json could not be read");
+  if (JSON.stringify(current) !== JSON.stringify(base)) throw new ActionsChanged();
   const text = JSON.stringify(file, null, 2);
   if (!parseActions(text)) throw new Error("Invalid actions");
-  await io.write(text);
+  try { await io.write(text, existing); }
+  catch (error) { throw String(error).includes(CHANGED_ON_DISK) ? new ActionsChanged() : error; }
   io.broadcast();
 }
 
 export function actionsIO(windowLabel: string): ActionsIO {
   return {
     read: () => invoke<string | null>("read_ai_actions"),
-    write: contents => invoke<void>("write_ai_actions", { contents }),
+    write: (contents, expected) => invoke<void>("write_ai_actions", { contents, expected }),
     broadcast: () => { void emit(SETTINGS_CHANGED_EVENT, { file: "ai-actions", from: windowLabel }).catch(() => {}); },
   };
 }

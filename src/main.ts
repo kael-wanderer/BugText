@@ -32,7 +32,7 @@ import { loadWorkspaces, workspacesIO, type Workspace } from "./workspaces/store
 import { retainMissingFiles, captureLayout, sessionLayout, type WorkspaceLayout } from "./workspaces/layout";
 import { createPositionTracker } from "./workspaces/positions";
 import { restoreLayout } from "./workspaces/restore";
-import { actionsIO, loadActions, saveActions, type ActionsFile } from "./ai/actions-store";
+import { ActionsChanged, actionsIO, loadActions, saveActions, type ActionsFile } from "./ai/actions-store";
 import { fixTarget, fixMermaidAction, stripCodeFence, DIAGRAM_CHANGED } from "./ai/fix-mermaid";
 import { actionEngine, runnableActions } from "./ai/actions";
 import { describeAction } from "./ai/describe-action";
@@ -1187,6 +1187,7 @@ const handlers = {
   onToggleLineNumbers: () => toggleLineNumbers(),
   onToggleSub: () => toggleSub(),
   onSecondFile: () => secondFilePicker.open(),
+  shortcut: (id: string) => keyHint(id, appSettings.current.keymap),
   onToggleSyncScroll: () => {
     appSettings.change({ syncScroll: !appSettings.current.syncScroll });
     renderAll();
@@ -1606,6 +1607,7 @@ function renderOverviewTab(host: HTMLElement, folder: string): void {
       toggle: task => write.toggleTask(task, taskWriter()),
       copy: async markdown => { try { await writeClipboardText(markdown); showToast("Copied"); } catch { showToast("Could not copy."); } },
       openReview: () => { settingsScreen.close(); setReviewActive(true); },
+      refresh: async () => { await linkIndex.refresh(); for (const v of views.values()) v.render(); },
     });
   });
 }
@@ -3038,6 +3040,7 @@ function applyKeymap(): void {
     accelerators: menuAccelerators(appSettings.current.keymap),
   });
   setSearchKeyHint(keyHint("palette.open", appSettings.current.keymap), keyHint("search.find_in_files", appSettings.current.keymap));
+  for (const view of views.values()) view.render();
 }
 
 function resolvedAccel(id: string): string {
@@ -3610,7 +3613,11 @@ const settingsScreen = createSettingsScreen(
     actions: {
       getFile: () => currentActions,
       hasError: () => actionsError,
-      save: async file => { await saveActions(actionsIO(nativeWindowLabel), file); currentActions = file; actionsError = false; aiPanel?.render(); },
+      save: async file => {
+        try { await saveActions(actionsIO(nativeWindowLabel), file, currentActions); }
+        catch (error) { if (error instanceof ActionsChanged) await reloadActions(); throw error; }
+        currentActions = file; actionsError = false; aiPanel?.render();
+      },
       run: action => { settingsScreen.close(); setAIVisible(true); void aiPanel!.runAction(action, quickActionDeps(action.name)); },
       openFile: () => { if (actionsPath) void doOpenPath(actionsPath); settingsScreen.close(); },
       recipeHost,

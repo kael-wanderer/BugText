@@ -191,6 +191,21 @@ mod search_tests {
     use super::{search_pattern, SearchOptions};
 
     #[test]
+    fn actions_are_replaced_only_while_the_file_is_the_one_that_was_read() {
+        let dir = std::env::temp_dir().join(format!("bugtext-actions-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let read = || std::fs::read_to_string(dir.join("ai-actions.json")).unwrap();
+        assert!(super::write_actions_at(&dir, "one", Some("something")).is_err());
+        super::write_actions_at(&dir, "one", None).unwrap();
+        assert!(super::write_actions_at(&dir, "two", None).is_err());
+        assert_eq!(super::write_actions_at(&dir, "two", Some("old")).unwrap_err(), "Actions changed on disk");
+        assert_eq!(read(), "one");
+        super::write_actions_at(&dir, "two", Some("one")).unwrap();
+        assert_eq!(read(), "two");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn binary_read_preserves_bytes() {
         let path = std::env::temp_dir().join(format!("bugtext-bytes-{}", std::process::id()));
         std::fs::write(&path, [0u8, 1, 255]).unwrap();
@@ -494,11 +509,25 @@ pub fn read_ai_actions(app: tauri::AppHandle) -> Result<Option<String>, String> 
 }
 
 #[tauri::command]
-pub fn write_ai_actions(app: tauri::AppHandle, contents: String) -> Result<(), String> {
+pub fn write_ai_actions(app: tauri::AppHandle, contents: String, expected: Option<String>) -> Result<(), String> {
     use tauri::Manager;
     let dir = app.path().app_config_dir().map_err(|_| "Cannot save actions")?;
     fs::create_dir_all(&dir).map_err(|_| "Cannot save actions")?;
+    write_actions_at(&dir, &contents, expected.as_deref())
+}
+
+/// Replaces `ai-actions.json` only while it still holds `expected` (`None`: no file), so two windows
+/// saving at once cannot drop each other's change.
+fn write_actions_at(dir: &Path, contents: &str, expected: Option<&str>) -> Result<(), String> {
+    static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let path = dir.join("ai-actions.json");
+    let current = match fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err("Cannot save actions".into()),
+    };
+    if current.as_deref() != expected { return Err("Actions changed on disk".into()); }
     write_atomic(&path.to_string_lossy(), contents.as_bytes()).map_err(|_| "Cannot save actions".into())
 }
 

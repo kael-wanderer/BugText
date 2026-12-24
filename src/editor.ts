@@ -8,7 +8,8 @@ import { followEditorLink, linkContext, noteLinkMissing } from "./links/follow";
 import { liveImageUrl } from "./preview-images";
 import { Strikethrough, Table, TaskList } from "@lezer/markdown";
 import { defaultKeymap, history, historyKeymap, isolateHistory, indentWithTab, insertBlankLine } from "@codemirror/commands";
-import { HighlightStyle, codeFolding, foldCode, foldGutter, syntaxHighlighting, unfoldCode } from "@codemirror/language";
+import { HighlightStyle, codeFolding, foldCode, foldEffect, foldGutter, foldedRanges, syntaxHighlighting, unfoldCode, unfoldEffect } from "@codemirror/language";
+import { findFrontMatter } from "./properties/frontmatter";
 import { languages } from "@codemirror/language-data";
 import { html } from "@codemirror/lang-html";
 import { javascript } from "@codemirror/lang-javascript";
@@ -70,6 +71,10 @@ export type EditorHandle = {
   getText(id: string): string;
   revision(id: string): number;
   applyPropertyEdit(id: string, edit: PropertyEdit): void;
+  /** Whether the shown document's front matter is folded away. */
+  frontMatterFolded(): boolean;
+  /** Folds or opens it: view only, no text change. The cursor, a search match or a jump inside opens it too. */
+  foldFrontMatter(on: boolean): void;
   applyChanges(id: string, changes: { from: number; to: number; insert: string }[], options?: { isolate?: boolean; cursor?: number }): void;
   getSelection(): { from: number; to: number; text: string };
   /** 1-based first and last line of the main selection; null when the selection is empty. */
@@ -271,6 +276,14 @@ function linkPaste(view: EditorView, text: string): TransactionSpec | null {
   if (scanMarkdownLines(view.state.doc.toString())[line.number - 1]?.code) return null;
   if (insideInlineCode(line.text, main.from - line.from)) return null;
   return { changes: { from: main.from, to: main.to, insert: link }, selection: { anchor: main.from + link.length } };
+}
+
+/** The fold that starts on the opening `---` line. */
+function frontMatterFold(state: EditorState): { from: number; to: number } | null {
+  const start = state.doc.line(1).to;
+  let found: { from: number; to: number } | null = null;
+  foldedRanges(state).between(0, start, (from, to) => { if (from === start) found = { from, to }; });
+  return found;
 }
 
 const revisions = new Map<string, number>();
@@ -572,6 +585,19 @@ export function createEditor(
       changed(id, updated.doc.toString());
     },
     applyPropertyEdit(id, edit) { if (id === activeId) applyPropertyEdit(view, edit); },
+    frontMatterFolded() { return frontMatterFold(view.state) !== null; },
+    foldFrontMatter(on) {
+      const folded = frontMatterFold(view.state);
+      if (on === (folded !== null)) return;
+      if (folded) { view.dispatch({ effects: unfoldEffect.of(folded) }); return; }
+      const front = findFrontMatter(view.state.doc.toString());
+      if (!front) return;
+      const from = view.state.doc.line(1).to;
+      const to = view.state.doc.lineAt(Math.max(0, front.end - (view.state.sliceDoc(front.end - 1, front.end) === "\n" ? 1 : 0))).to;
+      // A cursor left inside would type into hidden text.
+      const inside = view.state.selection.ranges.some(range => range.from < to && range.to > from);
+      view.dispatch({ effects: foldEffect.of({ from, to }), ...(inside ? { selection: { anchor: to } } : {}) });
+    },
     cursorOffset(id) { return (id === activeId ? view.state : states.get(id))?.selection.main.head ?? 0; },
     setCursor(id, offset) {
       const state = id === activeId ? view.state : states.get(id);

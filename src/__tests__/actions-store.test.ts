@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { loadActions, parseActions, saveActions } from "../ai/actions-store";
+import { ActionsChanged, loadActions, parseActions, saveActions } from "../ai/actions-store";
 import { actionEngine, runnableActions } from "../ai/actions";
 import { DEFAULT_AI_SETTINGS } from "../ai/aisettings";
 
@@ -17,10 +17,22 @@ describe("saved actions", () => {
     expect(await loadActions(io)).toEqual({ file: null, error: true });
     expect(write).not.toHaveBeenCalled();
     const file = { version: 2 as const, actions: [action], extra: "kept" };
-    await expect(saveActions(io, file)).rejects.toThrow();
-    await saveActions({ ...io, read: async () => null }, file);
+    await expect(saveActions(io, file, file)).rejects.toThrow();
+    await saveActions({ ...io, read: async () => null }, file, { version: 2, actions: [] });
     expect(parseActions(write.mock.calls[0][0])).toEqual(file);
     expect(broadcast).toHaveBeenCalledOnce();
+  });
+  it("never writes over a file another window changed", async () => {
+    const write = vi.fn(async () => {});
+    const base = { version: 2 as const, actions: [action] };
+    const theirs = JSON.stringify({ version: 2, actions: [{ ...action, name: "Theirs" }] });
+    const io = { read: async () => theirs, write, broadcast: () => {} };
+    await expect(saveActions(io, { version: 2, actions: [] }, base)).rejects.toBeInstanceOf(ActionsChanged);
+    expect(write).not.toHaveBeenCalled();
+    // Changed between the read and the write: Rust refuses.
+    const late = { ...io, read: async () => JSON.stringify(base), write: vi.fn(async () => { throw "Actions changed on disk"; }) };
+    await expect(saveActions(late, { version: 2, actions: [] }, base)).rejects.toBeInstanceOf(ActionsChanged);
+    expect(late.write).toHaveBeenCalledWith(expect.any(String), JSON.stringify(base));
   });
   it("resolves chat at run time and respects an override", () => {
     const settings = structuredClone(DEFAULT_AI_SETTINGS);

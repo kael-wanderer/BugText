@@ -9,6 +9,7 @@ import type { AiSubPage } from "./registry";
 import type { AISettings } from "../ai/aisettings";
 import type { AppIconId, Settings } from "../settings";
 import { pageHeader } from "./controls";
+import { focusPlace, restorePlace } from "./focus-place";
 import {
   SETTINGS_PAGES,
   searchSettings,
@@ -394,6 +395,7 @@ export function createSettingsScreen(
 
   function close(): void {
     if (!open) return;
+    composing = false;
     window.clearTimeout(flashTimer);
     setOpen(false);
     const target = returnFocus;
@@ -404,14 +406,24 @@ export function createSettingsScreen(
 
   // Refreshes arrive after every save (and from other windows); keep the
   // keyboard user on the control they were using.
+  let composing = false, refreshWaiting = false;
+  pane.addEventListener("compositionstart", () => { composing = true; });
+  pane.addEventListener("compositionend", () => {
+    composing = false;
+    // After the input event that carries the finished text.
+    if (refreshWaiting) setTimeout(refresh, 0);
+  });
   function refresh(): void {
-    if (!open) return;
+    // Replacing a field mid-composition (Vietnamese, Japanese…) loses the word being typed.
+    refreshWaiting = open && composing;
+    if (!open || composing) return;
     const scroll = pane.scrollTop;
+    const place = focusPlace(pane, document.activeElement);
     const focus = settingFocusKey(pane, document.activeElement);
     render();
     afterPage(() => {
       pane.scrollTop = scroll;
-      restoreSettingFocus(pane, focus);
+      if (!restorePlace(pane, place)) restoreSettingFocus(pane, focus);
     });
   }
 

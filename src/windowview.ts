@@ -17,6 +17,7 @@ import { resolvePreviewImages } from "./preview-images";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import type { MermaidDeps } from "./preview-mermaid";
 import { showToast } from "./toast";
+import { createToolbarMore } from "./toolbar-more";
 import { enhanceCodeCopy } from "./preview-code-copy";
 import { enhanceFootnotes } from "./preview-footnotes";
 import { enhancePreviewTasks } from "./preview-tasks";
@@ -104,6 +105,8 @@ export type WindowHandlers = WindowViewHooks & {
   getReadingPosition?: (tabId: string) => FilePosition | undefined;
   onReadingPosition?: (tabId: string, position: FilePosition) => void;
   syncScrollEnabled: () => boolean;
+  /** The shortcut in use for a command, as shown to people; "" when it has none or shares it. */
+  shortcut?: (command: string) => string;
   onDocChange: (windowId: string, tabId: string, text: string) => void;
   onPdfEditDirtyChange: (windowId: string, tabId: string, dirty: boolean) => void;
   onSave: (windowId: string) => void;
@@ -172,6 +175,15 @@ export type WindowView = {
 
 export { countWords } from "./status-bar/model";
 
+/** Toolbar buttons whose tooltip names the shortcut in use. Edit has none: ⌘E turns Reading view on and off. */
+const SHORTCUT_TITLES = [
+  ['[data-mode="preview"]', "Read", "view.reading"],
+  ['[data-mode="split"]', "Split", "view.toggle_preview"],
+  ['[data-preview-zoom="out"]', "Zoom preview out", "view.zoom_out"],
+  ['[data-preview-zoom="reset"]', "Reset preview zoom", "view.zoom_reset"],
+  ['[data-preview-zoom="in"]', "Zoom preview in", "view.zoom_in"],
+] as const;
+
 export function createWindowView(
   host: HTMLElement,
   windowId: string,
@@ -218,19 +230,20 @@ export function createWindowView(
       <div class="tabbar"></div>
       <div class="window-toolbar">
         <div class="wt-group wt-modes">
-          <button class="wt-btn" data-mode="editor" type="button" title="Editor only (⌘E)" aria-label="Editor only">${glyphs.editor}<span class="wt-label">Single</span></button>
+          <button class="wt-btn" data-mode="editor" type="button" title="Edit" aria-label="Edit">${glyphs.editor}<span class="wt-label">Edit</span></button>
           <button class="wt-btn" data-mode="preview" type="button" title="Read" aria-label="Read">${glyphs.read}<span class="wt-label">Read</span></button>
-          <button class="wt-btn" data-mode="split" type="button" title="Editor + Preview" aria-label="Editor + Preview">${glyphs.split}<span class="wt-label">Preview</span></button>
+          <button class="wt-btn" data-mode="split" type="button" title="Split" aria-label="Split">${glyphs.split}<span class="wt-label">Split</span></button>
         </div>
         ${isMain ? `<button class="wt-btn wt-second" type="button" title="Show a second file beside this one">Second file</button>` : ""}
         <button class="wt-btn wt-sync" type="button" title="Scroll the editor and preview together" aria-pressed="false" hidden>Sync off</button>
         <div class="wt-group preview-zoom-group">
-          <button class="wt-btn wt-preview-zoom" data-preview-zoom="out" type="button" title="Zoom preview out (⌘−)">−</button>
-          <button class="wt-btn wt-preview-reset" data-preview-zoom="reset" type="button" title="Reset preview zoom (⌘0)">100%</button>
-          <button class="wt-btn wt-preview-zoom" data-preview-zoom="in" type="button" title="Zoom preview in (⌘+)">+</button>
+          <button class="wt-btn wt-preview-zoom" data-preview-zoom="out" type="button" title="Zoom preview out" aria-label="Zoom preview out">−</button>
+          <button class="wt-btn wt-preview-reset" data-preview-zoom="reset" type="button" title="Reset preview zoom">100%</button>
+          <button class="wt-btn wt-preview-zoom" data-preview-zoom="in" type="button" title="Zoom preview in" aria-label="Zoom preview in">+</button>
         </div>
         <button class="wt-btn wt-notes" type="button" title="Open the notes on this document" hidden>Notes</button>
         <button class="wt-btn wt-addnote" type="button" title="Add a note on this page" hidden>Add note</button>
+        <button class="wt-btn wt-more" type="button" title="More document actions" aria-label="More document actions">More ▾</button>
         <button class="wt-btn wt-icon wt-lines" type="button" title="Line numbers">${glyphs.lineNumbers}</button>
         ${
           isMain
@@ -476,6 +489,20 @@ export function createWindowView(
   root.querySelector(".wt-sync")?.addEventListener("click", () => h.onToggleSyncScroll?.());
   root.querySelector(".wt-subclose")?.addEventListener("click", () => h.onToggleSub());
 
+  const toolbarEl = root.querySelector<HTMLElement>(".window-toolbar")!;
+  const control = (selector: string) => root.querySelector<HTMLElement>(selector)!;
+  const toolbarMore = createToolbarMore(toolbarEl, root.querySelector<HTMLButtonElement>(".wt-more")!, () => {
+    const second = root.querySelector<HTMLElement>(".wt-second");
+    return [
+      ...(second ? [{ control: second, label: "Second File…", run: () => h.onSecondFile?.() }] : []),
+      { control: control(".wt-notes"), label: control(".wt-notes").textContent!, hint: h.shortcut?.("view.companion_note"), run: () => h.onNotes?.(windowId) },
+      { control: control(".wt-sync"), label: "Scroll Together", hint: h.shortcut?.("view.sync_scroll"), on: h.syncScrollEnabled(), run: () => h.onToggleSyncScroll?.() },
+      { control: control('[data-preview-zoom="in"]'), label: "Zoom Preview In", stay: true, run: () => setPreviewZoom(previewZoom + 0.1) },
+      { control: control('[data-preview-zoom="out"]'), label: "Zoom Preview Out", stay: true, run: () => setPreviewZoom(previewZoom - 0.1) },
+      { control: control(".wt-preview-reset"), label: "Reset Preview Zoom", hint: control(".wt-preview-reset").textContent!, stay: true, run: resetPreviewZoom },
+    ];
+  }, () => root.querySelector<HTMLElement>(".wt-modes .wt-btn.active"));
+
   const seam = root.querySelector<HTMLElement>(".seam")!;
   const setSeamRatio = (ratio: number): void => {
     editorPane.style.flex = `0 0 ${clampRatio(ratio) * 100}%`;
@@ -518,6 +545,7 @@ export function createWindowView(
   let cardTimer: ReturnType<typeof setTimeout> | undefined;
   let cardTab: string | null = null;
   let cardMarkdown = false;
+  let sourceFolded = false;
   // The card loads with the YAML code it needs, so that code stays out of the startup bundle.
   let card: { render(): void; reset(): void } | null = null;
   void import("./properties/card").then(({ createPropertiesCard }) => {
@@ -525,7 +553,10 @@ export function createWindowView(
       const w = getWindow(windowId);
       const tab = w?.tabs.find(t => t.id === w.activeTabId);
       return tab && isMarkdownFile(tab.path ?? tab.name) ? editor.getText(tab.id) : null;
-    }, () => { editor.gotoLine(1); }, (source, edit) => {
+    }, {
+      folded: () => editor.frontMatterFolded(),
+      set: folded => { editor.foldFrontMatter(folded); if (!folded) editor.gotoLine(1); },
+    }, (source, edit) => {
       const w = getWindow(windowId);
       const tab = w?.tabs.find(t => t.id === w.activeTabId);
       if (!tab || !isMarkdownFile(tab.path ?? tab.name) || editor.getText(tab.id) !== source) return false;
@@ -546,6 +577,8 @@ export function createWindowView(
     },
     ({ line, column }) => {
       wsCursor.textContent = `Ln ${line}, Col ${column}`;
+      // A cursor, search match or jump inside the front matter opened it.
+      if (sourceFolded !== editor.frontMatterFolded()) { sourceFolded = !sourceFolded; card?.render(); }
       h.onStatusChange?.();
       cursorLine = line;
       queueMicrotask(refreshContextAction);
@@ -751,7 +784,11 @@ export function createWindowView(
     sync.setAttribute("aria-pressed", String(synced));
     sync.classList.toggle("active", synced);
     const second = root.querySelector<HTMLButtonElement>(".wt-second");
-    if (second) second.hidden = !active || !h.onSecondFile;
+    if (second) second.hidden = !active || !h.onSecondFile || document.body.dataset.windowKind === "simple";
+    for (const [selector, label, command] of SHORTCUT_TITLES) {
+      const hint = h.shortcut?.(command);
+      root.querySelector<HTMLElement>(selector)!.title = hint ? `${label} (${hint})` : label;
+    }
     // A single available mode (PDF) needs no switcher.
     root.querySelector<HTMLElement>(".wt-modes")!.hidden = modes.length < 2;
     // PDFs carry their own zoom controls in the PDF toolbar.
@@ -760,6 +797,7 @@ export function createWindowView(
       isPdfFile(active?.path ?? active?.name);
     root.querySelector<HTMLElement>(".wt-lines")!.hidden =
       !modes.includes("editor") && !modes.includes("split");
+    toolbarMore.refresh();
     wsWords.hidden = !active;
     wsCursor.hidden =
       !active || (!modes.includes("editor") && !modes.includes("split"));
@@ -778,10 +816,6 @@ export function createWindowView(
     wsFileIcon.textContent = FILE_ICON_TEXT[iconType] ?? "·";
     wsLanguageLabel.textContent = language.label;
     themeSelect.value = h.getTheme();
-    if (document.body.dataset.windowKind === "simple") {
-      root.querySelector<HTMLElement>('[data-mode="editor"] .wt-label')!.textContent = "Edit";
-      root.querySelector<HTMLElement>('[data-mode="split"] .wt-label')!.textContent = "Split";
-    }
     // tabs
     const tabScroll = tabbarEl.scrollLeft;
     let activeTabEl: HTMLElement | null = null;
@@ -1379,6 +1413,7 @@ export function createWindowView(
       unbindLinks();
       previewRenderToken += 1;
       previewResizeObserver.disconnect();
+      toolbarMore.destroy();
       placeObserver?.disconnect();
       stopToneWatch();
       root.remove();
