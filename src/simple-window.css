@@ -1,11 +1,15 @@
 body:not([data-window-kind]) .workbench { visibility: hidden; }
 body[data-window-kind="simple"] .wt-sub { display: none; }
-body[data-window-kind="simple"] :is(#sidebar, #sidebar-toggle, #titlebar-workspace, #goto-file, #ai-panel, #ab-ai, .tb-spacer, .window-status, .wt-second) {
+body[data-window-kind="simple"] :is(#sidebar, #sidebar-toggle, #titlebar-workspace, #goto-file, #ab-ai, .tb-spacer, .window-status, .wt-second) {
   display: none;
 }
 
 body[data-window-kind="simple"] .workbench {
   grid-template-columns: 0 0 minmax(0, 1fr) 0 0;
+}
+/* AI commands answer in the panel, so it shows while one has it open. */
+body[data-window-kind="simple"]:not(.ai-hidden):not(.focus-active) .workbench {
+  grid-template-columns: 0 0 minmax(0, 1fr) 4px var(--ai-w, 320px);
 }
 
 body[data-window-kind="simple"] { --titlebar-h: 48px; }
@@ -40,6 +44,7 @@ body[data-window-kind="simple"] .pane-preview article.doc { max-width: 72ch; mar
   overflow: auto;
 }
 .simple-home[hidden], body.settings-active .simple-home { display: none; }
+body:not(.ai-hidden) .simple-home { right: calc(var(--ai-w, 320px) + 4px); width: auto; max-width: 540px; }
 .simple-home h1 { margin: 0; font-size: 30px; letter-spacing: -.04em; }
 .simple-home-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .simple-home button, .simple-more button, .simple-continue button,
@@ -70,7 +75,8 @@ body[data-window-kind="simple"] #titlebar > button:hover { background: var(--tin
 .simple-more[open] { display: grid; }
 .simple-more [hidden] { display: none; }
 .simple-more::backdrop, .simple-continue::backdrop { background: #0003; }
-body.simple-empty .workbench { visibility: hidden; }
+/* Only the editor: Settings and the AI panel sit in the workbench too. */
+body.simple-empty #editorarea { visibility: hidden; }
 
 /* A PDF or single-mode document with one tab leaves the header empty; drop the strip. */
 body[data-window-kind="simple"] .window-toolbar:not(:has(> :is(.wt-modes, .wt-sync, .preview-zoom-group, .wt-notes, .wt-addnote, .wt-lines):not([hidden]))) {

@@ -251,7 +251,7 @@ import { mountSimpleWindow } from "./simple-window";
 import { withoutProjectCommands } from "./simple-commands";
 import { connectWindowOpening, routePaths, type Launch, type WindowKind } from "./window-opening";
 import { planStartup, type SessionHandoff } from "./startup-plan";
-import { hasDocuments, migrateWindowSession, readWindowSessions, sessionKind } from "./window-sessions";
+import { hasDocuments, migrateWindowSession, readWindowSessions, sessionKind, startingUi } from "./window-sessions";
 
 const workspaceIndex = createWorkspaceIndex(() => aiSettings.current.context.exclude);
 const diagnostics = createDiagnostics();
@@ -3410,7 +3410,9 @@ function buildAIPanel(): void {
   });
 }
 
+/** Shows or hides the AI panel as `ui` says, creating it the first time it shows. */
 function applyAIVisibility(): void {
+  if (ui.aiVisible && !aiPanel) buildAIPanel();
   document.body.classList.toggle("ai-hidden", !ui.aiVisible);
   const button = document.getElementById("ab-ai")!;
   button.hidden = !aiSettings.current.enabled.chat;
@@ -3421,7 +3423,6 @@ function applyAIVisibility(): void {
 function setAIVisible(aiVisible: boolean): void {
   ui = { ...ui, aiVisible };
   applyAIVisibility();
-  if (aiVisible && !aiPanel) buildAIPanel();
   persistUiState();
   requestWindowMeasure();
   requestAnimationFrame(() => aiPanel?.resize());
@@ -4260,7 +4261,6 @@ watchSelections(document, () => {
 }, () => captureMenu?.hide());
 
 makeView("main", true);
-if (ui.aiVisible) buildAIPanel();
 patchWindow("main", { mode: ui.viewMode });
 for (const v of views.values()) {
   v.editor.setSoftWrapMode(appSettings.current.softWrapMode, appSettings.current.wrapColumn);
@@ -4777,7 +4777,7 @@ async function showSwitcher(): Promise<void> {
 }
 
 function applySessionUi(snapshot: UIState): void {
-  ui = { ...snapshot };
+  ui = startingUi(windowKind, snapshot);
   applyZoom(ui.zoom);
   setState({ explorerVisible: ui.explorerVisible, explorerWidth: ui.explorerWidth });
   document.body.classList.toggle("explorer-hidden", !ui.explorerVisible);

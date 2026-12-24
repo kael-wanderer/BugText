@@ -91,6 +91,9 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-083 | 2026-12-24 | AI / Settings | Minor | VM check of the one-actions-list work | Dragging an action in Settings ▸ AI ▸ Actions never changed the order | fixed (build 306) |
 | BUG-084 | 2026-12-24 | Editor / Reading view | Major | Guide screenshots, build 306 | With the cursor in a note, switching to Reading view leaves the keyboard in the hidden editor: typed text goes into the note unseen | fixed (build 307) |
 | BUG-085 | 2026-12-24 | PDF viewer | Cosmetic | Guide screenshots, build 306 | In the Pages panel, **Organize…** sticks out past the panel's edge and the close button wraps to a second row | fixed (build 307) |
+| BUG-086 | 2026-12-24 | Simple window / Settings | Major | Setting the omlx key in the installed build 307 | With no document open, the gear shows a blank area instead of Settings | fixed (build 308) |
+| BUG-087 | 2026-12-24 | Simple window / AI | Major | Same session | AI: New chat shows nothing in a Simple window; answers and edit reviews of the AI actions go to the same hidden panel | fixed (build 308) |
+| BUG-088 | 2026-12-24 | AI panel / restart | Minor | VM check of build 308 | A Workspace left with the AI panel open comes back with an empty panel: only the word Chat and × | fixed (build 308) |
 
 > Delete the example row once real bugs are logged.
 
@@ -829,3 +832,24 @@ Copy this template for each new bug:
 - **Cause:** the header had four parts in a three-column grid, in a panel 154 px wide.
 - **Fix:** title, page count and × share the first row; **Organize…** has the full width below. Test: `css-layout-rules.test.ts`.
 - **Status:** fixed (build 307).
+
+### BUG-086 — Settings is blank in a Simple window with no document
+
+- **Found:** 2026-12-24, build 307. Open BugText with no document and click the gear: the area below the title bar is empty. With a note open Settings appears.
+- **Cause:** `body.simple-empty .workbench { visibility: hidden }` hid the empty editor behind the start screen, and the Settings page and its navigation are inside the workbench. Since Simple windows were added (build 296).
+- **Fix:** the start screen hides `#editorarea` only. Test: `simple-window-layout.test.ts`, which loads the real page and stylesheets.
+- **Status:** fixed (build 308).
+
+### BUG-087 — AI answers are hidden in a Simple window
+
+- **Found:** 2026-12-24, build 307. ⌘K ▸ **AI: New chat** in a Simple window shows nothing.
+- **Cause:** `simple-window.css` always hid `#ai-panel`, but New chat, the quick actions and the user's own actions all answer in that panel, so a run could finish unseen.
+- **Fix:** the panel shows beside the document while an AI command has it open, and closes with ×. It starts closed in every Simple window (`startingUi`), as the window-modes spec wants no lasting AI panel there. Test: `simple-window-layout.test.ts`.
+- **Status:** fixed (build 308).
+
+### BUG-088 — The AI panel is empty after a restart
+
+- **Found:** 2026-12-24, checking build 308 in a VM; build 307 does the same. Open a folder, open the AI panel, quit, start BugText again.
+- **Cause:** restoring the window set `ui.aiVisible`, but only `setAIVisible` created the panel. The startup line meant to do it ran before the saved state was read.
+- **Fix:** `applyAIVisibility` creates the panel the first time it shows, so a visible panel always has its content. `main.ts` startup has no unit test; checked in a VM before and after.
+- **Status:** fixed (build 308).

@@ -74,7 +74,9 @@ asked; one that is still starting holds no edits and is skipped, and a window
 destroyed during the wait stops counting. A failed write or a timeout cancels the
 attempt so the user can retry. Opens queued for a window that closes before
 acknowledging them are reported as failures. Simple windows load AI settings
-shortly after their first document appears.
+shortly after their first document appears. Their AI panel starts closed (`startingUi`)
+and shows only while an AI command has it open; Settings and that panel sit inside
+`.workbench`, so the start screen hides `#editorarea`, never the workbench.
 When WebKit stops a window's page, Tauri loads it again in the same window. The router
 remembers the session each page runs (`Page`), so `take_window_session` returns it on a
 restart, after clearing the old page's tabs and unfinished moves; the window comes back

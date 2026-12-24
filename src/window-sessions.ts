@@ -8,6 +8,11 @@ export function sessionKind(ui: UIState): WindowKind {
   return ui.activeWorkspaceId || ui.folder ? "workspace" : "simple";
 }
 
+/** A Simple window has no lasting AI panel: it starts closed and an AI command opens it. */
+export function startingUi(kind: WindowKind, ui: UIState): UIState {
+  return { ...ui, aiVisible: kind !== "simple" && ui.aiVisible };
+}
+
 export function hasDocuments(ui: UIState): boolean {
   return ui.windows.some(pane => pane.files.length > 0);
 }

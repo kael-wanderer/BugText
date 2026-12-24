@@ -127,6 +127,9 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Settings opens in a Simple window with no document. It was a blank area until you opened or created a note. (BUG-086)
+- AI commands in a Simple window show their answer: the AI panel opens beside the document for New chat, Proofread, Rewrite, Summarize and your own actions, and closes with ×. The command ran before, but the panel stayed hidden. (BUG-087)
+- A Workspace window left with the AI panel open brings the chat back after a restart. The panel came back empty until you closed and opened it. (BUG-088)
 - Typing in Reading view no longer edits the note behind it. The hidden editor kept the text selection after you switched to Read, or opened the graph, a table or the project overview over a note, so typed text went into the note unseen. Switching back puts the cursor where it was. (BUG-084)
 - PDF Pages panel: **Organize…** fits inside the panel, and the close button is beside the title. (BUG-085)
 - Settings ▸ AI ▸ Actions: dragging an action to reorder it works in the app. The drop never reached the page, so the order did not change. (BUG-083)
