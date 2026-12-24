@@ -26,7 +26,7 @@ The sandbox stops Claude Code from renewing its own sign-in. If a run says Claud
 ### An API connection
 
 1. Go to **API providers** and click **Add Connection…**. **Quick fill** sets up a known provider, or type a **Name** and **Server address** for Anthropic or any OpenAI-compatible server.
-2. Paste the API key. It is stored in the macOS Keychain.
+2. Paste the API key. BugText encrypts it on this Mac.
 3. BugText lists the models the server offers; pick a **Text model**. Click **Test Connection** to check.
 
 Addresses must use `https`, except a server on this Mac (`localhost`), so a local model server works without a certificate.
@@ -43,7 +43,7 @@ Addresses must use `https`, except a server on this Mac (`localhost`), so a loca
 
 ## What it will not do
 
-- API keys never go into BugText's settings files or logs; they stay in the Keychain.
+- API keys never go into BugText's settings files or logs; they are kept in a separate encrypted file.
 - With no folder open, a coding CLI can only answer, not change files.
 - Never send to AI patterns stop BugText from sending those files. A coding CLI with access to the folder could still open them itself.
 

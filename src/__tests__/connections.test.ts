@@ -61,7 +61,7 @@ it("redacts rejected keys", async () => {
     message: "The key was rejected.",
   });
 });
-it("says the key could not be read when none was sent (Keychain denied or empty)", async () => {
+it("says the key could not be read when none was sent (unreadable or never saved)", async () => {
   const { invoke } = await import("@tauri-apps/api/core");
   vi.mocked(invoke).mockResolvedValueOnce(null);
   const f = vi.fn().mockResolvedValue(new Response("", { status: 401 }));
@@ -69,7 +69,7 @@ it("says the key could not be read when none was sent (Keychain denied or empty)
   expect(await listModels(c)).toEqual({
     ok: false,
     message:
-      "BugText could not read the API key for A. Allow BugText when macOS asks for the Keychain, or save the key again in Settings ▸ AI.",
+      "BugText could not read the API key for A. Save the key again in Settings ▸ AI ▸ API providers.",
   });
   expect(f.mock.calls[0][1].headers.Authorization).toBeUndefined();
 });

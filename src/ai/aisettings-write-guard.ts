@@ -1,7 +1,7 @@
 /**
  * Where loading `agent.json` got to. Saving is allowed only when `ready`: writing
  * over an unreadable file would destroy it, and writing before API keys moved to
- * the keychain would drop the keys still stored in the file.
+ * secure storage would drop the keys still stored in the file.
  */
 export type AISettingsLoad = "loading" | "unreadable" | "keys-not-moved" | "ready";
 
@@ -10,7 +10,7 @@ export function aiSettingsBlockedMessage(load: Exclude<AISettingsLoad, "ready">)
   switch (load) {
     case "loading": return "AI settings are still loading — settings not saved. Try again in a moment.";
     case "unreadable": return "The AI settings file could not be read — settings not saved. Fix or remove agent.json, then try again.";
-    case "keys-not-moved": return "Couldn't move API keys to the keychain — settings not saved";
+    case "keys-not-moved": return "Couldn't save the API keys securely — settings not saved";
   }
 }
 

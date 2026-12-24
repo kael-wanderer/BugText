@@ -50,7 +50,9 @@ mod preview;
 mod recent_folders;
 mod recovery;
 mod sandbox;
+mod secret_file;
 mod secrets;
+mod secure_enclave;
 mod templates;
 mod review_model;
 mod review_store;
@@ -186,6 +188,7 @@ pub fn run() {
         })
         .setup(|app| {
             path_grants::init(&app.path().app_config_dir()?);
+            secrets::init(&app.path().app_config_dir()?);
             window_router::set_initial_paths(app.handle(), std::env::args_os().skip(1)
                 .filter(|arg| !arg.to_string_lossy().starts_with('-')).map(std::path::PathBuf::from).collect());
             let m = menu::build(app.handle())?;

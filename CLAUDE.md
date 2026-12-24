@@ -72,7 +72,8 @@ Rules that hold everywhere:
   (a test lists every command).
 - **Writes behind the user's back get a Recovery snapshot first**, and open tabs change
   through the editor (dirty state, one undo step), never by writing under them.
-- **API keys live in the OS keychain**, never in `agent.json` or logs. Connection
+- **API keys live in `credentials.json`, encrypted with a Secure Enclave key** (Keychain
+  only where there is no enclave), never in plain text, `agent.json` or logs. Connection
   addresses require HTTPS, except loopback HTTP.
 - **Coding CLIs** run only through the typed `ai_run` spec: Rust builds the arguments,
   prompts go on stdin, and macOS runs are sandboxed with no unsandboxed fallback.
@@ -83,9 +84,8 @@ Rules that hold everywhere:
   for every build handed out, even when the version is unchanged; never reuse one.
   Build every handed-out build with `npm run build:app` (signs with the "BugText Local
   Dev" identity through `APPLE_SIGNING_IDENTITY`), never plain `npm run tauri build`.
-  Even so, each new build asks once for the Keychain password before reading a saved
-  key (the certificate has no Team ID, so macOS ties "Always Allow" to the exact
-  build). Decided 2026-11-23: accept one prompt per update; no Apple Developer cert.
+  Decided 2026-11-23: no Apple Developer cert. Since build 309 saved keys no longer
+  depend on the signature, so updates cause no Keychain prompt.
 - **Heavy engines load on demand** so the startup chunk stays under the 800 kB
   warning limit in `vite.config.ts`.
 - Document PDF/DOCX export needs `brew install pandoc typst`.

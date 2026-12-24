@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Cargo runner for debug builds (see src-tauri/.cargo/config.toml). Signs the
 # debug binary with the local signing identity (scripts/signing-identity.sh),
-# under the same bundle identifier as the release build, so Keychain "Always
-# Allow" applies to dev runs too. Without the identity the binary keeps the
+# under the same bundle identifier as the release build, so
+# macOS permissions apply to dev runs too. Without the identity the binary keeps the
 # linker's ad hoc signature.
 set -euo pipefail
 

@@ -29,10 +29,10 @@ terminal. These checks cover Settings ▸ AI ▸ Local CLI and Chat's safe agent
   without saving. Changing an executable path rescans the tools.
 - Status: [ ] Notes:
 
-### CLI-05 — Keychain controls
+### CLI-05 — Saved key controls
 - Steps: Save, replace and remove a CLI proxy API key.
 - Expected: The password input clears after save and stays empty when reopening.
-  “A key is saved” reflects the keychain. The key never appears in `agent.json`.
+  “A key is saved” reflects the saved key. The key never appears in `agent.json`.
 - Status: [ ] Notes:
 
 ### CLI-06 — Answer-only tests and sign-out

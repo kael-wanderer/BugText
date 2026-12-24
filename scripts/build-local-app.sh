@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 # Build the BugText app bundle and DMG, signed with the stable local identity
 # "BugText Local Dev" (see scripts/make-local-signing-cert.sh and
-# scripts/signing-identity.sh). Every build handed out must use this: macOS ties
-# Keychain trust to a stable signature. The certificate has no Team ID, so macOS
-# still ties "Always Allow" to the exact build: each new build asks once for the
-# login password before reading a saved API key (accepted by the owner 2026-11-23).
-# The identity keeps the signature verifiable; it does not remove that prompt. An
-# ad hoc signature is no better and is never handed out.
+# scripts/signing-identity.sh). Every build handed out must use this: it
+# keeps the signature the same and verifiable from build to build. An ad hoc
+# signature is never handed out.
 #
 # Nothing here is notarized: without a Developer ID, a downloaded DMG always
 # needs Open Anyway on another Mac. The DMG gets a "Read Me First.txt" that says

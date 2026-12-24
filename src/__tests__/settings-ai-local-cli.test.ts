@@ -148,7 +148,7 @@ it("deletes the Claude CLI key when its proxy URL changes", async () => {
     expect(invoke).toHaveBeenCalledWith("delete_secret", { id: "cli-claude" }),
   );
 });
-it("saves a Claude Code sign-in token in its own Keychain entry", async () => {
+it("saves a Claude Code sign-in token under its own id", async () => {
   const { invoke } = await import("@tauri-apps/api/core");
   const host = await render();
   const input = host.querySelector(

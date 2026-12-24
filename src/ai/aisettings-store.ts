@@ -1,4 +1,4 @@
-/** `agent.json`: loading it (with the one-time key move to the keychain), saving it, and the settings in use. */
+/** `agent.json`: loading it (with the one-time key move to secure storage), saving it, and the settings in use. */
 import { invoke } from "@tauri-apps/api/core";
 import { message } from "@tauri-apps/plugin-dialog";
 import { writeSettingsFile } from "../files";
@@ -42,7 +42,7 @@ export function createAISettingsStore(deps: AISettingsStoreDeps) {
     try {
       const file = await getAISettingsFile(DEFAULT_AI_SETTINGS_JSON);
       path = file.path;
-      const savedKeyIds = await savedKeyIdsInKeychain();
+      const savedKeyIds = await storedKeyIds();
       // Keep the current state and source file intact when the JSON is malformed
       // or declares an unsupported version, matching the live reload path.
       if (!tryParseAISettings(file.contents, savedKeyIds)) {
@@ -106,13 +106,13 @@ export function createAISettingsStore(deps: AISettingsStoreDeps) {
     }
   }
 
-  async function savedKeyIdsInKeychain(): Promise<ReadonlySet<string>> {
+  async function storedKeyIds(): Promise<ReadonlySet<string>> {
     const ids = new Set<string>();
     for (const id of BUILTIN_V1_IDS) {
       try {
         if (await invoke<boolean>("has_secret", { id })) ids.add(id);
       } catch {
-        // A locked keychain leaves the saved-key state unknown until the next load.
+        // A failed read leaves the saved-key state unknown until the next load.
       }
     }
     return ids;

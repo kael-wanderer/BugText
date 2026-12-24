@@ -70,7 +70,7 @@
         { "slug": "reference/settings", "title": "Settings", "summary": "What each Settings page controls: General, Editing, Export, Git, Themes, Shortcuts and AI." },
         { "slug": "reference/keyboard-shortcuts", "title": "Keyboard shortcuts", "summary": "The default keys for files, views, writing and navigation, and how to change them." },
         { "slug": "reference/privacy", "title": "Privacy", "summary": "Your notes stay on your Mac. What BugText sends over the network, and only when you ask it to." },
-        { "slug": "reference/troubleshooting", "title": "Troubleshooting", "summary": "Fixes for the Not Opened warning, Keychain prompts, missing export tools and other common problems." }
+        { "slug": "reference/troubleshooting", "title": "Troubleshooting", "summary": "Fixes for the Not Opened warning, saved API keys, missing export tools and other common problems." }
       ]
     }
   ]

@@ -137,12 +137,9 @@ notarized, and how to open it with Open Anyway or `xattr -dr com.apple.quarantin
 `CODESIGN_IDENTITY="<exact identity name>"` signs with another identity instead (for a
 future Developer ID); Apple Development identities are refused, because their name
 puts the account's email into the signature. The debug runner
-(`scripts/sign-and-run.sh`) uses the same lookup (`scripts/signing-identity.sh`). The macOS
-Keychain ties "Always Allow" on saved API keys to the exact build: the local certificate
-has no Team ID, so every new build asks once for the login password before reading a
-saved key, even with the same identity. The owner accepted one prompt per update
-(2026-11-23); the identity keeps the signature stable and verifiable, it does not
-remove the prompt. An ad-hoc signed build is a new app to the Keychain as well.
+(`scripts/sign-and-run.sh`) uses the same lookup (`scripts/signing-identity.sh`). Saved API
+keys do not depend on the signature (see the security note below), so a new build does
+not ask for the login password; the identity keeps the signature stable and verifiable.
 `BUGTEXT_ALLOW_ADHOC=1 npm run build:app` makes a local ad-hoc build that is not
 handed out.
 
@@ -170,8 +167,10 @@ it from **Settings ▸ General ▸ Open agent.json**. Its top-level keys are
 tokens). Older `ai.json` / version 1 files migrate automatically, keeping an
 `agent.v1.json` backup.
 
-> **Security note:** API keys are stored in your macOS Keychain under service
-> `com.kael.bugtext`, never in `agent.json`.
+> **Security note:** API keys are kept in `credentials.json` in the app config directory,
+> encrypted with a key held by this Mac's Secure Enclave, never in `agent.json`. On Macs
+> without one, or before macOS 14, they are stored in the macOS Keychain under service
+> `com.kael.bugtext`.
 
 ## Architecture
 
@@ -221,7 +220,7 @@ src-tauri/src/
   cli_args.rs      CLI argument builder; cli_scan.rs detects installed CLIs
   sandbox.rs       macOS Seatbelt profile for CLI runs
   mcp_*.rs         MCP stdio bridge, socket server, path confinement, client setup
-  secrets.rs       API keys in the OS keychain (keyring crate)
+  secrets.rs       saved API keys (secret_file.rs: encrypted file; secure_enclave.rs: the key)
   export.rs        pandoc/typst export
   menu.rs          native menu bar
   native_windows.rs independent Tauri window creation and focused-window routing

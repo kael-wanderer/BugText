@@ -26,7 +26,7 @@ Everything else happens on your Mac: search, folder search for AI context, OCR o
 ### Where things are kept
 
 - Settings: `settings.json` and `agent.json` in BugText's folder under `~/Library/Application Support`.
-- API keys: the macOS Keychain.
+- API keys: `credentials.json` in the same folder, encrypted with a key held by this Mac's security chip (the Secure Enclave). A copy of the file cannot be opened on another Mac. On a Mac without that chip, or before macOS 14, keys are kept in the macOS Keychain.
 - Snapshots, recovery drafts, PDF highlights and chat history: in BugText's own folder, on your Mac.
 - PDF backups before a save: a hidden folder beside the PDF.
 

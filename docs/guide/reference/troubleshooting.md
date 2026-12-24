@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-summary: Fixes for the Not Opened warning, Keychain prompts, missing export tools and other common problems.
+summary: Fixes for the Not Opened warning, saved API keys, missing export tools and other common problems.
 ---
 
 Most problems have a quick fix. Find yours below.
@@ -17,7 +17,13 @@ BugText is not notarized by Apple. Open System Settings ▸ Privacy & Security a
 
 ### macOS asks for my password to use a saved API key
 
-BugText keeps API keys in the Keychain. The first time a new build reads a key, macOS may ask. Enter your Mac password and click **Always Allow**.
+BugText up to build 308 kept API keys in the Keychain. Newer builds move each key to an encrypted file the first time they read it, and macOS may ask once per key. Enter your Mac password and click **Allow**. If you deny it, paste the key again in Settings ▸ AI.
+
+On a Mac without a Secure Enclave, or before macOS 14, keys stay in the Keychain and macOS may ask again after each update.
+
+### Saved API keys are gone after moving to a new Mac
+
+Keys are encrypted for one Mac. Paste them again in Settings ▸ AI on the new one.
 
 ### Export or import says a tool is missing
 

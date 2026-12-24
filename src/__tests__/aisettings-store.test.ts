@@ -55,7 +55,7 @@ describe("AI settings store", () => {
     expect(store.needsLoad()).toBe(true);
   });
 
-  it("moves keys to the keychain and takes them out of the file", async () => {
+  it("moves keys to secure storage and takes them out of the file", async () => {
     file(withKey);
     const { store, saved } = setup();
     await store.load();

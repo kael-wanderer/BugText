@@ -41,7 +41,22 @@ without applying. AI settings live in
 `uses`, `localCli`, and `maxContextChars`. Legacy `ai.json` migrates to that name;
 v1 settings receive an `agent.v1.json` backup. Startup persists v2 only after
 legacy key transfers succeed; malformed files and failed transfers retain the
-original for a retry. API keys stay in the OS keychain, never in the v2 file.
+original for a retry. API keys are never in the v2 file.
+
+**Saved API keys** (`secrets.rs`) live in `<app config dir>/credentials.json`
+(`secret_file.rs`, mode 0600, replaced in one step). Each key is encrypted with HPKE
+to a private key made in this Mac's Secure Enclave (`secure_enclave.rs`, calling the
+CryptoKit wrapper in `native/secure_enclave.swift`, which `build.rs` compiles) and bound to its id.
+The file holds only the enclave's handle for that key, so a copy is useless on another
+Mac. It does not depend on the app's signature, so updates cause no password prompt.
+It does not protect against another program running as the same user.
+- A key an older build left in the Keychain moves to the file the first time it is
+  read, and leaves the Keychain once the file has been read back. `empty` lists ids
+  without a key, so the Keychain is asked at most once about each.
+- A file this Mac cannot open (new Mac, damage, newer version) reads as "no key". The
+  next save copies it to `credentials.unreadable.json` and starts a new one.
+- Without a Secure Enclave, or before macOS 14, keys stay in the Keychain. A failed
+  save never falls back to it.
 
 Settings is a full-window screen (`src/settings-screen/`) laid over the workbench:
 `⌘,` / BugText ▸ Settings… / the title-bar Settings button open it, and Esc, `⌘[`, Back, the

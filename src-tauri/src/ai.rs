@@ -262,7 +262,7 @@ fn prepare_command(
     Ok((command, workdir, run_root, secrets))
 }
 
-/// Keychain id of the optional Claude Code sign-in token (Settings ▸ AI ▸ Local CLI).
+/// Id of the optional saved Claude Code sign-in token (Settings ▸ AI ▸ Local CLI).
 pub const CLAUDE_TOKEN_ID: &str = "cli-claude-token";
 
 /// How Claude Code is authenticated for a run: an API key if one is saved,

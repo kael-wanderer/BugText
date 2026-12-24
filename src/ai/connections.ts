@@ -149,11 +149,11 @@ async function request(
     throw new Error(NO_ANSWER);
   }
   if (!response.ok) {
-    // A bearer connection with no key read (Keychain refused, or never saved) was
+    // A bearer connection with no key read (it could not be opened, or was never saved) was
     // sent without one; the 401 is about the missing key, not a wrong one.
     if (response.status === 401 && c.auth === "bearer" && !key)
       throw new Error(
-        `BugText could not read the API key for ${c.name}. Allow BugText when macOS asks for the Keychain, or save the key again in Settings ▸ AI.`,
+        `BugText could not read the API key for ${c.name}. Save the key again in Settings ▸ AI ▸ API providers.`,
       );
     throw new Error(statusError(response.status));
   }
