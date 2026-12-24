@@ -31,12 +31,20 @@ export function findQuoteInSource(text: string, quote: string, fromOffset: numbe
   return [at[found], at[found + wanted.length - 1] + 1];
 }
 
-/** First match of `quote` in the rendered preview, from the block at or after `fromLine`. */
-export function findQuote(pane: HTMLElement, quote: string, fromLine: number): Range | null {
+/** Every place `quote` is in source text, as [from, to] offsets. */
+export function matchesInSource(text: string, quote: string): [number, number][] {
   const wanted = squash(quote);
-  if (!wanted) return null;
-  const doc = pane.ownerDocument;
-  const walker = doc.createTreeWalker(pane, NodeFilter.SHOW_TEXT);
+  if (!wanted) return [];
+  const { flat, at } = collapse(text);
+  const found: [number, number][] = [];
+  for (let i = flat.indexOf(wanted); i >= 0; i = flat.indexOf(wanted, i + wanted.length)) found.push([at[i], at[i + wanted.length - 1] + 1]);
+  return found;
+}
+
+/** The rendered text with whitespace collapsed, and the text node and offset of every character.
+ *  `start` is where the first block at or after `fromLine` begins, or -1. */
+export function flattenPane(pane: HTMLElement, fromLine = 0): { flat: string; map: [Text, number][]; start: number } {
+  const walker = pane.ownerDocument.createTreeWalker(pane, NodeFilter.SHOW_TEXT);
   let flat = "";
   const map: [Text, number][] = [];
   let lastBlock: Element | null = null;
@@ -60,12 +68,20 @@ export function findQuote(pane: HTMLElement, quote: string, fromLine: number): R
       map.push([node, i]);
     }
   }
+  return { flat, map, start };
+}
+
+/** First match of `quote` in the rendered preview, from the block at or after `fromLine`. */
+export function findQuote(pane: HTMLElement, quote: string, fromLine: number): Range | null {
+  const wanted = squash(quote);
+  if (!wanted) return null;
+  const { flat, map, start } = flattenPane(pane, fromLine);
   let found = start < 0 ? -1 : flat.indexOf(wanted, start);
   if (found < 0) found = flat.indexOf(wanted);
   if (found < 0) return null;
   const [startNode, startOffset] = map[found];
   const [endNode, endOffset] = map[found + wanted.length - 1];
-  const range = doc.createRange();
+  const range = pane.ownerDocument.createRange();
   range.setStart(startNode, startOffset);
   range.setEnd(endNode, endOffset + 1);
   return range;

@@ -25,7 +25,7 @@ status: draft
 ---
 ```
 
-A properties card above the note shows them; click a value to edit it. Tags count both from `tags` and from `#tag` written in the text. If the block has a mistake, the card says where instead of hiding it.
+A properties card above the note shows them; click a value to edit it. **Hide source** on the card folds the block's text away for as long as the tab is open, and **Show source** brings it back. Tags count both from `tags` and from `#tag` written in the text. If the block has a mistake, the card says where instead of hiding it.
 
 ### Status and superseded notes
 
@@ -36,7 +36,7 @@ A properties card above the note shows them; click a value to edit it. Tags coun
 
 ### Tasks across the folder
 
-**Edit** ▸ **Tasks in Folder…** lists every open checklist item in the folder, grouped by **Overdue**, **Today**, **This week**, **Later** and **No date**. A task can carry a due date as `due:2026-11-20` or `📅 2026-11-20`. Tick a task in the list to tick it in its note; a closed note gets a Recovery snapshot first.
+**Edit** ▸ **Tasks in Folder…** lists every open checklist item in the folder, grouped by **Overdue**, **Today**, **This week**, **Later** and **No date**. A task can carry a due date as `due:2026-11-20` or `📅 2026-11-20`. Tick a task in the list to tick it in its note; a closed note gets a Recovery snapshot first. The list shows each task as you would read it, without Markdown marks or the date code.
 
 ![The Tasks in folder sheet listing open tasks from every note, grouped by Overdue and This week](../images/notes/properties-and-tasks/tasks-in-folder.png)
 

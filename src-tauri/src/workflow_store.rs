@@ -85,7 +85,7 @@ pub fn write_workflow_store(app: tauri::AppHandle, state: tauri::State<'_, Workf
     #[test] fn rejects_unknown_kind_and_bad_items() { assert!(filename("../x").is_err()); assert!(!valid_items("bookmarks", &[serde_json::json!({"id":"a","label":""})])); }
     #[test] fn a_text_search_is_a_query_with_its_three_options_and_nothing_else() {
         let good = serde_json::json!({"id":"a","name":"Launch","folder":"/r","query":"tag:launch winter","caseSensitive":false,"wholeWord":true,"regex":false});
-        assert!(valid_items("text-searches", &[good.clone()]));
+        assert!(valid_items("text-searches", std::slice::from_ref(&good)));
         for (key, value) in [("query", serde_json::json!(" ")), ("query", serde_json::json!("x".repeat(1001))), ("regex", serde_json::json!("yes")), ("folder", serde_json::json!(null)), ("replacement", serde_json::json!("secret")), ("name", serde_json::json!(""))] {
             let mut bad = good.clone(); bad[key] = value;
             assert!(!valid_items("text-searches", &[bad]), "{key}");

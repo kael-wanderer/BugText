@@ -5,6 +5,8 @@ export type DraftRecord = {
   contents: string;
   updatedAt: number;
   windowId: string;
+  /** Written since the app started; set only when drafts are listed. */
+  thisRun?: boolean;
 };
 
 export type DiskState = { mtimeMs: number; size: number } | null;

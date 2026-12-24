@@ -138,12 +138,14 @@ export async function restoreDrafts(deps: {
   reloaded?: boolean;
 }): Promise<void> {
   let drafts: DraftRecord[];
-  try { drafts = (await invoke<DraftRecord[]>("recovery_list_drafts")).filter(isRecoverableDraft); }
+  // A tab of this window that holds the draft, such as one just moved here, lost nothing.
+  try { drafts = (await invoke<DraftRecord[]>("recovery_list_drafts")).filter(draft => isRecoverableDraft(draft) && !ownDrafts.has(draft.id)); }
   catch { return; }
-  if (deps.reloaded) {
-    // A draft of a note open in another window is that window's unsaved text, not something lost here.
-    const elsewhere = await Promise.all(drafts.map(({ path }) =>
-      path ? invoke<boolean>("document_owned_elsewhere", { path }).catch(() => false) : false));
+  // A draft of a note open in another window is that window's unsaved text, not something lost here.
+  // At launch a restored window can have a note open whose draft is from the last session: that one counts.
+  if (deps.reloaded || drafts.some(draft => draft.thisRun)) {
+    const elsewhere = await Promise.all(drafts.map(({ path, thisRun }) =>
+      path && (deps.reloaded || thisRun) ? invoke<boolean>("document_owned_elsewhere", { path }).catch(() => false) : false));
     drafts = drafts.filter((_, index) => !elsewhere[index]);
   }
   if (!drafts.length) return;

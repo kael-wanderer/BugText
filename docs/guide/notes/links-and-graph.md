@@ -27,11 +27,19 @@ Notes are more useful when they point at each other. BugText links notes with pl
 - **In this note**: the links this note makes. **Broken** lists the ones whose target does not exist.
 - **Unlinked mentions**: notes that mention this note's title without linking to it. Click **Link** to turn a mention into a link, or **Skip**.
 
-**Show in Local Graph** at the top of the panel opens the same note as a graph, with its links and backlinks.
+**Show in Local Graph** near the top of the panel opens the same note as a graph, with its links and backlinks.
 
 ### Rename without breaking links
 
 When you rename or move a note in the Explorer, an **Update links?** sheet lists every link that would break. Tick the ones to fix and apply. Open notes change as one undo step; closed notes get a Recovery snapshot first. Settings ▸ Editing ▸ Links controls suggestions and this review.
+
+### Rename a heading
+
+Right-click a heading in the Outline and choose **Rename Heading…** (or press <kbd>F2</kbd> on it, or run **Rename Heading…** from <kbd>⌘</kbd> <kbd>K</kbd>). Type the new words and click **Preview**: you see the heading and every link in the folder that points to it, and can untick links to leave alone. The heading and the links in the same note change as one undo step. Other closed notes get a Recovery snapshot first, and a note that changed since the preview is skipped and named. Headings underlined with `===` or `---` are changed in the editor.
+
+### Check the links of a folder
+
+**Check folder links** in the Links panel (or **Links: Check Folder Links** in <kbd>⌘</kbd> <kbd>K</kbd>) lists links to notes and headings that do not exist, grouped by note. Click one to go to its line. A link BugText could not check, because the note is unreadable or over 2 MB, is listed as not verified, never as broken. The check reads your folder only: it does not open web addresses and does not repair anything.
 
 ### Bookmarks
 

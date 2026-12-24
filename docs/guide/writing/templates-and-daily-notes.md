@@ -35,6 +35,16 @@ Three starter templates are created the first time you use it. Templates are ord
 
 **Quick Note from any app.** Turn it on in Settings ▸ Editing ▸ Templates. While BugText is running, <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>N</kbd> (or the shortcut you record there) opens a small Quick Note panel over the app you are in. It shows where the line will go before you type. <kbd>Return</kbd> adds the line and takes you back to your app; <kbd>Esc</kbd> closes without adding. The line goes to the folder of the BugText window you used last, or to a folder you choose in the same settings. Text you typed but did not add comes back the next time you open the panel that day.
 
+### Process Quick Note entries
+
+Run **Process Quick Note Entries…** from <kbd>⌘</kbd> <kbd>K</kbd> to sort what you jotted down. Pick the inbox or a daily note, then choose for each entry:
+
+- **Make task** turns it into a checklist item where it is.
+- **Append to note…** adds it to another note.
+- **New note…** starts a note with it.
+
+You see the change before it is made. When an entry goes to another note, it keeps its time and all its lines, and a link takes its place. If that note is open, save it first; the entry is replaced only when its text is safely in the other file. If something changed in between, the entry stays and **Retry link only** finishes the job without adding the text twice.
+
 ### Extract to a new note
 
 Select part of a note and choose **Edit** ▸ **Extract Selection to Note…**. The selection moves to a new note beside this one, and a link to the new note takes its place. Undo puts the text back; the new note stays.

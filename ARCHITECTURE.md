@@ -589,6 +589,14 @@ Explicit (one value):
 - Folder file list: `createFileListLoader` in `file-list.ts`. The newest listing wins; a failed listing keeps the last good list of the same folder.
 - External file change on an open tab: `changeDecision` in `recovery-policy.ts` (`unchanged | reload | conflict | deleted`); `checkExternalChange` records a disk version as seen only when the tab accepted the reload (`mayReloadTab`). Checks and saves of one file share the `runSerialized` queue, so only one question about it is open. Before a save writes, `keepReplacedFile` in `recovery.ts` puts a disk version the tab never loaded in Version History; if it cannot, the save stops.
 
+- Review & next: `Advance` in `review/bars.ts` (`idle | marking | opening | complete | failed`). `failed` means the mark is saved and only the opening is retried. Where the review started is kept by `createReviewSession` in `review/session.ts`, in memory only.
+- Moving a tab to another window: `Step` in `tab-transfer.ts` (`choosing | waiting | confirming`); `waiting` is for a Workspace that is still opening, at most 15 s.
+- Settings action editor: the edit session in `settings-screen/action-edit.ts` outlives the page, so an unfinished action survives a page change; it is never written to disk or logs. `saveActions` replaces the file only while it is the version the session read (`ActionsChanged` otherwise; Rust compares again under its lock).
+- Folder link check: `State` in `links/check-view.ts` (`running | done | stopped | failed`). `links/check.ts` says "missing" only when the disk does; a skipped, capped or unreadable target is `unverified`.
+- Rename heading: `Step` in `links/heading-rename-sheet.ts` (`naming | scanning | preview | applying | done`). The plan maps every anchor before to after, so same-named headings whose number shifts are covered. The note itself changes first in one transaction; if that is refused, no other note is touched.
+- Saved excerpt report: `State` in `capture/excerpts-view.ts` (`running | done | failed`). `capture/excerpts.ts` compares source text first, then rendered text in an inert document, with the matcher that following an excerpt uses.
+- Quick Note processing: `State` in `quick-entries/sheet.ts` (`loading | list | preview | writing | unsaved | partial | unreadable`). `quick-entries/run.ts` files the entry first and links it only when the destination file on disk holds the text. An entry is found again by its exact text, and only if that text is unique.
+
 Hand-rolled but guarded (one owner each; keep the guard when changing them):
 
 - Tab dirty state: `TabMeta.dirty` plus `cleanText`, `cleanReloads` and recovery's `diskStats`/`keptStats`. Saving, save failed and missing exist only as dialogs.

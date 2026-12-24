@@ -27,6 +27,8 @@ BugText can search one note, every file in the folder (PDFs included), or just t
 
 Right-click a result to open it to the side, reveal it in Finder or the Explorer, or copy its path. In a git repository, files that git ignores (`.gitignore`) are not searched, and neither are `node_modules` or compiled Python files.
 
+With the search field empty, the panel lists what you searched for lately in this folder (until the window closes) and the searches you saved. Click one to run it again with the same options. After a search, **Save search…** keeps it under a name; saved searches stay in this folder's list until you delete them.
+
 Add operators to narrow the search:
 
 | Operator | Finds notes |

@@ -11,6 +11,20 @@ pub struct DraftRecord {
     pub contents: String,
     pub updated_at: i64,
     pub window_id: String,
+    /// Set while listing: written since the app started, so a window that is still open may own it.
+    #[serde(default, skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
+    pub this_run: bool,
+}
+
+/// When the app started, in milliseconds. Set once, before the first window opens.
+static STARTED: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
+pub fn mark_started() {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(i64::MAX);
+    let _ = STARTED.set(now);
+}
+fn mark_this_run(mut drafts: Vec<DraftRecord>, started: i64) -> Vec<DraftRecord> {
+    for draft in &mut drafts { draft.this_run = draft.updated_at >= started; }
+    drafts
 }
 
 #[derive(Serialize)]
@@ -361,7 +375,7 @@ pub fn recovery_set_aside_draft(app: tauri::AppHandle, id: String) -> Result<(),
 
 #[tauri::command]
 pub fn recovery_list_drafts(app: tauri::AppHandle) -> Result<Vec<DraftRecord>, String> {
-    Ok(list_drafts_at(&recovery_dir(&app)?))
+    Ok(mark_this_run(list_drafts_at(&recovery_dir(&app)?), STARTED.get().copied().unwrap_or(i64::MAX)))
 }
 
 #[tauri::command]
@@ -481,7 +495,19 @@ mod tests {
             contents: "work".into(),
             updated_at: 1,
             window_id: "main".into(),
+            this_run: false,
         }
+    }
+
+    #[test]
+    fn drafts_written_since_the_app_started_are_marked_and_the_mark_is_never_stored() {
+        let dir = tmp();
+        let (mut old, mut new) = (draft("old"), draft("new"));
+        old.updated_at = 99; new.updated_at = 100; old.this_run = true;
+        for item in [&old, &new] { write_draft_at(&dir, item).unwrap(); }
+        let listed = mark_this_run(list_drafts_at(&dir), 100);
+        assert_eq!(listed.iter().map(|d| (d.id.as_str(), d.this_run)).collect::<Vec<_>>(), [("new", true), ("old", false)]);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

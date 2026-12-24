@@ -31,7 +31,7 @@ The **Toggle Sub window** button in the window toolbar adds a second pane, calle
 
 To read two notes side by side, click **Second file** in Main's toolbar and pick a note: open tabs come first, then the folder's files. It opens in Sub (moved there if it was already open in Main), and Main switches to the editor if it showed a preview.
 
-Each pane's toolbar switches between **Single** (editor), **Read** and **Preview** (editor and preview side by side). While split, **Synced** scrolls the preview with the editor; click it to turn that off. The bar between two panes can be dragged, or clicked (or reached with <kbd>Tab</kbd>) and moved with the arrow keys; double-click it or press <kbd>Return</kbd> to put it back in the middle.
+Each pane's toolbar switches between **Edit**, **Read** and **Split** (editor and preview side by side). While split, **Synced** scrolls the preview with the editor; click it to turn that off. In a narrow pane, controls that do not fit move into **More**. The bar between two panes can be dragged, or clicked (or reached with <kbd>Tab</kbd>) and moved with the arrow keys; double-click it or press <kbd>Return</kbd> to put it back in the middle.
 
 The **Files** button at the top left shows or hides the sidebar. In a narrow window the sidebar opens over the notes instead of beside them.
 
@@ -51,6 +51,8 @@ Each window is named after its file and folder, for example `Project plan.md —
 Pinned workspaces also appear in the Dock menu. If files a workspace remembers have gone missing, a strip at the top says so. **Settings → General → Windows and startup** controls which windows reopen on a regular launch. Opening a file or folder directly starts with the requested items. Unsaved drafts are available from **File → Recover Unsaved Documents…**.
 
 Use **Open Beside…** in a Simple tab’s More menu or context menu to move the tab into a Workspace’s Sub pane. **Move to Workspace…** puts it in Main. **Move to Simple Window…** returns it to a Simple window. A move keeps the file at its current path and retains unsaved text. The editor’s undo history resets.
+
+If no Workspace is open, click **Choose Folder…** in the same sheet, pick the project folder, and check the destination before the tab moves. Cancelling at any point leaves the tab where it was, and a move that fails offers **Retry**.
 
 ### Move around
 

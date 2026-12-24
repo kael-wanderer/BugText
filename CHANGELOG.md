@@ -7,6 +7,15 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 ## [Unreleased]
 
 ### Added
+- Process Quick Note Entries (palette): go through the entries of the inbox or a daily note one at a time and make each a task, add it to another note or start a note with it, with a preview first. The other note is on disk before the entry becomes a link; if the second step fails the entry stays and Retry link only adds nothing twice.
+- Check Saved Excerpts (palette): lists the folder's saved excerpts as Matches, Found elsewhere, Needs review, Missing source or Unchecked, and shows each beside what its source says now. Read only.
+- Rename Heading (Outline right-click, F2, palette): previews the heading and every link in the folder to it, also links to a same-named heading whose number shifts, then changes them. Notes that changed since the preview are skipped and named.
+- Check folder links (Links panel, palette): lists links to missing notes and headings by note. What could not be checked is listed as not verified, never as broken. No web requests, no repairs.
+- Find in Folder: recent searches for this session and saved searches for the folder, both with their options. They show while the field is empty.
+- Review queue: Review & next marks a note and opens the next one, and Return to work goes back to the note, cursor and scroll position from before the review. Both are also in the View menu, without a shortcut.
+- Move a tab to a Workspace that is not open yet: Choose Folder… in the move sheet opens the project folder, then asks before moving. A failed move offers Retry.
+- The AI panel bar says what an action will send, how much and to which engine. The run sheet of an action says how many notes were left out and how much text was cut.
+- The capture menu shows the shortcut of each choice, as set in Settings.
 - MCP: three tools for agents. `get_backlinks` lists the links other notes have to a note, with the line each is on. `read_properties` returns a note's properties and revision without its text. `update_properties` changes or removes named properties and leaves comments, order and text as they are, with the same recovery copy, conflict checks and Undo as `update_note`.
 - Simple windows for loose documents, with Continue, contextual document actions and tabbed PDF, Markdown, text and HTML. Opening a folder uses a separate Workspace window with the existing Workbench. General controls where new files open and which window types return on launch.
 - Move an open tab between Simple and Workspace, or use Open Beside to bring it into a Workspace's Sub pane. Tab moves preserve unsaved text and reading positions through the existing recovery and document engines.
@@ -98,6 +107,9 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
   and Later; discarded drafts can be brought back for seven days or undone from a toast.
 
 ### Changed
+- Window toolbar: the view modes are Edit, Read and Split in every window. In a narrow pane, controls that do not fit move into More, and tooltips show the shortcut in use.
+- The properties card has Hide source, which folds the properties block away for as long as the tab is open. Show source, a search match or the cursor opens it again.
+- Project Overview and Tasks in Folder show tasks without Markdown marks and date codes.
 - Saved API keys no longer make macOS ask for your password after every update. They are now kept in a file encrypted with this Mac's security chip (the Secure Enclave) instead of the Keychain. Existing keys move over the first time they are used, and macOS may ask once more for each. On a new Mac, enter the keys again. Macs without that chip, or before macOS 14, keep using the Keychain.
 - AI actions and recipes are one list, called actions. Settings ▸ AI ▸ Actions has one list you can reorder, one form and one **Start from…** menu; **Reads** and **Result** decide how an action runs. An action that reads chosen notes, or writes a note or properties, is marked **Asks first** and shows what will be sent before every run, as recipes did. In ⌘K every action is `AI: <name>`, and **AI: Actions…** (was AI: Recipes…) lists them all; a shortcut set for it keeps working. `ai-actions.json` is unchanged.
 - BugText asks before it changes a file outside the files and folders you opened or saved to (`docs/specs/save-path-checks.html`), for example a note you reached through a link. The question is a macOS dialog that shows where the change really lands. Allow remembers that one file; Don't Save (or Esc) writes nothing and keeps your text and its recovery draft; Return does nothing, so typing cannot allow it. Agents are refused instead of asking, and BugText's own settings folder cannot be written from a document. Changes outside the list are also noted in `path-grants-log.jsonl` in the settings folder on this Mac (time, action and path; never contents).
@@ -128,6 +140,10 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 - Mermaid 12 (12.3): diagrams keep the previous dagre layout and classic look, with the same strict security settings. Clears the bundled KaTeX advisory.
 
 ### Fixed
+- Settings ▸ AI ▸ Actions keeps an unfinished action when you look at another page, and no longer overwrites changes made to the actions file in the meantime: it shows both versions to compare.
+- A window opened while another one has unsaved text no longer says that text was recovered from the last session.
+- A quick action stops when the selection or note it was shown for has changed, instead of sending the whole note.
+- Headings of closed notes with Windows line endings were missing from link checks and suggestions after the note changed on disk.
 - Settings opens in a Simple window with no document. It was a blank area until you opened or created a note. (BUG-086)
 - AI commands in a Simple window show their answer: the AI panel opens beside the document for New chat, Proofread, Rewrite, Summarize and your own actions, and closes with ×. The command ran before, but the panel stayed hidden. (BUG-087)
 - A Workspace window left with the AI panel open brings the chat back after a restart. The panel came back empty until you closed and opened it. (BUG-088)

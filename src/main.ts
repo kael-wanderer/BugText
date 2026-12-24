@@ -302,11 +302,14 @@ const outlineView = createOutlineView(document.getElementById("outline-panel")!,
   menu: (line, x, y) => showContextMenu(x, y, [{ label: "Go to Heading", action: () => activeView().jumpToLine(line) }, { label: "Rename Heading…", action: () => void renameHeading(line) }]),
   rename: line => void renameHeading(line),
 });
+/** "missing" only when the system says the file is not there. */
+const onDisk = (path: string): Promise<"exists" | "missing" | "unknown"> => invoke("file_stat", { path }).then(() => "exists" as const, error => /\(os error (2|20)\)/.test(String(error)) ? "missing" as const : "unknown" as const);
 /** Indexed notes with the unsaved text of open tabs. */
 const liveNotes = () => linkIndex.notes().map(note => {
   const found = findTabByPath(getState().windows, note.path);
   return found ? parseNote(note.path, editorForTab(found.tab.id).getText(found.tab.id)) : note;
 });
+const liveText = async (path: string): Promise<string> => { const found = findTabByPath(getState().windows, path); return found ? editorForTab(found.tab.id).getText(found.tab.id) : invoke<string>("read_file", { path }); };
 const mentionsSection = createMentionsSection({
   notes: liveNotes,
   folder: () => getState().folder,
@@ -339,8 +342,8 @@ const linksPanel = createLinksPanel(outlineView.linksHost, linkIndex, () => {
   const { createLinkCheck } = await import("./links/check-view");
   return createLinkCheck(host, {
     index: linkIndex, notes: liveNotes, back,
-    text: async path => { const found = findTabByPath(getState().windows, path); return found ? editorForTab(found.tab.id).getText(found.tab.id) : invoke<string>("read_file", { path }); },
-    onDisk: path => invoke("file_stat", { path }).then(() => "exists" as const, error => /\(os error (2|20)\)/.test(String(error)) ? "missing" as const : "unknown" as const),
+    text: liveText,
+    onDisk,
     open: (path, line) => openPathAt(path, view => view.jumpToLine(line)),
   });
 });
@@ -1035,6 +1038,8 @@ function allCommandItems(): PaletteItem[] {
     command("read", "View: Read", () => setMode(activeWindowId(), "preview")),
     command("perf.diagnostics", "Workspace: Show Performance Diagnostics", () => { settingsScreen.close(); openDiagnostics(); }),
     command("links.rename_heading", "Rename Heading…", () => void renameHeading()),
+    command("quickNote.process", "Process Quick Note Entries…", () => void processQuickNotes()),
+    command("capture.check_excerpts", "Check Saved Excerpts…", () => void checkSavedExcerpts()),
     command("links.check_folder", "Links: Check Folder Links", checkFolderLinks),
     command("view.graph", "Graph: Open Local Graph", () => { focusMode.exit(); settingsScreen.close(); activeView().showGraph("local"); }),
     command("view.folder_graph", "Graph: Open Folder Graph", () => { focusMode.exit(); settingsScreen.close(); activeView().showGraph("folder"); }),
@@ -4275,34 +4280,35 @@ async function highlightQuote(quote: string, fromLine: number, windowId: string)
 
 // Capture while reading. The menu, sheet and writer load on first use.
 let capture: Capture | null = null;
+const captureWriter = (folder: string): import("./capture/write").CaptureWriteDeps => ({
+  folder,
+  findOpen: (path) => {
+    const found = findTabByPath(getState().windows, path);
+    return found ? { tabId: found.tab.id, text: editorForTab(found.tab.id).getText(found.tab.id) } : null;
+  },
+  appendToTab: (tabId, text) => editorForTab(tabId).appendText(tabId, text),
+  exists: async (path) => { try { await invoke("file_stat", { path }); return true; } catch { return false; } },
+  // Confined to the folder: a symlink out of it must not put that file's text in Recovery.
+  read: (path) => invoke<string>("read_file", { path, folder }),
+  snapshot: (path, text, label) => manualSnapshot(path, text, label, true),
+  append: (root, relative, text) => invoke<string>("append_note", { folder: root, relative, text }),
+  create: (args) => invoke<string>("create_from_template", args),
+  recordStat,
+  afterWrite: (path) => {
+    void invoke<string>("read_file", { path }).then((text) => {
+      workspaceIndex.onFileChanged(path, text);
+      linkIndex.onFileChanged(path, text);
+    }).catch(() => {});
+  },
+  refreshExplorer: async () => { await refreshExpandedDirs(); await refreshFileList(); },
+});
 async function withCapture(run: (c: Capture) => Promise<void>): Promise<void> {
   if (!capture) {
     const [{ createCapture }, selection] = await Promise.all([import("./capture/controller"), import("./capture/selection")]);
     capture = createCapture({
       doc: document,
       active: () => activeCaptureNote(selection),
-      writer: (folder) => ({
-        folder,
-        findOpen: (path) => {
-          const found = findTabByPath(getState().windows, path);
-          return found ? { tabId: found.tab.id, text: editorForTab(found.tab.id).getText(found.tab.id) } : null;
-        },
-        appendToTab: (tabId, text) => editorForTab(tabId).appendText(tabId, text),
-        exists: async (path) => { try { await invoke("file_stat", { path }); return true; } catch { return false; } },
-        // Confined to the folder: a symlink out of it must not put that file's text in Recovery.
-        read: (path) => invoke<string>("read_file", { path, folder }),
-        snapshot: (path, text, label) => manualSnapshot(path, text, label, true),
-        append: (root, relative, text) => invoke<string>("append_note", { folder: root, relative, text }),
-        create: (args) => invoke<string>("create_from_template", args),
-        recordStat,
-        afterWrite: (path) => {
-          void invoke<string>("read_file", { path }).then((text) => {
-            workspaceIndex.onFileChanged(path, text);
-            linkIndex.onFileChanged(path, text);
-          }).catch(() => {});
-        },
-        refreshExplorer: async () => { await refreshExpandedDirs(); await refreshFileList(); },
-      }),
+      writer: captureWriter,
       settings: () => appSettings.current,
       saveSettings: (next) => { appSettings.set(next); void appSettings.write(next).catch(() => {}); },
       noteFiles: () => fileList.filter((file) => isMarkdownFile(file)),
@@ -4315,6 +4321,45 @@ async function withCapture(run: (c: Capture) => Promise<void>): Promise<void> {
     });
   }
   await run(capture);
+}
+/** Quick Note entries of the inbox, a daily note or the note in front, one at a time. */
+async function processQuickNotes(): Promise<void> {
+  const folder = getState().folder;
+  if (!folder) { showToast("Open a folder to process its Quick Note entries."); return; }
+  const [{ showQuickEntries }, { entrySources }] = await Promise.all([import("./quick-entries/sheet"), import("./quick-entries/sources")]);
+  if (getState().folder !== folder) return;
+  const writer = noteLinkWriter(folder, "Before processing a Quick Note entry"), findOpen = writer.findOpen;
+  writer.read = path => invoke<string>("read_file", { path, folder });
+  writer.findOpen = path => {
+    const open = findOpen(path);
+    return open && { ...open, apply: changes => { open.apply(changes); const found = findTabByPath(getState().windows, path); if (found) linkIndex.onFileChanged(path, editorForTab(found.tab.id).getText(found.tab.id), false); } };
+  };
+  showQuickEntries(document.getElementById("app")!, {
+    folder, capture: captureWriter(folder), source: writer,
+    sources: entrySources(fileList, appSettings.current.templates.inboxFile, activeMeta()?.path ?? null, folder),
+    notes: () => fileList.filter(isMarkdownFile),
+    onDisk: path => invoke<string>("read_file", { path, folder }),
+    save: async path => {
+      const found = findTabByPath(getState().windows, path), back = getState().activeWindowId, backTab = getWindow(back)?.activeTabId;
+      if (!found) return true;
+      activateTab(found.windowId, found.tab.id);
+      const saved = await doSave(false);
+      if (backTab && tabIn(back, backTab)) activateTab(back, backTab);
+      return saved;
+    },
+    open: (path, line) => openPathAt(path, view => view.jumpToLine(line)),
+    current: () => getState().folder === folder,
+  });
+}
+async function checkSavedExcerpts(): Promise<void> {
+  if (!getState().folder) { showToast("Open a folder to check its saved excerpts."); return; }
+  const [{ showExcerptReport }, { renderMarkdown }] = await Promise.all([import("./capture/excerpts-view"), import("./preview")]);
+  if (!getState().folder) return;
+  showExcerptReport(document.getElementById("app")!, {
+    index: linkIndex, notes: liveNotes, text: liveText, onDisk,
+    render: markdown => new DOMParser().parseFromString(renderMarkdown(markdown), "text/html").body,
+    open: (path, line) => openPathAt(path, view => view.jumpToLine(line)),
+  });
 }
 function runCapture(action: CaptureAction): void { void withCapture((c) => c.run(action)); }
 

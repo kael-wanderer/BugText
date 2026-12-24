@@ -29,6 +29,8 @@ Each entry says when it changed, how much, and by what route: a coding CLI run, 
 2. Changed blocks are marked in the note and in the Outline. Step through them with **Next change ›** and **‹** in the bar, or **View** ▸ **Next Change** and **Previous Change**. The bar shows which change you are on, for example "2 of 5".
 3. **Show diff** compares the note with the version you last reviewed. **More** ▸ **Explain changes** asks AI for a summary of the changes, grouped by section. In a narrow window, **Show diff** moves into **More** too.
 4. Click **Mark reviewed** (also **View** ▸ **Mark as Reviewed**), or **More** ▸ **Later** to come back to it.
+5. To go through several notes, click **Review & next** instead: it marks this note reviewed and opens the next one in the queue. If the next note cannot be opened, the bar says so and offers **Retry open**.
+6. **Return to work** in the queue takes you back to the note, cursor and scroll position you had before you started reviewing. If you closed that tab, the queue says so and offers **Show Files**.
 
 ![A changed note with change marks, the one-row review bar with the change stepper, Show diff, More and Mark reviewed, and the review queue in the sidebar](../images/reading/review-queue/review-bar.png)
 

@@ -15,7 +15,7 @@ Reading is where ideas come from, and copying quotes by hand loses where they ca
 
 ### Capture a selection
 
-1. Select text in a Markdown note, in the editor or in Reading view. A small menu appears beside the selection.
+1. Select text in a Markdown note, in the editor or in Reading view. A small menu appears beside the selection, with the shortcut of each choice that has one.
 2. Choose what to do:
    - **Excerpt** saves the passage as a quote with a link back to its heading (also **Edit** ▸ **Save Excerpt…**, <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>E</kbd>).
    - **Task** saves it as a checklist item (also **Edit** ▸ **Task from Selection…**).
@@ -36,6 +36,17 @@ Text selected in Reading view is saved exactly as you see it, without stray Mark
 ### Follow a link back
 
 Click the link in a saved excerpt or task. BugText opens the source at its heading and highlights the quoted passage. If the passage has since changed, it says so instead of highlighting the wrong text.
+
+### Check saved excerpts
+
+Run **Check Saved Excerpts…** from <kbd>⌘</kbd> <kbd>K</kbd> to compare every excerpt in the folder with its source:
+
+- **Matches**: the passage is still in its section.
+- **Found elsewhere**: the same words are now in another section.
+- **Needs review**: the passage changed, or it is there more than once.
+- **Missing source** and **Unchecked**: the source is gone, or it is not a Markdown note BugText can read.
+
+Click an excerpt to see it beside what the section says now, and open either note. The report never changes the quote or the source.
 
 ### Companion notes
 
