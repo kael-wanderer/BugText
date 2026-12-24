@@ -8,16 +8,16 @@ fn config_string<'a>(config: &'a str, key: &str) -> Option<&'a str> {
 }
 
 fn main() {
-    let config_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.conf.json");
+    // Asked when it runs, not `env!`: cargo may reuse this script compiled in another
+    // checkout, and would then read that checkout's identifier and build number.
+    let folder = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
+    let config_path = std::path::Path::new(&folder).join("tauri.conf.json");
     println!("cargo:rerun-if-changed={}", config_path.display());
-    if let Ok(config) = std::fs::read_to_string(&config_path) {
-        if let Some(identifier) = config_string(&config, "identifier") {
-            println!("cargo:rustc-env=BUGTEXT_IDENTIFIER={identifier}");
-        }
-        // The runtime config omits bundle settings, so the build number is baked in.
-        if let Some(build) = config_string(&config, "bundleVersion") {
-            println!("cargo:rustc-env=BUGTEXT_BUILD={build}");
-        }
-    }
+    let config = std::fs::read_to_string(&config_path).expect("tauri.conf.json is readable");
+    let identifier = config_string(&config, "identifier").expect("tauri.conf.json has an identifier");
+    println!("cargo:rustc-env=BUGTEXT_IDENTIFIER={identifier}");
+    // The runtime config omits bundle settings, so the build number is baked in.
+    let build = config_string(&config, "bundleVersion").expect("tauri.conf.json has a bundleVersion");
+    println!("cargo:rustc-env=BUGTEXT_BUILD={build}");
     tauri_build::build()
 }

@@ -87,6 +87,7 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-079 | 2026-12-22 | MCP | Minor | Rust test `closed_without_reply_says_not_running`, about 1 run in 50 | A request sent just as BugText closed failed with "couldn't complete the request" instead of "isn't running", and was not tried again | fixed (build 303) |
 | BUG-080 | 2026-12-22 | Export / PDF | Minor | Any note with `- [ ]`, exported as PDF on macOS | An open task printed as a boxed "?" and a done one as a colour emoji | fixed (build 304) |
 | BUG-081 | 2026-12-24 | Save / chosen paths | Major | VM check of the Source Control split | A file or folder opened from Finder while BugText was not running was not put on the chosen-paths list, so the first save or Git action there asked for permission | fixed (build 305) |
+| BUG-082 | 2026-12-24 | Updates / build | Major | Building 305; About in build 304 | Build 304 showed and compared build number 295, so the update check would have offered 304 to itself for good | fixed (build 305) |
 
 > Delete the example row once real bugs are logged.
 
@@ -796,4 +797,11 @@ Copy this template for each new bug:
 - **Found:** 2026-12-24, committing in a folder opened with `open -a` on a closed app, in a VM. In builds 301 to 304; the question appears since 302.
 - **Cause:** macOS hands the path over before `setup` runs `path_grants::init`, and `chosen` did nothing without a list.
 - **Fix:** the list is one state, `List` in `path_grants.rs` (`Waiting | Ready`): choices made while waiting are added when it loads. Until then every write is still refused. Tests: `a_path_that_starts_the_app_is_on_the_list_once_it_loads`, `a_path_that_starts_the_app_joins_the_saved_list`.
+- **Status:** fixed (build 305).
+
+### BUG-082 — The app carries another build's number
+
+- **Found:** 2026-12-24. Building 305 stopped with "`BUGTEXT_IDENTIFIER` not defined"; About in the shipped 304 then showed 295 (its Info.plist says 304). Builds 296 to 303 were not checked and are probably wrong the same way.
+- **Cause:** `build.rs` found `tauri.conf.json` through `env!("CARGO_MANIFEST_DIR")`, fixed when the script is compiled. A test checkout under `/private/tmp` had shared the target folder, cargo reused its compiled script, and that read the other checkout's config. Once that folder was deleted, nothing was set.
+- **Fix:** `build.rs` asks for the folder when it runs, and stops the build when the config, the identifier or the build number is missing. Checked in About in the VM.
 - **Status:** fixed (build 305).

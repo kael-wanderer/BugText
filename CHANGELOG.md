@@ -126,6 +126,7 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 
 ### Fixed
 - Opening a file or folder from Finder while BugText is not running counts as choosing it, so the first save or Git action there no longer asks for permission. (BUG-081)
+- About, Settings and the update check use the build's real number again; build 304 took itself for 295, so it would have kept offering an update to itself. (BUG-082)
 - PDF export: an open task prints as an empty checkbox instead of a boxed "?", and a done one as a matching ticked box instead of an emoji. (BUG-080)
 - After a PDF, Word or image export, a short message names the file that was saved.
 - MCP: an agent whose request arrives just as BugText closes is told that BugText isn't running, instead of "BugText couldn't complete the request." (BUG-079)
