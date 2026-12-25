@@ -993,6 +993,7 @@ function allCommandItems(): PaletteItem[] {
     ...sourceControl.paletteItems(),
     command("show_table_view", "Show Table View", () => { void showTableView(); }),
     command("view.project_overview", "Project Overview", () => showOverview()),
+    command("export.combine", "Combine Notes…", () => void combineNotes()),
     command("new", "New File", newDoc),
     command("file.new_typed_note", "New Typed Note", () => withOrganize((actions) => void actions.newTypedNote())),
     command("file.import_web", "Import: Web Page…", () => startImport("web")),
@@ -2949,7 +2950,29 @@ const documentExport = createDocumentExport({
   activeTab: activeMeta, activeView,
   settings: () => appSettings.current, saveSettings: appSettings.save,
   openExportSettings: () => settingsScreen.open("export"), toast: showToast,
+  combine: () => getState().folder ? () => void combineNotes() : null,
 });
+
+/** Combine Notes…: starts with the notes of `directory`, or with the note in front. */
+async function combineNotes(directory?: string): Promise<void> {
+  const folder = getState().folder;
+  if (!folder) { showToast("Open a folder to combine its notes."); return; }
+  const [{ combineNotes: open }, { explorerOrder }] = await Promise.all([import("./export/combine-export"), import("./export/combine-check")]);
+  if (getState().folder !== folder || document.querySelector(".combine-sheet")) return;
+  const root = folder.replace(/\/$/, ""), notes = () => explorerOrder(fileList.filter(isMarkdownFile));
+  const path = activeMeta()?.path, active = path && isMarkdownFile(path) && path.startsWith(`${root}/`) ? path : null;
+  const all = notes().map(note => `${root}/${note}`);
+  open(document.getElementById("app")!, {
+    folder, notes, active, title: basename((directory ?? folder).replace(/\/$/, "")),
+    start: directory ? all.filter(note => note.startsWith(`${directory.replace(/\/$/, "")}/`)) : active ? [active] : [],
+    read: async note => {
+      const tab = findTabByPath(getState().windows, note)?.tab;
+      return tab ? { text: editorForTab(tab.id).getText(tab.id), dirty: tab.dirty } : { text: await invoke<string>("read_file", { path: note, folder }), dirty: false };
+    },
+    settings: () => appSettings.current, saveSettings: appSettings.save,
+    openExportSettings: () => settingsScreen.open("export"), toast: showToast,
+  });
+}
 
 function openHelp(): void {
   openInWindow(getState().activeWindowId, { path: null, name: "BugText Help", text: helpDoc });
@@ -4204,6 +4227,7 @@ initExplorer(
       void compareFiles(selectedPath, path),
     onMarkSuperseded: (path) => void lifecycleBars.markNote(path),
     onOverview: (folder) => showOverview(folder),
+    onCombine: (folder) => void combineNotes(folder),
     onAddToChat: (path) => {
       void doOpenPath(path).then(() => setAIVisible(true));
     },
@@ -4627,6 +4651,8 @@ listenScoped<string>("menu", (event) => {
       return void documentExport.runFromMenu("img-png");
     case "export.image.svg":
       return void documentExport.runFromMenu("img-svg");
+    case "export.combine":
+      return void combineNotes();
     case "view.filter_panel":
       settingsScreen.close();
       if (document.body.classList.contains("search-active")) setSearchActive(false);

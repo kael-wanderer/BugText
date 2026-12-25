@@ -23,6 +23,7 @@ Local QA doc (this folder is gitignored). Update as features/cases change.
 | Terminal config (picker/editor/font/theme) | 22-terminal-config.md | TERM-01..07 | new |
 | Find in Folder (content search) | 20-search.md | SRCH-02..08 | new |
 | Export | 11-export.md | EXP-01..11 | |
+| Combine notes | 33-combine-notes.md | COMB-01..06 | |
 | PDF reader | 12-pdf-reader.md | PDF-01..05 | |
 | Acrobat-style PDF editor | 26-pdf-editor.md | PDFE-00-01..PDFE-09-05 | M12 UI smoke: visual edits, direct fallback, OCR, object safety, recovery |
 | Excalidraw | 13-excalidraw.md | EXC-01..09 | |

@@ -473,6 +473,16 @@ passes title, author and date as Pandoc `-M` metadata, never raw Typst. Standard
 no preset or metadata and retains the existing arguments. Tool diagnostics report paths
 and versions and cache Typst fonts until Check again.
 
+Combine Notes (`export/combine*.ts`, loaded on demand) joins notes of the open folder into one PDF or
+DOCX. `combine-check.ts` reads each note for the sheet (title, links, missing pictures, reference file);
+`combine-sheet.ts` holds the order; `combine-export.ts` reads the notes again, renders each with
+`renderExportArticle` and sends one page. `combine.ts` does the joining on the rendered DOM, without file
+access: only its own `chapter-N` / `chapter-N-K` ids stay, links to listed notes become `#id`, other note links
+become text, and picture paths become relative to the folder, which is Pandoc's `--resource-path`; a picture
+outside the folder is left out. Rust (`CombinedArgs` in `export.rs`) checks the title and contents choice, which
+replace the preset's, adds a fixed Lua filter for the page breaks after the citation filter, and stops Pandoc's process
+group after two minutes.
+
 Citations use a note's `bibliography` property or the open folder's `references.bib` /
 `references.json`. Preview formats Chicago author-date, APA or IEEE; PDF and Word
 exports use Pandoc citeproc with bundled styles and a restricted citation filter.
@@ -576,6 +586,7 @@ Explicit (one value):
 
 - Update check: `UpdateCheckState` in `updater.ts` (`idle | checking | up-to-date | update | failed`).
 - Folder search: `SearchPhase` in `search-run.ts` (`idle | text | pdf | done | stopped | error`).
+- Combine Notes sheet: `State` in `export/combine-sheet.ts` (`checking | ready | exporting | failed`), changed only by `show`; a turn number drops late checks.
 - Link hover card content: `CardState` in `links/hover-state.ts`.
 - AI settings load: `AISettingsLoad` in `ai/aisettings-write-guard.ts` (`loading | unreadable | keys-not-moved | ready`), held and changed only by `createAISettingsStore` in `ai/aisettings-store.ts`, which also owns the settings in use. Only `ready` may write `agent.json`; another window's change to the file reruns the full load when not `ready`.
 - Lazily loaded panels and modules: `lazyLoad` in `lazy-load.ts` (not started, loading, loaded; a failed load goes back to not started). Used for the Filter panel and the Replace flow.

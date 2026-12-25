@@ -1,6 +1,6 @@
 ---
 title: What is BugText?
-summary: A one-minute tour: a fast Mac editor for Markdown notes, PDFs and code, with AI that stays under your control.
+summary: A one-minute tour of a fast Mac editor for Markdown notes, PDFs and code, with AI that stays under your control.
 ---
 
 BugText is a Mac app for working with a folder of plain files. You write Markdown notes with a live preview beside them, read and mark up PDFs, edit code and config files, and ask AI about any of it. Everything stays as ordinary files on your Mac, so other apps, Git and AI agents can use the same folder.

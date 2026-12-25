@@ -6,7 +6,12 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 
 ## [Unreleased]
 
+### Added
+- Combine Notes… (File ▸ Export, the Export menu, a folder's right-click menu, palette): joins up to 200 notes of the open folder into one PDF or Word file. Each note is a chapter on a new page, links between the notes go to the right chapter or heading, and pictures, footnotes and one reference list come along. Put the chapters in order by dragging or with ⌥↑ and ⌥↓, or add every note a note links to. The notes are not changed.
+
 ### Fixed
+- The export sheet no longer says "All images found" when a picture in a folder above the note (`../`) is missing. (BUG-090)
+- Two pages of the guide had properties BugText could not read, because of a colon in the summary.
 - Project Overview shows a decision's summary without Markdown marks, like the tasks below it. Copy as Markdown keeps them. (BUG-089)
 
 ## [0.5.0] - 2026-12-25

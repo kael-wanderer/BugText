@@ -26,6 +26,19 @@ Presets set page size and margins, page numbers, font and line spacing, a title 
 > [!NOTE]
 > Document export needs Pandoc and Typst: `brew install pandoc typst`. If either is missing, the sheet shows the command to install it. Settings ▸ Export shows which versions BugText found.
 
+### Combine notes into one document
+
+Turn several notes of the open folder into one report. Each note becomes a chapter that starts on a new page.
+
+1. Right-click a folder in the Explorer and choose **Combine Notes…**. Or open a note and choose **File** ▸ **Export** ▸ **Combine Notes…** to start with that note.
+2. Put the chapters in order: drag them, use the arrows, or press <kbd>⌥</kbd> <kbd>↑</kbd> and <kbd>⌥</kbd> <kbd>↓</kbd> on a chapter. **Add note…** adds one more, and **✕** takes one out.
+3. Choose PDF or Word, a preset, and what the contents page lists. Then click **Export…**.
+
+Links between the notes go to the right chapter or heading. Links to notes that are not in the list become plain text. If your notes cite references, the document ends with one reference list.
+
+> [!TIP]
+> To keep an order for next time, click **Copy as links** and paste the list into a note. Later, combine that note and click **Add linked notes**: the chapters come back in the same order.
+
 ### Export an image
 
 **File** ▸ **Export** ▸ **Image** ▸ **PNG Image…** or **SVG Image…** saves the rendered note as a picture. Images keep the coloured callout boxes.
@@ -40,6 +53,7 @@ Presets set page size and margins, page numbers, font and line spacing, a title 
 ## What it will not do
 
 - Export never changes the note.
+- Combine Notes takes up to 200 notes, and they must share one reference file if they cite.
 - It does not upload anything: Pandoc and Typst run on your Mac.
 - Bibliography files must be inside the open folder and under 5 MB.
 

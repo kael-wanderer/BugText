@@ -5,8 +5,11 @@ export type ExportPreset = {
   title: { mode: "none" | "first-heading" | "file-name"; author: string; date: "none" | "export" };
   contents: { toc: boolean; depth: number; numbered: boolean };
 };
-export type ExportSettings = { presets: ExportPreset[]; last: { pdf: string; docx: string }; citationStyle?: "chicago" | "apa" | "ieee" };
+export type ExportSettings = { presets: ExportPreset[]; last: { pdf: string; docx: string; combine?: CombineChoice }; citationStyle?: "chicago" | "apa" | "ieee" };
 export type ExportFormat = "pdf" | "docx";
+/** The contents page of combined notes. */
+export type CombineContents = "none" | "chapters" | "sections";
+export type CombineChoice = { format: ExportFormat; preset: string; contents: CombineContents };
 
 const base: ExportPreset = { id: "standard", name: "Standard", builtIn: "standard", page: { size: "a4", marginMm: 25, numbers: "none" }, type: { font: null, sizePt: 11, lineSpacing: 1.15 }, title: { mode: "none", author: "", date: "none" }, contents: { toc: false, depth: 2, numbered: false } };
 export const BUILT_IN_PRESETS: ExportPreset[] = [base,
@@ -37,6 +40,15 @@ export function lastPreset(settings: ExportSettings, format: ExportFormat): Expo
 }
 export function rememberLast(settings: ExportSettings, format: ExportFormat, id: string): ExportSettings {
   return { ...settings, last: { ...settings.last, [format]: id } };
+}
+/** The last choices for combined notes; Report, as PDF, with the chapters listed, the first time. */
+export function lastCombine(settings: ExportSettings): CombineChoice {
+  const last: Partial<Record<keyof CombineChoice, unknown>> = object(settings.last.combine) ? settings.last.combine : {};
+  return {
+    format: last.format === "docx" ? "docx" : "pdf",
+    preset: presetsFor(settings).find(p => p.id === last.preset)?.id ?? "report",
+    contents: last.contents === "none" || last.contents === "sections" ? last.contents : "chapters",
+  };
 }
 export function validPresetName(name: string, presets: ExportPreset[], exceptId?: string): boolean {
   const trimmed = name.trim(); return trimmed.length > 0 && name.length <= 40 && !presets.some(p => p.id !== exceptId && p.name.trim().toLowerCase() === trimmed.toLowerCase());

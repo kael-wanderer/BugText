@@ -22,6 +22,8 @@ type DocumentExportDeps = {
   saveSettings(settings: Settings): void;
   openExportSettings(): void;
   toast(text: string): void;
+  /** Opens Combine Notes; null when no folder is open. */
+  combine(): (() => void) | null;
 };
 
 export function errorText(error: unknown): string {
@@ -62,7 +64,7 @@ export function createDocumentExport(deps: DocumentExportDeps) {
     if (!tab) return;
     try {
       const { showExportSheet } = await import("./export-sheet");
-      const { missingImages, exportTitle, exportDate, fontAvailable } = await import("./checks");
+      const { missingImages, exportTitle, exportDate, presetToSend } = await import("./checks");
       const text = deps.activeView().editor.getText(tab.id);
       const missing = await missingImages(text, tab.path, path => invoke("file_stat", { path }));
       const citation = await citationExportContext(tab, text);
@@ -84,11 +86,9 @@ export function createDocumentExport(deps: DocumentExportDeps) {
         firstHeading: preset.id !== "standard" && preset.title.mode === "first-heading" ? value => { heading = value; } : undefined,
       });
       const standard = preset.id === "standard";
-      const safePreset = !standard && kind === "pdf" && !fontAvailable(preset.type.font, choice.fonts)
-        ? { ...preset, type: { ...preset.type, font: null } } : preset;
       const meta = standard ? null : { title: exportTitle(preset.title.mode, heading, tab.path ?? tab.name), author: preset.title.author, date: exportDate(preset.title.date) };
       await invoke(kind === "pdf" ? "export_pdf_html" : "export_docx_html", {
-        html, out, resourceDir: tab.path ? dirOf(tab.path) : null, preset: standard ? null : safePreset, meta,
+        html, out, resourceDir: tab.path ? dirOf(tab.path) : null, preset: presetToSend(preset, kind, choice.fonts), meta,
         citations: citation.result.status === "ok" && citation.cited.length && citation.folder ? { bibliography: citation.result.library.path, folder: citation.folder, style: citation.style } : null,
       });
       deps.toast(`Exported ${basename(out)}`);
@@ -148,10 +148,9 @@ export function createDocumentExport(deps: DocumentExportDeps) {
   }
 
   function openMenu(x: number, y: number): void {
-    const tab = deps.activeTab();
-    if (!tab) return;
-    const options = exportOptionsFor(tab.path ?? tab.name);
-    if (options.length === 0) return;
+    const tab = deps.activeTab(), combine = deps.combine();
+    const options = tab ? exportOptionsFor(tab.path ?? tab.name) : [];
+    if (options.length === 0 && !combine) return;
     const toMenuItem = (item: ExportItem): MenuItem => {
       if ("children" in item) {
         return {
@@ -164,7 +163,8 @@ export function createDocumentExport(deps: DocumentExportDeps) {
         action: () => runExportFormat(item.format),
       };
     };
-    const items = options.map(toMenuItem);
+    const items: (MenuItem | "separator")[] = options.map(toMenuItem);
+    if (combine) items.push(...(items.length ? ["separator" as const] : []), { label: "Combine Notes…", action: combine });
     showContextMenu(x, y, items);
   }
 

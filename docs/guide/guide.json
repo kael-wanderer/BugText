@@ -6,7 +6,7 @@
     {
       "title": "Start Here",
       "pages": [
-        { "slug": "start-here/what-is-bugtext", "title": "What is BugText?", "summary": "A one-minute tour: a fast Mac editor for Markdown notes, PDFs and code, with AI that stays under your control." },
+        { "slug": "start-here/what-is-bugtext", "title": "What is BugText?", "summary": "A one-minute tour of a fast Mac editor for Markdown notes, PDFs and code, with AI that stays under your control." },
         { "slug": "start-here/install", "title": "Install BugText", "summary": "Drag BugText to Applications, open it past the Not Opened warning, and keep it updated." },
         { "slug": "start-here/first-five-minutes", "title": "Your first five minutes", "summary": "Write and save one note, open a folder to search it, and find anything with the command palette." }
       ]
@@ -67,7 +67,7 @@
     {
       "title": "Reference",
       "pages": [
-        { "slug": "reference/settings", "title": "Settings", "summary": "What each Settings page controls: General, Editing, Export, Git, Themes, Shortcuts and AI." },
+        { "slug": "reference/settings", "title": "Settings", "summary": "What you can change on each Settings page, from General and Editing to Shortcuts and AI." },
         { "slug": "reference/keyboard-shortcuts", "title": "Keyboard shortcuts", "summary": "The default keys for files, views, writing and navigation, and how to change them." },
         { "slug": "reference/privacy", "title": "Privacy", "summary": "Your notes stay on your Mac. What BugText sends over the network, and only when you ask it to." },
         { "slug": "reference/troubleshooting", "title": "Troubleshooting", "summary": "Fixes for the Not Opened warning, saved API keys, missing export tools and other common problems." }

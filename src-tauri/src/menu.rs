@@ -140,9 +140,12 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let export_image = SubmenuBuilder::new(app, "Image")
         .items(&[&export_image_png, &export_image_svg])
         .build()?;
+    let export_combine = MenuItemBuilder::with_id("export.combine", "Combine Notes…").build(app)?;
     let export = SubmenuBuilder::new(app, "Export")
         .item(&export_document)
         .item(&export_image)
+        .separator()
+        .item(&export_combine)
         .build()?;
     let import_web = MenuItemBuilder::with_id("file.import_web", "Web Page…").build(app)?;
     let import_word = MenuItemBuilder::with_id("file.import_word", "Word Document…").build(app)?;

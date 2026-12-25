@@ -3,6 +3,7 @@ const PROJECT_ONLY = new Set([
   "show_table_view",
   "view.project_overview",
   "file.new_typed_note",
+  "export.combine",
   "file.import_web",
   "file.import_word",
   "file.import_csv",

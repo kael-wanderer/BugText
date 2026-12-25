@@ -13,6 +13,7 @@ import type { WindowView } from "../windowview";
 
 const toast = vi.fn();
 const { runFromMenu } = createDocumentExport({
+  combine: () => null,
   activeTab: () => ({ id: "t1", path: "/notes/a.md", name: "a.md", dirty: false }),
   activeView: () => ({ editor: { getText: () => "- [ ] open\n- [x] done" } }) as unknown as WindowView,
   settings: () => parseSettings("{}"), saveSettings: vi.fn(), openExportSettings: vi.fn(), toast,
