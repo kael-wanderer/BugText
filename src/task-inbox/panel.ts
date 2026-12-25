@@ -1,6 +1,7 @@
 import type { LinkIndex } from "../links/index";
 import { inboxTasks, type InboxTask, type InboxFilter } from "./model";
 import { organizeSheet, node, field, action } from "../notes/sheet";
+import { taskLabel } from "./label";
 import { dueGroup, DUE_LABELS, type DueGroup } from "./dates";
 import { localToday, shortDate } from "../lifecycle/model";
 
@@ -33,10 +34,11 @@ export function showTaskInbox(host: HTMLElement, deps: { index: LinkIndex; folde
       members.sort((a, b) => (a.due ?? "").localeCompare(b.due ?? "") || a.path.localeCompare(b.path) || a.line - b.line);
       list.append(node("h3", `${DUE_LABELS[group]} · ${members.length}`));
       for (const task of members) {
+      const label = taskLabel(task.text);
       const row = node("div"); row.className = "organize-task-row";
-      const check = node("input"); check.type = "checkbox"; check.checked = task.checked; check.disabled = busy; check.setAttribute("aria-label", `Toggle ${task.text}`);
+      const check = node("input"); check.type = "checkbox"; check.checked = task.checked; check.disabled = busy; check.setAttribute("aria-label", `Toggle ${label}`);
       check.addEventListener("change", () => { check.checked = task.checked; void toggle(task); });
-      const text = node("span", task.text);
+      const text = node("span", label); text.title = task.text;
       const where = task.path.slice(root.length + 1) + (task.heading ? ` › ${task.heading}` : "");
       text.append(node("small", where));
       const due = node("span", task.due ? shortDate(task.due, today) : ""); due.className = "organize-task-due";

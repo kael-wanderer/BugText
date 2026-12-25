@@ -278,9 +278,10 @@ function linkPaste(view: EditorView, text: string): TransactionSpec | null {
   return { changes: { from: main.from, to: main.to, insert: link }, selection: { anchor: main.from + link.length } };
 }
 
-/** The fold that starts on the opening `---` line. */
+/** The fold that starts on the opening `---` line. A heading, list or code block on line 1 folds from there too, and isn't one. */
 function frontMatterFold(state: EditorState): { from: number; to: number } | null {
-  const start = state.doc.line(1).to;
+  const first = state.doc.line(1), start = first.to;
+  if (!/^---[ \t]*$/.test(first.text)) return null;
   let found: { from: number; to: number } | null = null;
   foldedRanges(state).between(0, start, (from, to) => { if (from === start) found = { from, to }; });
   return found;

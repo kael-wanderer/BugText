@@ -164,6 +164,15 @@ describe("moving a tab", () => {
     expect(native.calls).toEqual([]);
   });
 
+  it("puts a tab opened beside nothing into Main", () => {
+    const target = setup("workspace");
+    setState({ windows: [{ id: "main", tabs: [], activeTabId: null, mode: "editor" }] });
+    expect(target.receivingPane(true)).toBe("main");
+    target.stageTransferredTab(true, { tab: tab("t9"), text: "arrived", disk: null, mode: "editor" })(true);
+    expect(getState().windows.map(pane => pane.id)).toEqual(["main"]); expect(getWindow("main")!.activeTabId).toBe("t9");
+    expect(target.receivingPane(true)).toBe("sub"); expect(target.receivingPane(false)).toBe("main");
+  });
+
   it("removes a received tab again when ownership is refused", () => {
     const target = setup("workspace");
     const before = getState().windows;

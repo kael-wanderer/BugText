@@ -142,6 +142,9 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 ### Fixed
 - Settings ▸ AI ▸ Actions keeps an unfinished action when you look at another page, and no longer overwrites changes made to the actions file in the meantime: it shows both versions to compare.
 - A window opened while another one has unsaved text no longer says that text was recovered from the last session.
+- Open Beside into a Workspace with no document open puts the tab in Main instead of failing.
+- A folded heading on the first line stays folded, and the cursor stays in place, when you click or type elsewhere in the note.
+- Process Quick Note Entries lists an entry that is a web link, or that has words after a link, and leaves out filed entries whose note title has square brackets.
 - A quick action stops when the selection or note it was shown for has changed, instead of sending the whole note.
 - Headings of closed notes with Windows line endings were missing from link checks and suggestions after the note changed on disk.
 - Settings opens in a Simple window with no document. It was a blank area until you opened or created a note. (BUG-086)

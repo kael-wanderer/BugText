@@ -1,4 +1,5 @@
 /** Timestamped Quick Note entries in a note, and the exact edits that turn one into a task or a link. Pure. */
+import { isMarkdownFile } from "../document-kind";
 import { scanMarkdownLines } from "../markdown-blocks";
 import { plainHeadingText } from "../outline";
 
@@ -11,7 +12,14 @@ export type QuickEntry = {
 export type EntryEdit = { from: number; to: number; insert: string };
 
 const START = /^- ([01]\d|2[0-3]):[0-5]\d \S/;
-const FILED = /^\[[^\]]*\]\([^\n]*\)$/;
+const LINK_ONLY = /^\[(?:[^\]\\]|\\.)*\]\((?:<([^<>]*)>|([^\s<>()]*))\)$/;
+
+/** Nothing but one link to a note, as `linkEdit` leaves it. A web link or words after the link make it a real entry. */
+function isFiled(text: string): boolean {
+  const link = LINK_ONLY.exec(text);
+  const target = link && (link[1] ?? link[2]).split("#")[0];
+  return Boolean(target) && !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(target!) && isMarkdownFile(target);
+}
 
 /** Entries as Quick Note writes them. Code, comments, tasks and entries already filed as a link are left out. */
 export function quickEntries(source: string): QuickEntry[] {
@@ -28,7 +36,7 @@ export function quickEntries(source: string): QuickEntry[] {
       else if (lines[j].trim()) break;
     }
     const raw = lines.slice(i, last + 1).join("\n").replace(/\r$/, "");
-    if (last === i && FILED.test(raw.slice(8).trim())) continue;
+    if (last === i && isFiled(raw.slice(8).trim())) continue;
     entries.push({ time: raw.slice(2, 7), raw, from: start, to: start + raw.length, line: i + 1 });
   }
   return entries;

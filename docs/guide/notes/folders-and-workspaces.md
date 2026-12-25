@@ -50,7 +50,7 @@ Each window is named after its file and folder, for example `Project plan.md —
 
 Pinned workspaces also appear in the Dock menu. If files a workspace remembers have gone missing, a strip at the top says so. **Settings → General → Windows and startup** controls which windows reopen on a regular launch. Opening a file or folder directly starts with the requested items. Unsaved drafts are available from **File → Recover Unsaved Documents…**.
 
-Use **Open Beside…** in a Simple tab’s More menu or context menu to move the tab into a Workspace’s Sub pane. **Move to Workspace…** puts it in Main. **Move to Simple Window…** returns it to a Simple window. A move keeps the file at its current path and retains unsaved text. The editor’s undo history resets.
+Use **Open Beside…** in a Simple tab’s More menu or context menu to move the tab into a Workspace’s Sub pane, or into Main when the Workspace has no document open. **Move to Workspace…** puts it in Main. **Move to Simple Window…** returns it to a Simple window. A move keeps the file at its current path and retains unsaved text. The editor’s undo history resets.
 
 If no Workspace is open, click **Choose Folder…** in the same sheet, pick the project folder, and check the destination before the tab moves. Cancelling at any point leaves the tab where it was, and a move that fails offers **Retry**.
 

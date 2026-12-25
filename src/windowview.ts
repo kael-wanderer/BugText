@@ -555,7 +555,8 @@ export function createWindowView(
       return tab && isMarkdownFile(tab.path ?? tab.name) ? editor.getText(tab.id) : null;
     }, {
       folded: () => editor.frontMatterFolded(),
-      set: folded => { editor.foldFrontMatter(folded); if (!folded) editor.gotoLine(1); },
+      set: folded => editor.foldFrontMatter(folded),
+      goToStart: () => editor.gotoLine(1),
     }, (source, edit) => {
       const w = getWindow(windowId);
       const tab = w?.tabs.find(t => t.id === w.activeTabId);

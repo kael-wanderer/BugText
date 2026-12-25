@@ -19,7 +19,7 @@ export function propertySummary(props: Record<string, unknown>): string {
   return parts.join(" · ") || `${count} propert${count === 1 ? "y" : "ies"}`;
 }
 /** The front matter in the editor below the card. */
-export type SourceFold = { folded(): boolean; set(folded: boolean): void };
+export type SourceFold = { folded(): boolean; set(folded: boolean): void; /** Puts the cursor on line 1. */ goToStart(): void };
 
 export function createPropertiesCard(host: HTMLElement, show: () => string | null, fold: SourceFold, apply?: Apply, identity: () => string | null = () => null) {
   let expanded = false;
@@ -54,6 +54,7 @@ export function createPropertiesCard(host: HTMLElement, show: () => string | nul
         const hide = !fold.folded();
         fold.set(hide); render();
         if (hide) host.querySelector<HTMLElement>(".properties-source")?.focus();
+        else fold.goToStart();
       });
       actions.append(sourceButton);
     }

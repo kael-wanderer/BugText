@@ -96,8 +96,11 @@ export function createTabMove(deps: TabMoveDeps) {
     }
   }
 
+  /** Where an arriving tab goes. Sub needs a document in Main to sit beside; without one the tab goes to Main. */
+  const receivingPane = (compare: boolean): "main" | "sub" => compare && getWindow("main")?.activeTabId ? "sub" : "main";
+
   function stageTransferredTab(compare: boolean, doc: TransferDocument): (keep: boolean) => void {
-    const windowId = compare ? "sub" : "main";
+    const windowId = receivingPane(compare);
     const previousWindow = getState().activeWindowId;
     const previousPane = getWindow(windowId);
     const tab = doc.tab;
@@ -138,7 +141,7 @@ export function createTabMove(deps: TabMoveDeps) {
     }
 
     try {
-      if (compare) ensureSubWindow();
+      if (windowId === "sub") ensureSubWindow();
       const pane = getWindow(windowId)!;
       views.get(windowId)!.editor.openState(tab.id, doc.text, fileLanguageInfo(tab.path ?? tab.name).editor);
       if (doc.clean !== undefined) cleanText.set(tab.id, doc.clean);
@@ -155,5 +158,5 @@ export function createTabMove(deps: TabMoveDeps) {
     }
   }
 
-  return { transferTab, stageTransferredTab };
+  return { transferTab, receivingPane, stageTransferredTab };
 }

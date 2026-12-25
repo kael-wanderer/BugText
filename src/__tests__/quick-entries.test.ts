@@ -18,6 +18,14 @@ describe("reading entries", () => {
     const crlf = INBOX.replace(/\n/g, "\r\n"), [c] = quickEntries(crlf);
     expect(crlf.slice(c.from, c.to)).toBe(first.replace(/\n/g, "\r\n")); expect(entryText(c)).toBe(entryText(a));
   });
+  it("lists entries that only look filed, and leaves out every link it writes itself", () => {
+    const real = ["- 10:00 [Article](https://example.com)", "- 10:05 [Spec](spec.md) needs review (urgent)", "- 10:10 [A](a.md) and [B](b.md)", "- 10:15 [Scan](scan.pdf)", "- 10:20 [Mail](mailto:a@b.md)", "- 10:25 [CDN](//example.com/a.md)"];
+    expect(quickEntries(`${real.join("\n")}\n`).map(e => e.raw)).toEqual(real);
+    const [entry] = quickEntries("- 09:15 Something\n");
+    for (const [title, target] of [["A [b]", "<a b.md>"], ["C:\\x", "../x.md"], ["Plan (1)", "<Plan (1).md>"], ["Old", "old.markdown"]]) {
+      expect(quickEntries(`${edited(entry.raw, entry, linkEdit(entry, title, target))}\n`), title).toEqual([]);
+    }
+  });
   it("leaves code, tasks, odd times and filed entries alone", () => {
     expect(quickEntries("```\n- 09:15 code\n```\n- [ ] 09:15 task\n- 25:99 no\n- 9:15 no\n* 09:15 no\n- 09:15 [Hours](Hours.md)\n<!--\n- 09:15 hidden\n-->\n")).toEqual([]);
   });

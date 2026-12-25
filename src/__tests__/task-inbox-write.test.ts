@@ -67,7 +67,7 @@ describe("toggleTask", () => {
 
 describe("Tasks in Folder by date", () => {
   it("groups by due date with path, heading and short date", async () => {
-    const source = "# Plan\n## Milestones\n- [ ] Send list due:2026-11-10\n- [ ] Reply 📅 2026-11-12\n- [ ] Draft due:2026-11-16\n- [ ] Rename\n";
+    const source = "# Plan\n## Milestones\n- [ ] Send list due:2026-11-10\n- [ ] **Reply** to [Anna](anna.md) 📅 2026-11-12\n- [ ] Draft due:2026-11-16\n- [ ] Rename\n";
     const index = createLinkIndex(async () => ({ notes: [parseNote("/r/p/plan.md", source)], skipped: [] }));
     index.setFolder("/r");
     const host = document.createElement("div"); document.body.append(host);
@@ -75,7 +75,11 @@ describe("Tasks in Folder by date", () => {
     await vi.waitFor(() => expect(host.querySelectorAll(".organize-task-row")).toHaveLength(4));
     expect([...host.querySelectorAll("h3")].map(h => h.textContent)).toEqual(["Overdue · 1", "Today · 1", "This week · 1", "No date · 1"]);
     const first = host.querySelector(".organize-task-row")!;
-    expect(first.textContent).toContain("Send list due:2026-11-10");
+    expect(first.textContent).toContain("Send list"); expect(first.textContent).not.toContain("due:");
+    const second = host.querySelectorAll(".organize-task-row")[1];
+    expect(second.querySelector("span")!.firstChild!.textContent).toBe("Reply to Anna");
+    expect(second.querySelector("input")!.getAttribute("aria-label")).toBe("Toggle Reply to Anna");
+    expect(second.querySelector("span")!.title).toBe("**Reply** to [Anna](anna.md) 📅 2026-11-12");
     expect(first.textContent).toContain("p/plan.md › Milestones");
     expect(first.textContent).toContain("10 Nov");
   });

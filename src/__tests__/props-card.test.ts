@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { installTestDom } from "./setup";
 import { createPropertiesCard } from "../properties/card";
 
-const fold = (folded = false) => { const state = { folded: () => folded, set: vi.fn((next: boolean) => { folded = next; }) }; return state; };
+const fold = (folded = false) => { const state = { folded: () => folded, set: vi.fn((next: boolean) => { folded = next; }), goToStart: vi.fn() }; return state; };
 
 beforeEach(() => installTestDom());
 describe("properties card", () => {
@@ -18,8 +18,8 @@ describe("properties card", () => {
     expect(host.textContent).toContain("<img src=x onerror=alert(1)>");
     expect(host.querySelector("img")).toBeNull();
     const toggle = () => host.querySelector<HTMLButtonElement>(".properties-source")!;
-    toggle().click(); expect(source.set).toHaveBeenLastCalledWith(true); expect(toggle().textContent).toBe("Show source");
-    toggle().click(); expect(source.set).toHaveBeenLastCalledWith(false); expect(toggle().textContent).toBe("Hide source");
+    toggle().click(); expect(source.set).toHaveBeenLastCalledWith(true); expect(source.goToStart).not.toHaveBeenCalled(); expect(toggle().textContent).toBe("Show source");
+    toggle().click(); expect(source.set).toHaveBeenLastCalledWith(false); expect(source.goToStart).toHaveBeenCalledOnce(); expect(toggle().textContent).toBe("Hide source");
   });
   it("shows errors and hides without frontmatter", () => {
     const host = document.createElement("div"); let source = "---\nx: [\n---\n";
@@ -36,7 +36,7 @@ it("opens folded source that has an error or lost its closing line", () => {
     const card = createPropertiesCard(host, () => source, state, vi.fn()); card.render();
     expect(state.folded()).toBe(true);
     source = broken; card.render();
-    expect(state.folded()).toBe(false);
+    expect(state.folded()).toBe(false); expect(state.goToStart, "the cursor stays where the user types").not.toHaveBeenCalled();
     expect(host.querySelector(".properties-source")).toBeNull();
   }
 });

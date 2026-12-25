@@ -83,7 +83,7 @@ export async function chooseTransferWindow(moving: Moving): Promise<string | nul
         dialog.replaceChildren(heading, subject, status, cancel);
       } else {
         const move = button("Move tab", () => finish(step.target.label));
-        dialog.replaceChildren(heading, subject, paragraph(`To ${step.target.title} / ${compare ? "Sub" : "Main"}`), paragraph(REMAINS), move, cancel);
+        dialog.replaceChildren(heading, subject, paragraph(`To ${step.target.title} / ${compare ? "Sub, or Main if no document is open there" : "Main"}`), paragraph(REMAINS), move, cancel);
         move.focus();
       }
     }

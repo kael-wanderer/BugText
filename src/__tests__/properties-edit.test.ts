@@ -50,7 +50,7 @@ describe("property edits", () => {
 it("adds a property from the card to a note without frontmatter", async () => {
   const { createPropertiesCard } = await import("../properties/card");
   let source = "body"; const host = document.createElement("div");
-  const card = createPropertiesCard(host, () => source, { folded: () => false, set: vi.fn() }, (_snapshot, edit) => { source = apply(source, edit); return true; });
+  const card = createPropertiesCard(host, () => source, { folded: () => false, set: vi.fn(), goToStart: vi.fn() }, (_snapshot, edit) => { source = apply(source, edit); return true; });
   card.render(); host.querySelector("button")!.click();
   const buttons = [...host.querySelectorAll("button")]; buttons.find(button => button.textContent === "+ add")!.click();
   const input = host.querySelector<HTMLInputElement>('input[aria-label="Property name"]')!;

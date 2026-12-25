@@ -1501,7 +1501,7 @@ function pinTab(windowId: string, tabId: string): void {
   renderAll();
 }
 
-const { transferTab, stageTransferredTab } = createTabMove({
+const { transferTab, receivingPane, stageTransferredTab } = createTabMove({
   activity,
   views,
   windowKind: () => windowKind,
@@ -5071,9 +5071,9 @@ async function boot(): Promise<void> {
     }
   }).catch(() => {});
   await connectTabTransfer(listenScoped, offer =>
-    activity.idle() && (!offer.compare || !!mainWindow().activeTabId) &&
+    activity.idle() &&
     !(offer.path && findTabByPath(getState().windows, offer.path)) &&
-    !views.get(offer.compare ? "sub" : "main")?.hasPdfOrganizer(),
+    !views.get(receivingPane(offer.compare))?.hasPdfOrganizer(),
     (offer, doc) => stageTransferredTab(offer.compare, doc)).catch(() => {});
   await listenScoped("bugtext://present-recovery", () => void presentRecovery()).catch(() => {});
   windowSession.ready();
