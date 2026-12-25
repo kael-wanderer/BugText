@@ -12,6 +12,14 @@ describe("docs/guide", () => {
     const { LINKED_GUIDE_SLUGS } = await import("../guide/guideLinks");
     expect(validateGuide("docs/guide", LINKED_GUIDE_SLUGS)).toEqual([]);
   });
+
+  it("has properties BugText itself can read", async () => {
+    const [{ readFileSync }, { readProperties }] = await Promise.all([import("node:fs"), import("../properties/parse")]);
+    const { groups } = JSON.parse(readFileSync("docs/guide/guide.json", "utf8")) as { groups: { pages: { slug: string; title: string }[] }[] };
+    for (const page of groups.flatMap(group => group.pages)) {
+      expect(readProperties(readFileSync(`docs/guide/${page.slug}.md`, "utf8")), page.slug).toMatchObject({ ok: true, props: { title: page.title } });
+    }
+  });
 });
 
 describe("guide link", () => {
