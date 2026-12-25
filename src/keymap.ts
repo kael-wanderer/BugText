@@ -24,6 +24,7 @@ export const KEYMAP_COMMANDS: KeymapCommand[] = [
   { id: "file.new_from_template", label: "New from Template", category: "File", default: "CmdOrCtrl+Alt+N", scope: "menu" },
   { id: "file.quick_note", label: "Quick Note", category: "File", default: "Ctrl+Cmd+N", scope: "menu" },
   { id: "file.new_typed_note", label: "New Typed Note", category: "File", default: "", scope: "menu" },
+  { id: "export.combine", label: "Combine Notes…", category: "File", default: "", scope: "menu" },
   { id: "file.import_web", label: "Web Page…", category: "File", default: "", scope: "menu" },
   { id: "file.import_word", label: "Word Document…", category: "File", default: "", scope: "menu" },
   { id: "file.import_csv", label: "CSV…", category: "File", default: "", scope: "menu" },

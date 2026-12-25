@@ -45,6 +45,7 @@ export type ExplorerActions = {
   onAddToChat?: (path: string) => void;
   onMarkSuperseded?: (path: string) => void;
   onOverview?: (folder: string) => void;
+  onCombine?: (folder: string) => void;
   onNewFromTemplate?: (directory: string) => void;
   onHideExplorer?: () => void;
   onToggleLineNumbers?: () => void;
@@ -458,8 +459,12 @@ function rowMenu(node: TreeNode): MenuItem[] {
     { label: "New from Template…", action: () => explorerActions.onNewFromTemplate?.(directory) },
     "separator",
     ...(explorerActions.onOverview
-      ? [{ label: "Project Overview", action: () => explorerActions.onOverview!(node.path) }, "separator" as const]
+      ? [{ label: "Project Overview", action: () => explorerActions.onOverview!(node.path) }]
       : []),
+    ...(explorerActions.onCombine
+      ? [{ label: "Combine Notes…", action: () => explorerActions.onCombine!(node.path) }]
+      : []),
+    ...(explorerActions.onOverview || explorerActions.onCombine ? ["separator" as const] : []),
     { label: "Rename", action: () => startRename(node.path, node.name) },
     {
       label: "Duplicate",

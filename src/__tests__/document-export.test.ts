@@ -14,12 +14,12 @@ import type { TabMeta } from "../tabops";
 import type { WindowView } from "../windowview";
 
 const tab = (path: string): TabMeta => ({ id: "t1", path, name: path.slice(1), dirty: false });
-function setup(active?: TabMeta) {
+function setup(active?: TabMeta, combine: (() => void) | null = null) {
   const savePdfAs = vi.fn();
   const toast = vi.fn();
   const view = { savePdfAs, editor: { getText: () => "<p>Hi</p>" } } as unknown as WindowView;
   const documentExport = createDocumentExport({
-    activeTab: () => active, activeView: () => view, settings: () => parseSettings("{}"), saveSettings: vi.fn(), openExportSettings: vi.fn(), toast,
+    activeTab: () => active, activeView: () => view, settings: () => parseSettings("{}"), saveSettings: vi.fn(), openExportSettings: vi.fn(), toast, combine: () => combine,
   });
   return { ...documentExport, savePdfAs, toast };
 }
@@ -70,5 +70,16 @@ describe("document export", () => {
     expect(mocks.menu).not.toHaveBeenCalled();
     setup(tab("/a.md")).openMenu(1, 2);
     expect(mocks.menu.mock.calls[0][2].map((item: { label: string }) => item.label)).toEqual(["Document", "Image"]);
+  });
+
+  it("offers Combine Notes when a folder is open, also without a document", () => {
+    const combine = vi.fn();
+    setup(tab("/a.md"), combine).openMenu(1, 2);
+    expect(mocks.menu.mock.calls[0][2].map((item: { label: string } | "separator") => item === "separator" ? "-" : item.label)).toEqual(["Document", "Image", "-", "Combine Notes…"]);
+    setup(undefined, combine).openMenu(1, 2);
+    const items = mocks.menu.mock.calls[1][2] as { label: string; action(): void }[];
+    expect(items).toHaveLength(1);
+    items[0].action();
+    expect(combine).toHaveBeenCalledOnce();
   });
 });

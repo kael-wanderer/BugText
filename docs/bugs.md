@@ -95,6 +95,7 @@ table and a detail block below. Reference the failing test-case ID.
 | BUG-087 | 2026-12-24 | Simple window / AI | Major | Same session | AI: New chat shows nothing in a Simple window; answers and edit reviews of the AI actions go to the same hidden panel | fixed (build 308) |
 | BUG-088 | 2026-12-24 | AI panel / restart | Minor | VM check of build 308 | A Workspace left with the AI panel open comes back with an empty panel: only the word Chat and × | fixed (build 308) |
 | BUG-089 | 2026-12-25 | Project Overview | Cosmetic | Guide screenshots, build 311 | A decision's one-line summary shows Markdown marks, such as `**TableNow**`; tasks on the same page show clean text | fixed (unreleased) |
+| BUG-090 | 2026-12-25 | Export | Minor | Prototype of Combine Notes | The export sheet says "All images found" when a picture linked with `../` is missing | fixed (unreleased) |
 
 > Delete the example row once real bugs are logged.
 
@@ -860,4 +861,11 @@ Copy this template for each new bug:
 - **Found:** 2026-12-25, taking guide screenshots with build 311 in a VM. A decision note whose first paragraph has bold text shows `Use **TableNow** for online bookings…` under Decisions. Older builds do the same.
 - **Cause:** `src/overview/view.ts` cleans task text with `taskLabel`, but showed the decision's `summary` as written.
 - **Fix:** `overview/model.ts` also makes `summaryText`, the words the Markdown parser reads from the paragraph, before the 200-character cut. Copy as Markdown still uses `summary`. Tests: `overview-model.test.ts`, `overview-view.test.ts`.
+- **Status:** fixed (unreleased).
+
+### BUG-090 — "All images found" with a missing `../` picture
+
+- **Found:** 2026-12-25, preparing Combine Notes. A note with `![](../images/no.png)` and no such file: the export sheet says all images are found, and Pandoc leaves the picture out.
+- **Cause:** `missingImages` in `src/export/checks.ts` skipped every path with `..` instead of checking it.
+- **Fix:** `picturePath` follows `../` from the note's folder and the file is checked like any other. Test: `combine.test.ts`.
 - **Status:** fixed (unreleased).

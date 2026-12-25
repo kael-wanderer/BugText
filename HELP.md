@@ -249,4 +249,8 @@ bold labels. Exported footnotes retain their numbers and text without in-page
 links or return arrows. Image exports retain the coloured callout boxes. Export and
 presentation mode omit the preview copy buttons and diagram controls.
 
+**File > Export > Combine Notes…** joins notes of the open folder into one PDF or Word
+file, a chapter per note. Drag the chapters into order, or press ⌥↑ and ⌥↓. Right-click
+a folder to start with all its notes.
+
 This help document is itself Markdown and opens as a normal BugText tab.

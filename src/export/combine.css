@@ -1,0 +1,25 @@
+.combine-sheet .combine-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.combine-sheet .combine-count { margin-right: auto; color: var(--muted); }
+.combine-sheet .combine-bar > button:first-child { margin-right: auto; }
+.combine-sheet button:disabled { opacity: .5; cursor: default; }
+.combine-list { max-height: 34vh; margin: 10px 0; padding: 0; overflow: auto; list-style: none; border: 1px solid var(--border); border-radius: 6px; }
+.combine-list li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 8px; cursor: grab; user-select: none; -webkit-user-select: none; }
+.combine-list li + li { border-top: 1px solid var(--border); }
+.combine-list li:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.combine-list.dragging li { cursor: grabbing; }
+.combine-list li.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.combine-list li.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.combine-number { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.combine-title, .combine-list small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combine-list small { color: var(--muted); }
+.combine-list small.combine-problem { overflow: visible; white-space: normal; overflow-wrap: anywhere; color: var(--text); }
+.combine-controls { display: flex; gap: 4px; }
+.combine-sheet .combine-controls button { padding: 1px 8px; }
+.combine-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.combine-sheet .combine-options label { margin: 0; }
+.combine-sheet .export-sheet-checks { margin-bottom: 14px; }
+.combine-sheet .export-check > span:last-of-type { min-width: 0; overflow-wrap: anywhere; }
+.combine-sheet .combine-export { color: var(--review-on-primary); background: var(--review-primary); border-color: var(--review-primary); }
+/* Export stays in view when a small window makes the sheet scroll. */
+.combine-sheet .combine-footer { position: sticky; bottom: -20px; margin: 0 -20px -20px; padding: 12px 20px 20px; background: inherit; }
+.combine-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

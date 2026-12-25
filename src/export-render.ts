@@ -142,17 +142,29 @@ export async function applyExportCitations(host: HTMLElement, options: { result:
   return applyCitations(host, options.result, options.style, { references: options.references });
 }
 
-export async function buildExportHtml(
-  markdown: string,
-  options: {
+type RenderOptions = {
     rasterizeSvg: boolean;
     calloutFallback?: boolean;
     firstHeading?: (title: string) => void;
     svgAsImage?: boolean;
     inlineImages?: { notePath: string; read: (path: string) => Promise<Uint8Array> };
     citations?: { result: import("./citations/csl-json").LibraryResult; style: import("./citations/csl-json").CitationStyle; references: boolean };
-  },
-): Promise<string> {
+};
+
+/** A standalone page around rendered notes. */
+export function exportPage(content: string): string {
+  return (
+    "<!doctype html><html><head><meta charset=\"utf-8\">" +
+    `<style>${PRINT_CSS}</style></head><body>${content}</body></html>`
+  );
+}
+
+export async function buildExportHtml(markdown: string, options: RenderOptions): Promise<string> {
+  return exportPage((await renderExportArticle(markdown, options)).outerHTML);
+}
+
+/** The rendered note with diagrams, tasks, footnotes and callouts ready for export, detached from the page. */
+export async function renderExportArticle(markdown: string, options: RenderOptions): Promise<HTMLElement> {
   const host = document.createElement("article");
   host.className = "doc";
   Object.assign(host.style, {
@@ -206,10 +218,7 @@ export async function buildExportHtml(
     // The off-screen placement above is for rendering only; left in the
     // output it would put image captures of the page outside their frame.
     host.removeAttribute?.("style");
-    return (
-      "<!doctype html><html><head><meta charset=\"utf-8\">" +
-      `<style>${PRINT_CSS}</style></head><body>${host.outerHTML}</body></html>`
-    );
+    return host;
   } finally {
     host.remove();
   }
