@@ -48,6 +48,22 @@ describe("buildOverview", () => {
     expect(o.decisions[2].summary.length).toBeLessThanOrEqual(201);
     expect(o.decisions[2].summary.endsWith("…")).toBe(true);
   });
+  it.each([
+    ["Use **TableNow** for _online_ bookings.", "Use TableNow for online bookings."],
+    ["Keep **the `pg` driver**, see [options](<Booking options.md>).", "Keep the pg driver, see options."],
+    ["Costs 2 * 3 * 4, `a**b`, \\*not bold\\* and snake_case_name", "Costs 2 * 3 * 4, a**b, *not bold* and snake_case_name"],
+    ["Launch due:2026-12-01 <b>soon</b>", "Launch due:2026-12-01 <b>soon</b>"],
+  ])("reads a decision summary without its Markdown marks: %s", (source, text) => {
+    const [decision] = buildOverview(input({ notes: [parseNote("/r/p/d.md", `---\ntype: decision\n---\n# D\n\n${source}\n`)] })).decisions;
+    expect(decision.summaryText).toBe(text);
+    expect(decision.summary).toBe(source);
+  });
+  it("cuts a long summary after its marks are gone, so none is left open", () => {
+    const [decision] = buildOverview(input({ notes: [parseNote("/r/p/d.md", `---\ntype: decision\n---\n${"word ".repeat(38)}**${"bold ".repeat(20)}end**\n`)] })).decisions;
+    expect(decision.summaryText).not.toContain("*");
+    expect(decision.summaryText).toMatch(/bold…$/);
+    expect(decision.summaryText.length).toBeLessThanOrEqual(201);
+  });
   it("lists open questions and blockers by whole tag", () => {
     expect(o.questions.map(t => t.text)).toEqual(["Verify single writer #question", "Security review #blocker"]);
   });

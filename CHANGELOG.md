@@ -6,6 +6,9 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 
 ## [Unreleased]
 
+### Fixed
+- Project Overview shows a decision's summary without Markdown marks, like the tasks below it. Copy as Markdown keeps them. (BUG-089)
+
 ## [0.5.0] - 2026-12-25
 
 Everything since 0.4.0. The main changes:

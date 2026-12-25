@@ -97,7 +97,7 @@ export function renderOverview(host: HTMLElement, overview: ProjectOverview, dep
   });
   const decisionRows = overview.decisions.map((d) => {
     const row = el("div", undefined, "overview-row");
-    row.append(link(d.title, d.path), el("span", d.date ? shortDate(d.date, deps.today) : "", "overview-date"), el("small", d.summary));
+    row.append(link(d.title, d.path), el("span", d.date ? shortDate(d.date, deps.today) : "", "overview-date"), el("small", d.summaryText));
     return row;
   });
   const changedRows = overview.changed.map((item) => {

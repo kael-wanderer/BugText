@@ -1,5 +1,6 @@
 // Project Overview (spec 4.4): built from the link index and the review queue each time
 // it renders. Nothing is stored. Pure: no DOM, no I/O.
+import MarkdownIt from "markdown-it";
 import type { IndexedNote } from "../links/index";
 import type { ReviewItem } from "../review/types";
 import { ago, counts as lineCounts } from "../review/format";
@@ -10,7 +11,9 @@ import { noteTasks, type InboxTask } from "../task-inbox/model";
 
 export type OverviewInput = { folder: string; reviewRoot: string | null; notes: IndexedNote[]; review: ReviewItem[]; today: string; now: number };
 export type KeyDoc = { path: string; name: string; badge: "current" | "pinned"; review: string };
-export type Decision = { path: string; title: string; date: string | null; summary: string };
+export type Decision = { path: string; title: string; date: string | null;
+  /** The summary as Markdown, for Copy as Markdown, and as plain words, for the row. */
+  summary: string; summaryText: string };
 export type OverviewTask = InboxTask;
 export type ProjectOverview = { folder: string; reviewRoot: string | null; keyDocs: KeyDoc[]; decisions: Decision[]; questions: OverviewTask[]; next: OverviewTask[]; changed: ReviewItem[];
   /** Over every open task and queued note, however many the sections show. */
@@ -22,14 +25,27 @@ const fileName = (path: string): string => path.split("/").pop() ?? path;
 const stem = (path: string): string => fileName(path).replace(/\.[^.]+$/, "");
 const trimSlash = (path: string): string => path.replace(/\/+$/, "");
 
-/** First body paragraph that is not a heading, on one line, cut at 200 characters. */
-function summaryOf(source: string): string {
+const inline = new MarkdownIt({ html: false });
+type Token = ReturnType<typeof inline.parseInline>[number];
+
+/** The words a line of Markdown shows, without its marks. For `textContent` only. */
+function plainText(markdown: string): string {
+  const words = (tokens: Token[]): string => tokens.map((t) => (t.children ? words(t.children) : t.content)).join("");
+  return words(inline.parseInline(markdown, {})).replace(/\s+/g, " ").trim();
+}
+
+/** First body paragraph that is not a heading, on one line. */
+function firstParagraph(source: string): string {
   const front = findFrontMatter(source);
   const body = front ? source.slice(front.end) : source;
   const block = body.split(/\n\s*\n/)
     .map((b) => b.split("\n").filter((line) => !/^ {0,3}#{1,6}(\s|$)/.test(line)).join("\n").trim())
     .find(Boolean) ?? "";
-  const line = block.replace(/\s+/g, " ").trim();
+  return block.replace(/\s+/g, " ").trim();
+}
+
+/** At most 200 characters, ending on a whole word. */
+function shorten(line: string): string {
   if (line.length <= SUMMARY_LIMIT) return line;
   const cut = line.slice(0, SUMMARY_LIMIT);
   const space = cut.lastIndexOf(" ");
@@ -62,7 +78,9 @@ export function buildOverview(input: OverviewInput): ProjectOverview {
     if (typeof props.type === "string" && props.type.trim().toLowerCase() === "decision") {
       const date = typeof props.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(props.date.trim()) ? props.date.trim() : null;
       const title = note.headings.find((h) => h.level === 1)?.text || stem(note.path);
-      decisions.push({ path: note.path, title, date, summary: summaryOf(note.source) });
+      const paragraph = firstParagraph(note.source);
+      // Marks go before the cut, which could otherwise leave half a pair behind.
+      decisions.push({ path: note.path, title, date, summary: shorten(paragraph), summaryText: shorten(plainText(paragraph)) });
     }
   }
   keyDocs.sort((a, b) => a.name.localeCompare(b.name));

@@ -8,7 +8,7 @@ const task = (text: string, line: number, over: Partial<OverviewTask> = {}): Ove
 const overview = (): ProjectOverview => ({
   folder: "/r/p", reviewRoot: "/r",
   keyDocs: [{ path: "/r/p/plan.md", name: "plan.md", badge: "current", review: "Changed 2 h ago · not reviewed" }, { path: "/r/p/<b>x</b>.md", name: "<b>x</b>.md", badge: "pinned", review: "" }],
-  decisions: [{ path: "/r/p/d1.md", title: "Use one writer", date: "2026-11-08", summary: "Simpler recovery." }],
+  decisions: [{ path: "/r/p/d1.md", title: "Use one writer", date: "2026-11-08", summary: "**Simpler** recovery.", summaryText: "Simpler recovery." }],
   questions: [task("Verify #question", 4, { due: null })],
   next: [task("Send list due:2026-11-10", 3), task("Draft", 5, { due: null })],
   counts: { blockers: 0, overdue: 1, review: 1, open: 2 },
@@ -27,6 +27,7 @@ describe("renderOverview", () => {
     expect([...host.querySelectorAll("h2")].map(h => h.textContent)).toEqual(["Key documents 2", "Decisions 1", "Open questions and blockers 1", "Next actions 2", "Changed since review 1"]);
     expect(host.textContent).toContain("Changed 2 h ago · not reviewed");
     expect(host.textContent).toContain("Simpler recovery.");
+    expect(host.textContent).not.toContain("**");
     expect(host.textContent).toContain("10 Nov");
     expect(host.textContent).toContain("+42 −7");
   });
