@@ -6,6 +6,20 @@ All notable changes to BugText (formerly mdFlow) are documented here. The format
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
+Everything since 0.4.0. The main changes:
+
+- **Simple and Workspace windows:** loose documents open in a simple window, folders in a Workspace with the new layout. Tabs move between them with unsaved text kept.
+- **Live Preview** in the editor: headings, lists, tasks, tables, math and diagrams are drawn while you write.
+- **Review queue** for notes changed outside your own editing, with the changes marked in the note.
+- **Capture while reading:** save excerpts and tasks with a link back to their source, and check saved excerpts later.
+- **Links:** follow, complete and check note links, and rename a note or heading together with the links to it.
+- **Tasks, properties and Project Overview** for a whole folder, and Quick Note from any app.
+- **AI actions and recipes** in one list, and tools for agents over MCP.
+- **Import** from web pages, Word and CSV; citations; slides; PDF highlights, comments and page organization.
+- **API keys** are kept in a file encrypted with this Mac's Secure Enclave, so updates no longer ask for a password.
+
 ### Added
 - Process Quick Note Entries (palette): go through the entries of the inbox or a daily note one at a time and make each a task, add it to another note or start a note with it, with a preview first. The other note is on disk before the entry becomes a link; if the second step fails the entry stays and Retry link only adds nothing twice.
 - Check Saved Excerpts (palette): lists the folder's saved excerpts as Matches, Found elsewhere, Needs review, Missing source or Unchecked, and shows each beside what its source says now. Read only.

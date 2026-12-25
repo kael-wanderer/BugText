@@ -101,6 +101,12 @@ describe("fetchUpdateStatus", () => {
     });
   });
 
+  it("offers a build of the next version, also to an app that compares without its build", async () => {
+    for (const current of ["0.4.0", "0.4.0-build.310"])
+      expect(await fetchUpdateStatus(source(feed("0.5.0-build.311"), current))).toMatchObject({ kind: "update", version: "0.5.0-build.311" });
+    expect(await fetchUpdateStatus(source(feed("0.4.0-build.999"), "0.5.0-build.311"))).toEqual({ kind: "up-to-date" });
+  });
+
   it("is up to date on the same or an older build", async () => {
     expect(await fetchUpdateStatus(source(feed("0.4.0-build.253")))).toEqual({ kind: "up-to-date" });
     expect(await fetchUpdateStatus(source(feed("0.3.3-build.250")))).toEqual({ kind: "up-to-date" });
