@@ -32,7 +32,7 @@ Each entry says when it changed, how much, and by what route: a coding CLI run, 
 5. To go through several notes, click **Review & next** instead: it marks this note reviewed and opens the next one in the queue. If the next note cannot be opened, the bar says so and offers **Retry open**.
 6. **Return to work** in the queue takes you back to the note, cursor and scroll position you had before you started reviewing. If you closed that tab, the queue says so and offers **Show Files**.
 
-![A changed note with change marks, the one-row review bar with the change stepper, Show diff, More and Mark reviewed, and the review queue in the sidebar](../images/reading/review-queue/review-bar.png)
+![A changed note with change marks, the one-row review bar with the change stepper, Show diff, More, Mark reviewed and Review & next, and the review queue with Return to work in the sidebar](../images/reading/review-queue/review-bar.png)
 
 In the queue, **Dismiss** removes an entry without reviewing, and **Mark All Reviewed…** clears the whole list.
 
